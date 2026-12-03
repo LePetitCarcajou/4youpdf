@@ -63,7 +63,7 @@ PRONUNCIATIONS = [
 def pronounced(text: str) -> str:
     """Respell the English words of PRONUNCIATIONS, whole words only."""
     for word, spoken in PRONUNCIATIONS:
-        text = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", spoken, text, flags=re.IGNORECASE)
+        text = re.sub(rf"(?<![\w./-]){re.escape(word)}(?![\w/-])", spoken, text, flags=re.IGNORECASE)
     return text
 
 
