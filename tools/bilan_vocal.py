@@ -31,6 +31,40 @@ MODEL = os.path.join(fetch_voice.TARGET, "fr-siwis-medium.onnx")
 MAX_CHARACTERS = 6_000
 
 
+# English words the French voice reads as French, spelled the way a French
+# reader would say them. The longest come first, so that "GitHub" is not
+# read as "Git" + "Hub". Add a word when Martin hears it mangled.
+PRONUNCIATIONS = [
+    ("pull requests", "poule-riquouests"),
+    ("pull request", "poule-riquouest"),
+    ("Claude Code", "Claude Côde"),
+    ("4YouPDF", "Fore-iou PDF"),
+    ("WebAssembly", "Ouèbe-assemblé"),
+    ("PowerShell", "Paoueur-chèle"),
+    ("GitHub", "Guitt-heub"),
+    ("Windows", "Ouinne-doze"),
+    ("backlog", "baque-logue"),
+    ("commits", "comites"),
+    ("commit", "comite"),
+    ("squash", "scouache"),
+    ("iPhone", "aïe-faune"),
+    ("merge", "meurdje"),
+    ("cloud", "claoude"),
+    ("push", "pouche"),
+    ("hook", "houk"),
+    ("Rust", "Reust"),
+    ("Git", "Guitt"),
+    ("CI", "cé i"),
+]
+
+
+def pronounced(text: str) -> str:
+    """Respell the English words of PRONUNCIATIONS, whole words only."""
+    for word, spoken in PRONUNCIATIONS:
+        text = re.sub(rf"(?<![\w-]){re.escape(word)}(?![\w-])", spoken, text, flags=re.IGNORECASE)
+    return text
+
+
 def for_the_ear(markdown: str) -> str:
     """Turn Markdown into plain sentences, one paragraph per line.
 
@@ -67,7 +101,7 @@ def for_the_ear(markdown: str) -> str:
                 lines.append(line)
         if lines:
             paragraphs.append(" ".join(lines))
-    return "\n".join(paragraphs)
+    return pronounced("\n".join(paragraphs))
 
 
 def synthesize(text: str, wav: str):
