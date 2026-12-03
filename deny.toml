@@ -21,6 +21,11 @@ ignore = [
     { id = "RUSTSEC-2025-0081", reason = "unic-char-property via tauri-utils/urlpattern" },
     { id = "RUSTSEC-2025-0098", reason = "unic-ucd-version via tauri-utils/urlpattern" },
     { id = "RUSTSEC-2025-0100", reason = "unic-ucd-ident via tauri-utils/urlpattern" },
+    # "Unmaintained" notice (no vulnerability) for chrono, pulled in by
+    # pdfium-render; no maintained version exists. Nothing of ours calls it.
+    # Re-check each time `pdfium-render` is bumped: `cargo deny check
+    # advisories` with this line removed.
+    { id = "RUSTSEC-2026-0543", reason = "chrono, unmaintained, via pdfium-render" },
 ]
 
 [licenses]
