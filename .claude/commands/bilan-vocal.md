@@ -33,7 +33,10 @@ imbriquée : le script ne lit que le texte, la mise en forme est perdue.
 Écris les questions en prose, par leur rang : « Première question : … »,
 « Deuxième question : … ». La voix escamote les nasales, et « un » ou
 « cinq » écrits en chiffres s'entendraient mal ; Martin répondra quand même
-« oui pour la deux ». Pas d'adresse web : elle serait épelée.
+« oui pour la deux ». Pas d'adresse web : elle serait épelée. La voix est française : le script
+réécrit à la française les mots anglais de sa table `PRONUNCIATIONS`
+(« GitHub », « 4YouPDF », « pull request »…). Évite les autres mots
+anglais, ou ajoute-les à la table quand Martin les entend mal prononcés.
 
 ## 2. Le mp3
 

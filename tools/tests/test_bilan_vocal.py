@@ -40,6 +40,14 @@ class ForTheEarTest(unittest.TestCase):
         text = bilan_vocal.for_the_ear("\ufeff---\ntitle: x\n---\nBonjour.\n")
         self.assertEqual(text, "Bonjour.")
 
+    def test_english_words_are_respelled_for_the_french_voice(self):
+        text = bilan_vocal.for_the_ear("La pull request de 4YouPDF est sur GitHub, Git dit oui.")
+        self.assertEqual(text, "La poule-riquouest de Fore-iou pé dé èf est sur Guitt-heub, Guitt dit oui.")
+
+    def test_only_whole_words_are_respelled(self):
+        self.assertEqual(bilan_vocal.for_the_ear("Le digit, la cloudy pushup."), "Le digit, la cloudy pushup.")
+        self.assertEqual(bilan_vocal.for_the_ear("Deux PDF, un fichier.pdf."), "Deux pé dé èf, un fichier.pdf.")
+
     def test_a_table_becomes_sentences(self):
         text = bilan_vocal.for_the_ear("| Étape | État |\n|---|---|\n| Tests | verts |\n")
         self.assertEqual(text, "Étape, État. Tests, verts.")
