@@ -38,6 +38,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
       - run: cargo fmt --all --check
+      # The Git guard of Claude Code sessions and the spoken summary tool.
+      - run: python3 -m unittest discover -s tools/tests
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
 
@@ -210,7 +212,9 @@ jobs:
       - name: every commit must carry Signed-off-by
         run: |
           set -e
-          for sha in $(git rev-list origin/${{ github.base_ref }}..HEAD); do
+          # HEAD is the merge commit GitHub makes for the pull request; it
+          # is nobody's commit, so it carries no sign-off.
+          for sha in $(git rev-list --no-merges origin/${{ github.base_ref }}..HEAD); do
             if ! git log -1 --format=%B "$sha" | grep -q '^Signed-off-by: '; then
               echo "commit $sha is not signed off (use git commit -s)"; exit 1
             fi

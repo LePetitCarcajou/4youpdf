@@ -37,6 +37,8 @@ ta recommandation et tu attends Martin) :
 6. un test, `clippy` ou `build_ui.py` encore rouge après les deux tours de
    correction ;
 7. le brief demande un arrêt en phase 1 (« Arrêt en phase 1 : oui »).
+8. une session dans le cloud dont le travail change `app/` (voir
+   « Session dans le cloud ») : arrêt après l'état des lieux.
 
 ## Sous-agents
 
@@ -58,6 +60,26 @@ corriges, avec un test qui aurait échoué avant.
   `docs/sessions/<id>-relecture.md`. Avant et après son passage, tu
   vérifies que l'arbre de travail n'a pas bougé.
 
+## Session dans le cloud
+
+Une session qui tourne dans le cloud (`CLAUDE_CODE_REMOTE=true`, par
+exemple un fil du projet Claude piloté depuis le téléphone de Martin) n'a
+personne pour lancer un script de commits. Elle suit tout ce fichier, avec
+trois différences :
+
+- **Git** : elle committe (`git commit -s`, découpage du rapport, § 4) sur
+  sa propre branche `claude/…`, la pousse en la nommant (`git push -u
+  origin claude/<nom>`) et ouvre une pull request vers `main` par `gh api`.
+  Elle ne touche à aucune autre branche, ne force jamais un envoi, ne
+  fusionne pas et ne tague pas. Martin relit la pull request et la
+  fusionne en *squash*. Le hook `.claude/hooks/garde_git.py` l'impose, en local comme
+  dans le cloud ; ses tests sont dans `tools/tests/`.
+- **Windows** : une session qui change `app/` (fenêtre, WebView2, PDFium,
+  processus Windows) ne se vérifie pas sous Linux : c'est l'arrêt 8, après
+  l'état des lieux, jusqu'à ce que le PC de Martin soit allumé.
+- **Fin** : `/bilan-vocal <id>` écrit le bilan pour l'oreille et l'envoie
+  en mp3 ; Martin répond en dictant.
+
 ## Règles strictes
 
 - **Périmètre** : toute trouvaille hors sujet (bogue, dette, idée) devient
@@ -65,7 +87,8 @@ corriges, avec un test qui aurait échoué avant.
   jamais un correctif, même s'il tient en deux lignes. Vérifie d'abord
   qu'elle n'y est pas déjà. Seule exception, une trouvaille qui empêche
   d'atteindre l'objectif du brief : c'est l'arrêt 5.
-- **Git** : jamais de `git commit`, `git push`, `git add`, `git stash`,
+- **Git** (en local ; dans le cloud, voir « Session dans le cloud ») :
+  jamais de `git commit`, `git push`, `git add`, `git stash`,
   `git checkout`, `git switch`, `git reset`, `git restore`, `git clean`,
   `git rebase`, `git merge`, `git cherry-pick`, `git revert`, `git rm`,
   `git mv` ni `git tag`. Martin committe, pousse et tague. Lecture seule
@@ -156,6 +179,8 @@ corriges, avec un test qui aurait échoué avant.
 | Build release | `cargo build --release -p fyp-app` |
 | Version prête pour un tag | `python tools/check_version.py --tag vX.Y.Z` |
 | Inspecter un PDF produit | `cargo run -p fyp-cli -- info <fichier>` |
+| Tests de l'outillage (garde Git, bilan parlé) | `python -m unittest discover -s tools/tests` |
+| Bilan parlé en mp3 | `python tools/bilan_vocal.py <texte.md> <sortie.mp3>` |
 
 Fixtures dans `tests/fixtures/` (`mixed12.pdf`, `encrypted-aes256.pdf` avec
 le mot de passe `owner`, etc.). Un script de vérification piloté par le port

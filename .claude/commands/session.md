@@ -79,7 +79,18 @@ le reste est cité dans le rapport, § 6.
 
 ## 7. Script de commits
 
-Dans `../4YouPDF-patches/$ARGUMENTS/`, hors du dépôt :
+**Session cloud** (`CLAUDE_CODE_REMOTE` vaut `true`, voir `CLAUDE.md`,
+« Session dans le cloud ») : pas de script. Fais les commits du § 4 du
+rapport sur ta branche `claude/…`, dans l'ordre, chacun avec `git commit -s
+-F <msg>` (message en anglais : sujet Conventional Commits, ligne vide,
+corps qui explique le pourquoi). Prouve que chaque commit compile et passe
+ses tests seul, comme ci-dessous, dans une copie tirée par `git archive`
+de chacun. Pousse la branche, puis ouvre la pull request vers `main` : son
+titre est le sujet du commit principal, son corps reprend en français le
+§ 1 du rapport, la liste des commits et la checklist manuelle. Passe
+ensuite à l'étape 8.
+
+**Session locale** : dans `../4YouPDF-patches/$ARGUMENTS/`, hors du dépôt :
 - un patch par commit du § 4 du rapport (`1.patch`, `2.patch`…), qui
   ensemble couvrent exactement l'arbre de travail, fichiers non suivis
   compris ; un fichier partagé entre deux commits est découpé par blocs ;
@@ -110,7 +121,10 @@ déjà dans un patch.
 
 ## 8. Fin
 
-Dis à Martin, en dix lignes au plus : le verdict du relecteur, ce qui
+**Session cloud** : lance `/bilan-vocal $ARGUMENTS` ; sa réponse à Martin,
+le mp3 joint, tient lieu de fin.
+
+**Session locale** : dis à Martin, en dix lignes au plus : le verdict du relecteur, ce qui
 reste ouvert, le nombre de cases de la checklist manuelle, et les
 commandes à lancer :
 

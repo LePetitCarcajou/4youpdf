@@ -690,3 +690,69 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   compromis qui écrirait dans un `memfd` ou un tmpfs échapperait au
   plafond, que `VmRSS` aurait compté. À décider avant de livrer Linux :
   ajouter `RssShmem`.
+- [ ] **Protéger `main` sur GitHub** (consigné le 3 décembre 2026, session
+  pilotage-mobile). Le garde Git des sessions (`.claude/hooks/garde_git.py`)
+  ne voit que les commandes Bash : un outil GitHub branché sur la session
+  (serveur MCP) ou une commande qu'il lit mal y échappe. Seule une règle de
+  protection de `main` (pull request obligatoire, fusion en *squash*, pas
+  d'envoi forcé ni de suppression) tient pour tous. Réglage du dépôt, à
+  faire par Martin.
+- [ ] **Les sous-agents d'une session cloud peuvent committer** (consigné le
+  3 décembre 2026, session pilotage-mobile). Le garde Git permet `git add`,
+  `commit` et `push` dans le cloud à toute la session, sous-agents compris ;
+  seules leurs consignes interdisent au testeur et au relecteur d'écrire
+  dans l'historique. Si l'entrée d'un hook dit un jour quel agent appelle,
+  refuser ces commandes aux sous-agents.
+- [ ] **Le garde Git ne lit pas `git config` déjà écrit** (consigné le
+  3 décembre 2026, session pilotage-mobile, testeur). Il refuse les alias et
+  `-c remote.*`, mais un `remote.origin.push` ou un `push.default` que le
+  dépôt aurait déjà dans sa configuration n'est pas lu ; il ne compte pas
+  dessus, puisqu'un envoi doit nommer sa branche, mais `git branch -f/-D/-m`
+  sur une branche hors `claude/…` reste permis.
+  Même famille : `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_<n>` et
+  `GIT_CONFIG_PARAMETERS` définissent un alias que le hook ne voit pas ; la
+  branche courante est lue dans le dossier de la session, pas après un `cd`
+  de la ligne (message trompeur, sans effet sur `main` distant). Le refus de
+  `GIT_DIR=` avec `commit` se contourne par `export`, `read` ou
+  `GIT_DI""R`, avec le même effet ; et `git config core.hooksPath list`
+  écrit une clé alors qu'il est lu comme une lecture (testeur, tour 2).
+- [ ] **Le garde Git refuse quelques lectures** (consigné le 3 décembre
+  2026, session pilotage-mobile, testeur). Par prudence, il refuse
+  `git worktree list`, `git stash list`, `git tag --list`, `gh run watch`,
+  `gh label list`, `gh api graphql` même en lecture (une mutation peut
+  fusionner), `echo git commit …` sans guillemets en local, et le corps d'un
+  `cat <<\EOF` (délimiteur échappé) qui contient une apostrophe et le mot
+  `git`. À affiner si une session en a besoin.
+- [ ] **Voix du bilan parlé : les nasales sont escamotées** (consigné le
+  3 décembre 2026, session pilotage-mobile). La voix Piper `fr-siwis-medium`
+  de la release `v0.0.2` n'a pas le phonème de nasalisation (U+0303) dans sa
+  table : « on », « an » sonnent faux (avertissement « Missing phoneme ») ;
+  « un » s'entend « eu » et « cinq » « sèk », d'où les questions du bilan
+  nommées par leur rang (« Première question »).
+  Les voix plus récentes sont sur Hugging Face, injoignable depuis le
+  cloud ; à revoir si un miroir GitHub épinglable existe.
+- [ ] **Le bilan parlé épelle une adresse web nue** (consigné le
+  3 décembre 2026, session pilotage-mobile, testeur). `for_the_ear`
+  (`tools/bilan_vocal.py`) retire la cible d'un lien Markdown, pas une URL
+  écrite telle quelle ; `/bilan-vocal` demande de ne pas en écrire. Restes de
+  la même relecture : un réseau coupé pendant `tools/fetch_voice.py` ou une
+  sortie qui est un dossier finissent en trace Python sans phrase en
+  français.
+- [ ] **Le garde Git lit `<<` comme un here-document dans l'arithmétique
+  sans `$` et les expansions** (consigné le 3 décembre 2026, session
+  pilotage-mobile, relecteur). `((x=1<<EOF))`, `for ((i=0; i<<EOF; i++))`
+  et `${x:-<<EOF }`, suivis d'une ligne qui lance git puis d'une ligne
+  `EOF`, passent. Traiter `((` comme `$((`, et ne pas chercher `<<` dans
+  `${…}`.
+- [ ] **Le garde Git ne relit pas tous les lanceurs de script** (consigné le
+  3 décembre 2026, session pilotage-mobile, relecteur). `script -c '…'`,
+  `su -c`, `ssh hôte '…'` ou `python -c` passent : seuls `bash`, `sh`,
+  `eval` et `submodule foreach` sont relus. De même, un alias `gh` déjà
+  défini (`gh m`) n'est pas lu, et `gh issue create`, `gh gist create`,
+  `gh cache delete` passent en local.
+- [ ] **Voix du bilan parlé : un modèle tronqué n'est pas re-vérifié, et
+  l'archive est lue sans borne** (consigné le 3 décembre 2026, session
+  pilotage-mobile, testeur et relecteur). `voice_present`
+  (`tools/fetch_voice.py`) ne regarde que le tampon SHA-256 et la présence
+  des fichiers, et `urlopen(...).read()` charge toute la réponse avant de
+  vérifier l'empreinte.
