@@ -52,6 +52,11 @@ vert, rapport, checklist manuelle, ni commit ni tag) sont dans
 **Commits.** Martin les fait en lançant le script relu que produit la
 session (`git commit -s`, Conventional Commits en anglais, corps qui
 explique le pourquoi), puis pousse et tague lui-même.
+Une session dans le cloud, que Martin pilote depuis son téléphone,
+committe sur sa branche `claude/…`, pousse et ouvre une pull request.
+Elle finit par un bilan parlé en mp3 (`/bilan-vocal`) : Martin l'écoute,
+répond en dictant, puis fusionne la pull request en *squash*
+(`CLAUDE.md`, « Session dans le cloud »).
 
 **Clôture d'un jalon.** Checklist manuelle faite → commits → CI verte sur
 `main` → tag → `release.yml` publie (binaires nommés à la bonne version,
