@@ -4,12 +4,7 @@
   },
   "permissions": {
     "deny": [
-      "Bash(git commit:*)",
-      "Bash(git push:*)",
-      "Bash(git add:*)",
       "Bash(git reset:*)",
-      "Bash(git checkout:*)",
-      "Bash(git switch:*)",
       "Bash(git restore:*)",
       "Bash(git clean:*)",
       "Bash(git stash:*)",
@@ -20,6 +15,19 @@
       "Bash(git rm:*)",
       "Bash(git mv:*)",
       "Bash(git tag:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/garde_git.py\" || exit 2"
+          }
+        ]
+      }
     ]
   }
 }

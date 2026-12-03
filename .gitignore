@@ -26,3 +26,6 @@
 
 # Output of the merge example in the README
 /fusion.pdf
+
+# Python caches of the tools and of the hooks
+__pycache__/
