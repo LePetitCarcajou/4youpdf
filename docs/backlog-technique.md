@@ -457,7 +457,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   module merge fonctionne toujours) et un test
   `modules_using_gc_exceptions_or_components_are_refused_at_load` dans
   `crates/fyp-host/tests/sandbox.rs` (sondes du testeur,
-  `docs/sessions/v0.5.0-cloture-tests.md`, D2).
+  `docs/sessions/v0.5.0-cloture-tests.md`, D2). Le 3 décembre 2026,
+  RUSTSEC-2026-0570 en a donné la preuve concrète : jusqu'à Wasmtime
+  48.0.8, sans la fonction `gc`, un module qui déclare un type de fonction
+  non final puis fait un `call_indirect`, un `ref.test`, un `ref.cast` ou
+  un `br_on_cast` dessus appelle un builtin absent de cette compilation,
+  et le processus hôte s'arrête. Wasmtime 48.0.10 corrige l'avis, pas
+  l'écart avec l'ADR 0003 (session v0.5.1-C, partie 5(b)).
 - [ ] **Les gardes d'écriture ignorent un `startxref` relocalisé**
   (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0).
   `write_result` et `fyp rewrite` dans la CLI, `Session::save`,
