@@ -38,7 +38,7 @@ PRONUNCIATIONS = [
     ("pull requests", "poule-riquouests"),
     ("pull request", "poule-riquouest"),
     ("Claude Code", "Claude Côde"),
-    ("4YouPDF", "Fore-iou PDF"),
+    ("4YouPDF", "Fore-iou pé dé èf"),
     ("WebAssembly", "Ouèbe-assemblé"),
     ("PowerShell", "Paoueur-chèle"),
     ("GitHub", "Guitt-heub"),
@@ -54,6 +54,8 @@ PRONUNCIATIONS = [
     ("hook", "houk"),
     ("Rust", "Reust"),
     ("Git", "Guitt"),
+    # Read as one word with weak stresses, the letters run together.
+    ("PDF", "pé dé èf"),
     ("CI", "cé i"),
 ]
 
