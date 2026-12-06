@@ -1,0 +1,30 @@
+# Page lists for an operation that takes each page once (extract, delete,
+# rotate), and what reading them must give. Same format as
+# page-ranges.tsv, beside this file: what is typed, how many pages the
+# document has, then the pages read from 1, or `!`, a space and the
+# refusal, word for word.
+#
+# The list is first read as page-ranges.tsv says, then a page given twice
+# is refused, with the first page found twice. Read by `parse_pages_once`
+# of the command line (crates/fyp-cli/src/main.rs, test
+# `page_lists_taken_once_are_read_as_the_shared_cases_say`). The window
+# refuses the same lists with the same words (`readPages`,
+# app/ui/src/pagerange.ts); its test reads this file from session
+# v0.5.1-C2 on.
+
+1,3,5-8	12	1,3,5,6,7,8
+8-5	12	8,7,6,5
+12-1	12	12,11,10,9,8,7,6,5,4,3,2,1
+3,1,2	12	3,1,2
+1,,3	12	1,3
+
+3,3	12	! la page 3 est demandée deux fois
+ 3 , 3 	12	! la page 3 est demandée deux fois
+1-3,2	12	! la page 2 est demandée deux fois
+5-8,8-5	12	! la page 8 est demandée deux fois
+1-12,12	12	! la page 12 est demandée deux fois
+1,1	1	! la page 1 est demandée deux fois
+4,2,9,2,4	12	! la page 2 est demandée deux fois
+3,3,13	12	! page 13 hors limites : le document a 12 pages, numérotées de 1 à 12
+3,3,x	12	! numéro de page invalide : « x »
+,	12	! aucune page indiquée (exemple : 1,3,5-8)

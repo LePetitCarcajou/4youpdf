@@ -125,8 +125,14 @@ pub enum Error {
         /// How many pages the document has.
         count: usize,
     },
-    /// A page operation ([`ops`]) that makes no sense: a page selected
-    /// twice, no page selected, a rotation that is not a multiple of 90.
+    /// A page operation ([`ops`]) that takes each page at most once
+    /// (extract, delete, rotate) is given the same page twice.
+    DuplicatePage {
+        /// The 0-based index given more than once.
+        index: usize,
+    },
+    /// A page operation ([`ops`]) that makes no sense: no page selected,
+    /// a rotation that is not a multiple of 90, an empty range.
     BadOperation {
         /// Human-readable explanation.
         message: String,
@@ -170,9 +176,17 @@ impl fmt::Display for Error {
                 write!(f, "unusable /Encrypt dictionary: {message}")
             }
             Error::WrongPassword => write!(f, "encrypted file: the password does not open it"),
+            // Pages are cited from 1, as every reader counts them, then by
+            // the 0-based index the caller passed.
             Error::NoSuchPage { index, count } => write!(
                 f,
-                "no page at index {index}: the document has {count} page(s)"
+                "no page {} (index {index}): the document has {count} page(s)",
+                index.saturating_add(1)
+            ),
+            Error::DuplicatePage { index } => write!(
+                f,
+                "page {} (index {index}) selected more than once",
+                index.saturating_add(1)
             ),
             Error::BadOperation { message } => write!(f, "invalid page operation: {message}"),
         }

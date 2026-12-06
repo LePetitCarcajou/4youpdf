@@ -590,8 +590,6 @@ fn tables_past_the_host_ceiling_are_refused() {
         r#"(module (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
              (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
              (memory (export "memory") 1) (func (export "_start")))"#,
-        // Two memories: the limiter sees one only.
-        r#"(module (memory (export "memory") 1) (memory 1) (func (export "_start")))"#,
     ] {
         let module = load(default_manifest(), wat).unwrap();
         let err = run(&module, &[]).unwrap_err();
@@ -747,6 +745,216 @@ fn malformed_modules_are_refused_at_load() {
         .load_bytes(default_manifest(), b"%PDF-1.7 is not WebAssembly")
         .unwrap_err();
     assert!(matches!(err, HostError::BadModule { .. }), "{err}");
+}
+
+/// A module around `body`: the memory and `_start` every module exports,
+/// then the declarations and code that use one proposal.
+fn module_with(body: &str) -> String {
+    format!(r#"(module (memory (export "memory") 1) {body})"#)
+}
+
+/// Every WebAssembly proposal the sandbox does not use is turned off by
+/// name in `Host::with_limits` (ADR 0003): a module that uses one is
+/// refused when it is compiled, before it runs. Each case uses one
+/// proposal, and the control module, which uses none, loads.
+#[test]
+fn modules_using_a_disabled_proposal_are_refused_at_load() {
+    let start = r#"(func (export "_start"))"#;
+    let refused: [(&str, String); 22] = [
+        (
+            "gc: rec group",
+            module_with(&format!("(rec (type (func))) {start}")),
+        ),
+        (
+            "gc: struct type",
+            module_with(&format!("(type (struct (field i32))) {start}")),
+        ),
+        (
+            "gc: open subtype",
+            module_with(&format!("(type (sub (func))) {start}")),
+        ),
+        (
+            "gc: ref.i31",
+            module_with(r#"(func (export "_start") (drop (ref.i31 (i32.const 1))))"#),
+        ),
+        (
+            "gc: i31.get_s",
+            module_with(r#"(func (export "_start") (drop (i31.get_s (ref.i31 (i32.const 1)))))"#),
+        ),
+        (
+            "gc: ref.eq",
+            module_with(
+                r#"(func (export "_start")
+                     (drop (ref.eq (ref.null eq) (ref.null eq))))"#,
+            ),
+        ),
+        (
+            "gc types: externref",
+            module_with(&format!("(table 1 externref) {start}")),
+        ),
+        ("exceptions: tag", module_with(&format!("(tag $e) {start}"))),
+        (
+            "exceptions: try_table",
+            module_with(
+                r#"(tag $e) (func (export "_start")
+                     (block $out (try_table (catch $e $out) (throw $e))))"#,
+            ),
+        ),
+        (
+            "legacy exceptions: try",
+            module_with(r#"(tag $e) (func (export "_start") try throw $e catch $e end)"#),
+        ),
+        (
+            "function references: typed reference",
+            module_with(&format!(
+                "(type $t (func)) (func (local (ref null $t))) {start}"
+            )),
+        ),
+        (
+            "function references: call_ref",
+            module_with(
+                r#"(type $t (func)) (elem declare func $f) (func $f)
+                   (func (export "_start") (call_ref $t (ref.func $f)))"#,
+            ),
+        ),
+        (
+            "tail calls: return_call",
+            module_with(r#"(func $f) (func (export "_start") (return_call $f))"#),
+        ),
+        (
+            "extended constants",
+            module_with(&format!(
+                "(global i32 (i32.add (i32.const 1) (i32.const 2))) {start}"
+            )),
+        ),
+        (
+            "multiple memories",
+            module_with(&format!("(memory 1) {start}")),
+        ),
+        (
+            "64-bit memory",
+            format!(r#"(module (memory (export "memory") i64 1) {start})"#),
+        ),
+        (
+            "threads: atomic instruction",
+            module_with(r#"(func (export "_start") (drop (i32.atomic.load (i32.const 0))))"#),
+        ),
+        (
+            "threads: atomic.fence",
+            module_with(r#"(func (export "_start") atomic.fence)"#),
+        ),
+        (
+            "custom page sizes",
+            format!(r#"(module (memory (export "memory") 1 (pagesize 1)) {start})"#),
+        ),
+        (
+            "wide arithmetic",
+            module_with(
+                r#"(func (export "_start")
+                     (drop (drop (i64.add128 (i64.const 1) (i64.const 2)
+                                             (i64.const 3) (i64.const 4)))))"#,
+            ),
+        ),
+        (
+            "stack switching: continuation type",
+            module_with(&format!("(type $f (func)) (type $c (cont $f)) {start}")),
+        ),
+        ("component model", "(component)".to_string()),
+    ];
+    for (why, wat) in refused {
+        let wasm = wat::parse_str(&wat).unwrap_or_else(|e| panic!("{why}: {e}\n{wat}"));
+        let err = Host::new()
+            .unwrap()
+            .load_bytes(default_manifest(), &wasm)
+            .map(|_| ())
+            .unwrap_err();
+        assert!(matches!(err, HostError::BadModule { .. }), "{why}: {err}");
+    }
+    let control = module_with(start);
+    assert!(load(default_manifest(), &control).is_ok());
+}
+
+/// Known gap: `(sub final (func))` with no supertype is the plain
+/// function type, and the text format writes both as `0x60`. Its explicit
+/// binary form, `0x4F 0x00 0x60`, belongs to the GC proposal, yet the
+/// validator of Wasmtime 48 accepts it with GC turned off. Nothing comes
+/// of it: the type is final, has no supertype, and means exactly `0x60`
+/// (what RUSTSEC-2026-0570 needed was a type left open, `sub` without
+/// `final`, refused above). This test says so, and fails the day Wasmtime
+/// refuses it too.
+#[test]
+fn known_gap_an_explicit_final_subtype_without_supertype_loads() {
+    let plain = wat::parse_str(module_with(
+        r#"(type (func)) (func (export "_start") (type 0))"#,
+    ))
+    .unwrap();
+    let type_section: &[u8] = &[0x01, 0x04, 0x01, 0x60, 0x00, 0x00];
+    let at = plain
+        .windows(type_section.len())
+        .position(|w| w == type_section)
+        .unwrap();
+    let mut explicit = plain[..at].to_vec();
+    explicit.extend_from_slice(&[0x01, 0x06, 0x01, 0x4F, 0x00, 0x60, 0x00, 0x00]);
+    explicit.extend_from_slice(&plain[at + type_section.len()..]);
+    let host = Host::new().unwrap();
+    assert!(host.load_bytes(default_manifest(), &plain).is_ok());
+    assert!(host.load_bytes(default_manifest(), &explicit).is_ok());
+}
+
+/// What the sandbox allows still loads: WebAssembly 2.0, which `rustc`
+/// emits for `wasm32-wasip1` (bulk memory, reference types, sign
+/// extension, saturating conversions, multi-value), SIMD and relaxed
+/// SIMD.
+#[test]
+fn modules_using_an_allowed_proposal_still_load() {
+    for (why, body) in [
+        (
+            "mutable global",
+            r#"(global (mut i32) (i32.const 0)) (func (export "_start"))"#,
+        ),
+        (
+            "bulk memory",
+            r#"(func (export "_start") (memory.copy (i32.const 0) (i32.const 8) (i32.const 8)))"#,
+        ),
+        (
+            "reference types",
+            r#"(table 2 funcref) (elem declare func $f) (func $f)
+               (func (export "_start") (table.set (i32.const 0) (ref.func $f)))"#,
+        ),
+        (
+            "sign extension",
+            r#"(func (export "_start") (drop (i32.extend8_s (i32.const 255))))"#,
+        ),
+        (
+            "saturating conversion",
+            r#"(func (export "_start") (drop (i32.trunc_sat_f32_s (f32.const 1e10))))"#,
+        ),
+        (
+            "multi-value",
+            r#"(func $two (result i32 i32) (i32.const 1) (i32.const 2))
+               (func (export "_start") (drop (drop (call $two))))"#,
+        ),
+        (
+            "SIMD",
+            r#"(func (export "_start") (drop (i32x4.add (v128.const i32x4 1 2 3 4) (v128.const i32x4 1 2 3 4))))"#,
+        ),
+        (
+            "relaxed SIMD",
+            r#"(func (export "_start") (drop (f32x4.relaxed_madd (v128.const f32x4 1 2 3 4)
+                 (v128.const f32x4 1 2 3 4) (v128.const f32x4 1 2 3 4))))"#,
+        ),
+    ] {
+        let module =
+            load(default_manifest(), &module_with(body)).unwrap_or_else(|e| panic!("{why}: {e}"));
+        let err = run(&module, &[]).unwrap_err();
+        // The module ran to its end without answering: it was compiled
+        // and executed.
+        assert!(
+            matches!(&err, HostError::BadResponse { message, .. }
+                if message == "ended without writing an answer"),
+            "{why}: {err}"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

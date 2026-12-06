@@ -413,16 +413,18 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   existe mais qu'un des deux chemins ne se rend pas canonique, comparer
   les chemins absolus sans tenir compte de la casse, ou refuser.
 - [ ] **Enregistrer et extraire écrivent en place** (consigné le
-  23 septembre 2026, en relisant la rampe v0.5.0, session C).
-  `Session::save`, qu'une extraction appelle aussi, écrit par
-  `std::fs::write` directement sur le fichier choisi
-  (`app/src/session.rs:240`) : une erreur au milieu (disque plein, support
-  retiré) le laisse tronqué, y compris un fichier existant que
-  l'utilisateur a accepté de remplacer, ou le fichier du document ouvert
-  sous `Enregistrer sous…`. Le document en mémoire reste intact et peut
-  être enregistré ailleurs, mais l'ancien contenu du fichier est perdu.
-  Piste : écrire dans un fichier temporaire du même dossier, puis le
-  renommer par-dessus.
+  23 septembre 2026, en relisant la rampe v0.5.0, session C ; réduit le
+  6 décembre 2026, session v0.5.1-C1, de sa part dans la ligne de
+  commande, qui écrit désormais par un fichier temporaire renommé,
+  `crates/fyp-cli/src/output.rs`). Reste la fenêtre : `Session::save`,
+  qu'une extraction appelle aussi, écrit par `std::fs::write` directement
+  sur le fichier choisi (`app/src/session.rs`) : une erreur au milieu
+  (disque plein, support retiré) le laisse tronqué, y compris un fichier
+  existant que l'utilisateur a accepté de remplacer, ou le fichier du
+  document ouvert sous `Enregistrer sous…`. Le document en mémoire reste
+  intact et peut être enregistré ailleurs, mais l'ancien contenu du
+  fichier est perdu. Session v0.5.1-C2, avec la même fonction et les mêmes
+  tests que la CLI.
 - [ ] **Aucun script de `tools/ui_smoke/` ne couvre l'extraction de la
   sélection ni le découpage** (consigné le 3 octobre 2026, à la clôture de
   la rampe v0.5.0). Le seul script, `merge_pages.py` (session C), pilote la
@@ -445,35 +447,54 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   par la CI : rien n'échoue, mais il ne mesure plus la version que l'hôte
   embarque. Épingler la version de `wasmparser` que tire Wasmtime, ou la
   lire de `Cargo.lock`.
-- [ ] **Le bac à sable accepte une partie de la proposition GC**
-  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0, en
-  vérifiant Wasmtime 48.0.5). Sans la fonction `gc` de Wasmtime, les types
-  `struct`, `array`, `anyref`, `eqref` et `i31ref` déclarés sont refusés au
-  chargement, mais un module qui déclare un groupe `rec`, un sous-type
-  `sub final`, ou qui exécute `ref.i31`, `i31.get_s` et `ref.eq` se charge
-  et tourne : le valideur garde la proposition GC activée. L'ADR 0003 dit
-  le GC écarté. Piste : `config.wasm_gc(false)` dans `Host::with_limits`
-  (refuse `rec`, `ref.i31`, `i31.get_s`, `ref.eq`, pas `sub final` ; le
-  module merge fonctionne toujours) et un test
-  `modules_using_gc_exceptions_or_components_are_refused_at_load` dans
-  `crates/fyp-host/tests/sandbox.rs` (sondes du testeur,
-  `docs/sessions/v0.5.0-cloture-tests.md`, D2). Le 3 décembre 2026,
-  RUSTSEC-2026-0570 en a donné la preuve concrète : jusqu'à Wasmtime
-  48.0.8, sans la fonction `gc`, un module qui déclare un type de fonction
-  non final puis fait un `call_indirect`, un `ref.test`, un `ref.cast` ou
-  un `br_on_cast` dessus appelle un builtin absent de cette compilation,
-  et le processus hôte s'arrête. Wasmtime 48.0.10 corrige l'avis, pas
-  l'écart avec l'ADR 0003 (session v0.5.1-C, partie 5(b)).
+- [ ] **Un `fyp` tué pendant une écriture laisse son fichier temporaire**
+  (consigné le 6 décembre 2026, session v0.5.1-C1, par le testeur, D6).
+  Le fichier visé garde ses octets, mais `.<nom>.<processus>-<n>.fyp-tmp`,
+  caché, reste à côté et rien ne le supprime jamais. Inévitable au moment
+  où le processus meurt ; on pourrait nettoyer les restes anciens au
+  passage suivant dans le même dossier, ou au moins les nommer dans la
+  documentation.
+- [ ] **`fyp … --force` remplace aussi un fichier en lecture seule, et
+  ne garde ni son propriétaire ni ses liens physiques** (consigné le
+  6 décembre 2026, session v0.5.1-C1, par le testeur, tour 1). Le
+  renommage final ne demande que le droit d'écrire dans le dossier : un
+  fichier en lecture seule, que `std::fs::write` refusait avant la session,
+  est remplacé avec `--force`, même par un compte ordinaire. Le nouveau
+  fichier reprend les droits de l'ancien (sauf setuid, setgid et sticky),
+  pas son propriétaire, et un autre lien physique vers l'ancien garde
+  l'ancien contenu. À trancher : refuser `--force` sur un fichier en lecture
+  seule, ou le dire dans l'aide de l'option.
+- [ ] **Le test des propositions WebAssembly désactivées ne prouve pas
+  le retrait de `GC_TYPES`** (consigné le 6 décembre 2026, relecture de la
+  session v0.5.1-C1). Retirer `.difference(WasmFeatures::GC_TYPES)` de
+  `ALLOWED_PROPOSALS` (`crates/fyp-host/src/sandbox.rs`) ne fait échouer
+  aucun test : `externref` reste refusé par le Wasmtime compilé sans `gc`.
+  Dix des vingt-deux cas de
+  `modules_using_a_disabled_proposal_are_refused_at_load` sont refusés même
+  sans la ligne `config.wasm_features(…)` : ils protègent contre une
+  régression future de Wasmtime, ils ne prouvent pas la configuration
+  actuelle. Piste : un test qui compare les fonctions validées par le
+  moteur à `ALLOWED_PROPOSALS`.
+- [ ] **Remplacer un fichier en lecture seule sous Windows peut laisser le
+  temporaire** (consigné le 6 décembre 2026, relecture de la session
+  v0.5.1-C1, non vérifié faute de Windows). `carried_permissions` recopie
+  l'attribut lecture seule de l'ancien fichier sur le temporaire avant le
+  renommage (`crates/fyp-cli/src/output.rs`). Sous Windows, le renommage
+  par-dessus une cible en lecture seule échoue, et la suppression d'un
+  temporaire en lecture seule peut échouer, ce qui laisserait
+  `.<nom>.<pid>-<n>.fyp-tmp`. Comme l'attribut est posé avant le premier
+  octet (tour 1 de la relecture), vérifier aussi que l'écriture par le
+  descripteur déjà ouvert et `sync_all` passent encore. À vérifier en
+  v0.5.1-C2 sur le PC, avant que la fenêtre reprenne la fonction.
 - [ ] **Les gardes d'écriture ignorent un `startxref` relocalisé**
-  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0).
-  `write_result` et `fyp rewrite` dans la CLI, `Session::save`,
-  `Session::split`, `rotate` et la fusion de l'application, `revalidate` de
-  l'hôte ne refusent qu'un résultat reconstruit (`reconstructed()`) ; un
-  writer qui décalerait `startxref` de moins de 512 octets écrirait un
-  fichier « not sound » (`Document::relocated_startxref`) sans un mot. Les
-  tests de round-trip de la rampe le voient depuis sa clôture ; le code,
-  non. À joindre au palier v0.5.1, session C, qui touche déjà ces
-  écritures.
+  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0 ; réduit le
+  6 décembre 2026, session v0.5.1-C1 : `write_result` et `fyp rewrite`
+  dans la CLI, `revalidate` de l'hôte refusent désormais un résultat dont
+  `Document::relocated_startxref` n'est pas `None`). Restent les gardes de
+  la fenêtre : `Session::save`, `Session::split`, `rotate` et la fusion ne
+  refusent qu'un résultat reconstruit (`reconstructed()`) ; un writer qui
+  décalerait `startxref` de moins de 512 octets y écrirait un fichier
+  « not sound » sans un mot. Session v0.5.1-C2.
 - [ ] **`fyp-host` demande toujours `wasmtime = "48.0.2"`** (consigné le
   3 octobre 2026, en montant Wasmtime à 48.0.5 pour cinq avis RustSec).
   Seul `Cargo.lock` écarte les versions touchées : `cargo update -p
@@ -498,15 +519,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   admet `tools/check_version.py` et `.github/workflows/`, tandis que son
   « Hors périmètre » garde « Tout changement de code de production » sans
   exception.
-- [ ] **`fyp` remplace sans rien dire un fichier de sortie existant**
-  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0, par le
-  testeur). `fyp run merge … -o x.pdf` lancé deux fois de suite réussit
-  les deux fois, la seconde remplaçant la première sans un mot ; `fyp
-  merge` et les autres commandes qui passent par `write_result` font de
-  même, alors que `CLAUDE.md` veut qu'aucune opération qui écrit sur le
-  disque ne remplace un fichier existant en silence. L'écriture atomique
-  du palier v0.5.1, session C, rend le remplacement sûr, pas annoncé :
-  refuser sans une option explicite (`--force`), ou le dire.
 - [ ] **La recherche d'une ligne de commentaire coûte jusqu'à 1 024 octets
   par candidat de la reconstruction, hors budget** (consigné le 3 octobre
   2026, session v0.5.1-recover). `recover::on_comment_line` relit
