@@ -374,39 +374,15 @@ la liste une fois fait.
   du noyau traduisibles par un code (`Error` porte déjà des variantes,
   `reconstructed()` une chaîne libre), ou bien une table côté interface
   pour les cas fréquents, avec le texte anglais en détail.
-- [ ] **Les messages du noyau numérotent les pages à partir de 0**
-  (consigné le 23 septembre 2026, en relisant la rampe v0.5.0, session C ;
-  réduit le 3 octobre 2026 de sa part sur le rendu).
-  `fyp pages extract mixed12.pdf 3,3` répond « invalid page operation:
-  page 2 selected more than once » (`crates/fyp-core/src/ops.rs:307`) :
-  l'utilisateur a tapé 3, le noyau cite l'indice 2 ; `fyp pages delete` et
-  `fyp pages rotate` avec `3,3` disent de même (vérifié le 23 septembre
-  2026). La fenêtre passe le texte tel quel (`AppError::from`,
-  `app/src/main.rs:60-66`) : un enregistrement, une extraction, une
-  rotation ou une partie d'un découpage qui recevrait une page deux fois
-  afficherait « Enregistrement impossible : invalid page operation: page 2
-  selected more than once » (lu dans le code ; l'interface n'envoie pas de
-  doublon aujourd'hui). Les autres erreurs de `ops` qui citent une page :
-  `Error::NoSuchPage`, « no page at index {index}: the document has
-  {count} page(s) » (`crates/fyp-core/src/lib.rs:172`), levée par
-  `check_bounds` (`ops.rs:291`, donc `extract_pages`, `delete_pages`,
-  `rotate`, `merge_selected` et `split`) et à la construction
-  (`ops.rs:462`), que la ligne de commande n'atteint pas (`parse_pages`
-  refuse d'abord, en français et à partir de 1) et la fenêtre seulement
-  sur une erreur de l'interface ; « empty page range {start}..{end} » de
-  `ops::split` (`ops.rs:263`), à partir de 0 et fin exclue, qu'aucune des
-  deux n'atteint. Hors de `ops`, le même défaut dans les messages de
-  rendu (« page {page} hors de portée », « rendu de la page {page} : … »),
-  affichés par la vue d'une page, est corrigé depuis le 3 octobre 2026
-  (session v0.5.1-A, `app/src/render/pdfium.rs`) : ils citent les pages à
-  partir de 1. Les autres refus de `ops` (« no page selected »,
-  « the selections leave no page to merge », « deleting every page would
-  leave no page ») ne citent pas de page. Piste : que l'erreur porte
-  l'indice en donnée (`NoSuchPage` le fait déjà, un doublon n'a que du
-  texte) et que chaque interface écrive le message à partir de 1, avec
-  l'entrée « Les raisons du noyau sont en anglais dans les bandeaux » ;
-  sans toucher au noyau, la ligne de commande peut refuser le doublon
-  avant l'appel, comme `session::selection` le fait pour la fusion.
+- [ ] **La fenêtre ne lit pas encore `tests/fixtures/page-ranges-once.tsv`**
+  (consigné le 6 décembre 2026, session v0.5.1-C1). Les listes de pages
+  d'une opération qui prend chaque page une fois (« 3,3 » refusé : « la
+  page 3 est demandée deux fois ») sont dans ce fichier, que lit
+  `parse_pages_once` de la ligne de commande ; `readPages`
+  (`app/ui/src/pagerange.ts`) refuse les mêmes listes avec les mêmes mots,
+  mais son test ne parcourt que `page-ranges.tsv`. Ajouter à
+  `app/ui/tests/pagerange.test.ts` la lecture du second fichier par
+  `readPages` (session v0.5.1-C2, qui touche `app/`).
 - [ ] **Une page dont le rendu a échoué n'est pas redemandée** (consigné le
   3 octobre 2026, session v0.5.1-A). Quand le moteur de rendu s'arrête
   pendant le dessin d'une page, sa vignette reste vide avec, en infobulle,

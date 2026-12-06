@@ -225,9 +225,33 @@ et `%%EOF`. La lecture est tolérante, l'écriture est stricte :
   l'écriture est un jalon ultérieur ; d'ici là, tout appelant qui réécrit
   un fichier chiffré doit le dire (`fyp rewrite` l'affiche avant d'écrire).
 
-`fyp rewrite entrée.pdf sortie.pdf [--xref-stream] [--password …]` applique
-le writer avec la version de l'entrée, puis relit le fichier produit : la
-commande échoue si cette relecture a besoin d'une reconstruction.
+`fyp rewrite entrée.pdf sortie.pdf [--xref-stream] [--password …]
+[--force]` applique le writer avec la version de l'entrée, puis relit le
+résultat avant de l'écrire : la commande refuse, sans rien écrire, un
+résultat dont la relecture a besoin d'une reconstruction ou dont le
+`startxref` manque sa table (`Document::relocated_startxref`).
+
+**Écriture d'un fichier par la CLI** (`crates/fyp-cli/src/output.rs`,
+depuis le palier v0.5.1). Chaque commande qui écrit (`rewrite`, `merge`,
+`pages`, chaque partie de `split`, `run … -o`) refuse un fichier qui
+existe déjà, sauf avec `--force` ; le refus nomme le fichier et l'option,
+et arrive avant tout calcul. Les octets vont dans un fichier temporaire
+caché du même dossier (`.<nom>.<processus>-<compteur>.fyp-tmp`), vidé sur
+le disque (`sync_all`), qui prend ensuite le nom de la cible en une seule
+étape : un renommage avec `--force`, un lien physique sans (il échoue si
+le nom vient d'apparaître ; sur un système de fichiers sans liens, le nom
+est revérifié puis renommé). Jusque-là, la cible garde ses octets ; un
+échec supprime le fichier temporaire et le message dit que le fichier
+existant n'a pas été modifié, ou qu'aucun fichier n'a été créé. Le fichier
+remplacé passe ses droits au nouveau (sauf setuid, setgid et sticky), dès sa
+création sous Unix ; un lien symbolique donné comme cible est suivi (avec
+`--force`, le fichier vers lequel il mène est remplacé et le lien reste), et
+un lien sans cible est refusé. Deux plages de `fyp split` qui donneraient la
+même partie sont refusées avant toute écriture.
+`fyp split` vérifie toutes ses parties avant d'écrire la première ; si
+l'écriture d'une partie échoue, les précédentes restent, complètes, et le
+message dit combien. Rien de cela n'est dans `fyp-core`, qui ne touche pas
+au disque.
 
 Test central (`crates/fyp-core/tests/roundtrip.rs`) : chaque fixture est
 ouverte, écrite dans les deux styles, rouverte. Le second document n'a pas
@@ -358,6 +382,14 @@ avec une erreur nette hors limites.
   de 90, ramené dans `0..360` ; `0` s'écrit par absence de clé.
 - **Entrée chiffrée** : déchiffrée par `Document`, sortie en clair ; la CLI
   l'annonce avant d'écrire, comme `fyp rewrite`.
+- **Refus qui citent une page** : `Error::NoSuchPage` et
+  `Error::DuplicatePage` (une page donnée deux fois à une extraction, une
+  suppression ou une rotation) portent l'indice 0-based en donnée ; leur
+  texte cite la page à partir de 1, puis l'indice (« page 3 (index 2)
+  selected more than once »), comme la plage vide d'`ops::split`. La CLI
+  refuse un doublon avant l'appel, en français, avec les mots de la
+  fenêtre (« la page 3 est demandée deux fois » ;
+  `tests/fixtures/page-ranges-once.tsv`).
 
 Pertes connues, par construction de cette première version : à la fusion,
 seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
@@ -365,7 +397,7 @@ seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
 conservés (pages, ressources, annotations, signets, destinations nommées et
 champs des autres le sont). L'arbre des structures d'un document extrait
 garde des entrées `/Pg null` pour les pages supprimées. Une page demandée
-deux fois dans une extraction est refusée (`Error::BadOperation`) plutôt
+deux fois dans une extraction est refusée (`Error::DuplicatePage`) plutôt
 que dupliquée ; une page qu'une sélection de fusion prend deux fois donne
 bien deux pages, mais ce sont deux objets page qui partagent leur contenu,
 leurs ressources et leurs annotations, et une référence venue d'ailleurs
@@ -640,8 +672,17 @@ Détail et justification : ADR 0003, section « Mise en œuvre ».
   refusés (`DuplicateId`). `trusted` est ce que l'appelant dit du dossier :
   rien n'est signé ni vérifié (ADR 0003, « Limites connues »).
 - **Chargement** (`Host::load`) : `module.wasm` (64 Mio au plus) compilé par
-  Wasmtime 48. Refus si ce n'est pas une commande WASI (`_start`, `memory`
-  non partagée), si une importation n'est pas une fonction ou contredit la
+  Wasmtime 48. Refus si le module se sert d'une proposition WebAssembly hors
+  de WebAssembly 2.0 (sans `externref`, que l'hôte compilé sans
+  ramasse-miettes ne sait pas porter) et du SIMD relâché, ce que `rustc`
+  produit pour `wasm32-wasip1` : GC (`rec`, `struct`, `ref.i31`, sous-type
+  ouvert), exceptions, références de fonctions typées, appels terminaux,
+  constantes étendues, mémoires multiples ou 64 bits, threads, tailles de
+  page, arithmétique large, piles commutables, composants ; la configuration
+  les désactive toutes par leur nom (`ALLOWED_PROPOSALS` dans `sandbox.rs`),
+  y compris celles qu'un Wasmtime futur activerait par défaut. Refus aussi
+  si ce n'est pas une commande WASI (`_start`, `memory` non partagée), si
+  une importation n'est pas une fonction ou contredit la
   signature WASI de son nom, si le manifeste demande une permission que
   l'hôte ne fournit pas encore (toutes sauf `read_document` et
   `write_document`), déclare une limite au-dessus des plafonds de l'hôte
@@ -670,8 +711,9 @@ Détail et justification : ADR 0003, section « Mise en œuvre ».
 - **Re-validation** (`revalidate`) : `Document::open` (reconstruction si
   besoin), au moins une page, réécriture par le writer (table classique, ou
   flux xref si la numérotation est trop éparse), relecture sans
-  réparation. Seule la réécriture est rendue (`RunOutput::document`) ; une
-  reconstruction est signalée (`RunOutput::reconstructed`).
+  réparation et avec un `startxref` exact (`relocated_startxref`). Seule
+  la réécriture est rendue (`RunOutput::document`) ; une reconstruction
+  est signalée (`RunOutput::reconstructed`).
 
 Le module de fusion (`plugins/merge`) est une crate à deux cibles : la
 bibliothèque (`handle`, testée en natif) appelle `ops::merge`, le binaire
