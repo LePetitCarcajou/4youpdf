@@ -204,7 +204,31 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   `docs/sessions/v0.6.0-B.md` (fenêtre, sur le PC). Le tag v0.6.0 vient
   après celui de v0.5.1.
 
-### v0.7.0 — Rampe « confort de lecture » (1 à 2 sessions)
+### v0.7.0 — Rampe « calques » (2 sessions)
+Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques
+d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
+d'un plan de salle.
+- Noyau : lire les calques (`/OCProperties` : groupes `/OCGs`, leur nom,
+  la configuration par défaut `/D` avec `/BaseState`, `/ON`, `/OFF`,
+  `/Order` pour l'arborescence, `/Locked`, `/RBGroups` pour les choix
+  exclusifs) ; produire en mémoire une copie du document dont seule la
+  configuration `/D` change. Dans le cloud.
+- Interface : panneau des calques, à côté de celui des signets ; décocher
+  un calque redessine la page sans lui. Rien n'est écrit sur le disque
+  tant que l'utilisateur n'enregistre pas. Sur le PC.
+- Vérifié le 6 décembre 2026 : l'API publique de PDFium (release
+  `chromium/8044`) n'a aucune fonction pour masquer un calque ; PDFium
+  dessine selon la configuration `/D` du fichier. D'où la copie en
+  mémoire à la configuration changée, que le processus de rendu reçoit à
+  la place du fichier. À mesurer dans la session : que PDFium respecte
+  bien `/OFF` et `/BaseState`, et le temps d'un nouveau chargement sur un
+  gros plan.
+- Lié : la fusion perd les calques d'un fichier fusionné
+  (`docs/backlog-ui.md`, « Dire ce qu'une fusion ne reprend pas »).
+- Fin : tests noyau sur des fixtures à calques (dont des choix
+  exclusifs) ; checklist manuelle sur un vrai plan.
+
+### v0.8.0 — Rampe « confort de lecture » (1 à 2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
   bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
   licence).
