@@ -33,7 +33,9 @@ use fyp_core::document::Document;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_plugin_api::exchange::{self, ParamValue, Response};
 use fyp_plugin_api::{Action, Limits, Manifest, Permission, Runtime};
-use wasmtime::{Config, Engine, ExternType, InstancePre, Module, Store, Trap, UpdateDeadline};
+use wasmtime::{
+    Config, Engine, ExternType, InstancePre, Module, Store, Trap, UpdateDeadline, WasmFeatures,
+};
 
 use crate::budget::{Held, Shared};
 use crate::wasi::{self, Sandbox, Stop};
@@ -122,6 +124,18 @@ impl fmt::Debug for Host {
     }
 }
 
+/// The WebAssembly proposals a module may use (ADR 0003): WebAssembly 2.0
+/// (mutable globals, bulk memory, reference types, sign extension,
+/// saturating float-to-int, multi-value, SIMD) and relaxed SIMD, made
+/// deterministic in [`Host::with_limits`]. That is what `rustc` emits for
+/// `wasm32-wasip1`, with or without `simd128`. `GC_TYPES` is taken out of
+/// WebAssembly 2.0: it is not a proposal but the validator's gate on
+/// `externref` and the GC heap types, which need a collector the host is
+/// built without.
+const ALLOWED_PROPOSALS: WasmFeatures = WasmFeatures::WASM2
+    .union(WasmFeatures::RELAXED_SIMD)
+    .difference(WasmFeatures::GC_TYPES);
+
 impl Host {
     /// A host with the default [`HostLimits`].
     pub fn new() -> Result<Host, HostError> {
@@ -130,9 +144,15 @@ impl Host {
 
     /// An engine configured for the sandbox: epoch interruption on, 32-bit
     /// memories only, bounded WebAssembly stack, deterministic floating
-    /// point (NaN bits and relaxed SIMD would otherwise depend on the CPU).
+    /// point (NaN bits and relaxed SIMD would otherwise depend on the CPU),
+    /// and no WebAssembly proposal beyond `ALLOWED_PROPOSALS`.
     pub fn with_limits(limits: HostLimits) -> Result<Host, HostError> {
         let mut config = Config::new();
+        // Every proposal not allowed is turned off by name, those Wasmtime
+        // enables by default (GC, exceptions, tail calls, threads…) as
+        // well as those a later Wasmtime would: a module using one is
+        // refused when it is compiled.
+        config.wasm_features(WasmFeatures::all().difference(ALLOWED_PROPOSALS), false);
         config.epoch_interruption(true);
         config.max_wasm_stack(MAX_WASM_STACK);
         config.wasm_memory64(false);
@@ -587,26 +607,54 @@ fn diagnostics(stderr: &[u8]) -> String {
 /// Returns the rewritten bytes and, when the given document needed a
 /// reconstruction, why.
 pub fn revalidate(bytes: &[u8]) -> Result<(Vec<u8>, Option<fyp_core::Error>), fyp_core::Error> {
-    let doc = Document::open(bytes)?;
-    has_pages(&doc)?;
+    revalidate_with(bytes, rewrite)
+}
+
+/// The core's rewrite of `doc`. A numbering too sparse for a classic
+/// table still has a conformant form: a cross-reference stream.
+fn rewrite(doc: &Document<'_>) -> fyp_core::Result<Vec<u8>> {
     let version = doc.version();
-    // A numbering too sparse for a classic table still has a conformant
-    // form: a cross-reference stream.
-    let written = match Writer::new(version).write(&doc) {
-        Ok(written) => written,
+    match Writer::new(version).write(doc) {
+        Ok(written) => Ok(written),
         Err(first) => Writer::new(version)
             .xref_style(XrefStyle::Stream)
-            .write(&doc)
-            .map_err(|_| first)?,
-    };
+            .write(doc)
+            .map_err(|_| first),
+    }
+}
+
+/// [`revalidate`] with the rewrite given: the tests hand it a faulty
+/// writer, to show that the gate stops what such a writer produces.
+fn revalidate_with(
+    bytes: &[u8],
+    rewrite: impl FnOnce(&Document<'_>) -> fyp_core::Result<Vec<u8>>,
+) -> Result<(Vec<u8>, Option<fyp_core::Error>), fyp_core::Error> {
+    let doc = Document::open(bytes)?;
+    has_pages(&doc)?;
+    let written = rewrite(&doc)?;
     let check = Document::open(&written)?;
+    sound(&check)?;
+    has_pages(&check)?;
+    Ok((written, doc.reconstructed().cloned()))
+}
+
+/// The rewrite opens as written: no reconstruction, and a `startxref`
+/// that points at its cross-reference section (ISO 32000-2, 7.5.5), not
+/// one the reader had to look for nearby.
+fn sound(check: &Document<'_>) -> fyp_core::Result<()> {
     if let Some(reason) = check.reconstructed() {
         return Err(fyp_core::Error::BadStructure {
             message: format!("the rewritten document needs repair: {reason}"),
         });
     }
-    has_pages(&check)?;
-    Ok((written, doc.reconstructed().cloned()))
+    if let Some(at) = check.relocated_startxref() {
+        return Err(fyp_core::Error::BadStructure {
+            message: format!(
+                "the rewritten document is not sound: its startxref misses the cross-reference section, found at byte {at}"
+            ),
+        });
+    }
+    Ok(())
 }
 
 fn has_pages(doc: &Document<'_>) -> fyp_core::Result<()> {
@@ -735,6 +783,53 @@ min_inputs = 0
 
     fn run(module: &LoadedModule) -> Result<RunOutput, HostError> {
         module.run("run", &BTreeMap::new(), &[])
+    }
+
+    /// The gate of [`revalidate`] refuses a rewrite whose `startxref`
+    /// misses its section by a few bytes, which the reader tolerates
+    /// without a reconstruction: `startxref-off.pdf` is such a file. The
+    /// same document as the core's writer gives it passes.
+    #[test]
+    fn the_gate_refuses_a_document_whose_startxref_was_relocated() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/startxref-off.pdf"
+        );
+        let bytes = std::fs::read(path).unwrap();
+        let doc = Document::open(&bytes).unwrap();
+        assert_eq!(doc.reconstructed(), None);
+        assert_eq!(doc.relocated_startxref(), Some(209));
+        let refusal = sound(&doc).unwrap_err().to_string();
+        assert!(refusal.contains("not sound"), "{refusal}");
+        assert!(refusal.contains("byte 209"), "{refusal}");
+        // A writer that moves `startxref` by a few bytes: `revalidate`
+        // refuses what it writes.
+        let minimal = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/minimal.pdf"
+        ))
+        .unwrap();
+        let faulty = |doc: &Document<'_>| {
+            let mut written = rewrite(doc)?;
+            let key = b"startxref\n";
+            let at = written.windows(key.len()).rposition(|w| w == key).unwrap() + key.len();
+            let end = at + written[at..].iter().position(|&b| b == b'\n').unwrap();
+            let offset: usize = std::str::from_utf8(&written[at..end])
+                .unwrap()
+                .parse()
+                .unwrap();
+            let moved = format!("{:0width$}", offset - 4, width = end - at);
+            written.splice(at..end, moved.into_bytes());
+            Ok(written)
+        };
+        let refusal = revalidate_with(&minimal, faulty).unwrap_err().to_string();
+        assert!(refusal.contains("not sound"), "{refusal}");
+        assert!(revalidate_with(&minimal, rewrite).is_ok());
+        let (written, reconstructed) = revalidate(&bytes).unwrap();
+        assert_eq!(reconstructed, None);
+        let reread = Document::open(&written).unwrap();
+        assert_eq!(reread.relocated_startxref(), None);
+        assert!(sound(&reread).is_ok());
     }
 
     /// Two modules of one host, the second loaded through a clone, each
