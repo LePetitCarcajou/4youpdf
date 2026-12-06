@@ -199,6 +199,10 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   lien web : l'adresse est montrée et ouverte par le navigateur du système
   sur clic explicite seulement (ADR 0006).
 - Fin : tests noyau sur des fixtures à signets et liens ; checklist manuelle.
+- Briefs : `docs/sessions/v0.6.0-A.md` (noyau et CLI, dans le cloud,
+  pendant que v0.5.1-C attend le PC de Martin) et
+  `docs/sessions/v0.6.0-B.md` (fenêtre, sur le PC). Le tag v0.6.0 vient
+  après celui de v0.5.1.
 
 ### v0.7.0 — Rampe « confort de lecture » (1 à 2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
