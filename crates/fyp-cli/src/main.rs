@@ -3,6 +3,7 @@
 //! Milestone 0.1 commands: `info`, `rewrite`, `modules`. Milestone 0.2:
 //! `merge`, `pages extract|delete|rotate`, `split`, on `fyp_core::ops`;
 //! `run`, which hands an action to a module in the WebAssembly sandbox.
+//! Milestone 0.6: `outline` and `links`, on `fyp_core::navigation`.
 
 #![forbid(unsafe_code)]
 
@@ -13,6 +14,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use fyp_core::document::Document;
 use fyp_core::encryption::{Cipher, Encryption};
+use fyp_core::navigation::{self, Rect, Target};
 use fyp_core::ops;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_core::xref::SectionKind;
@@ -32,6 +34,27 @@ enum Cmd {
     Info {
         /// Path to the PDF
         path: PathBuf,
+        /// User or owner password of an encrypted file (empty by default)
+        #[arg(long, default_value = "")]
+        password: String,
+    },
+    /// List the bookmarks of a PDF, one per line, indented by level, with
+    /// the page or the address each one leads to. Never opens an address.
+    Outline {
+        /// Path to the PDF
+        path: PathBuf,
+        /// User or owner password of an encrypted file (empty by default)
+        #[arg(long, default_value = "")]
+        password: String,
+    },
+    /// List the links of a PDF, page by page: the clickable area (`/Rect`)
+    /// and the page or the address it leads to. Never opens an address.
+    Links {
+        /// Path to the PDF
+        path: PathBuf,
+        /// Only this page, 1-based
+        #[arg(long)]
+        page: Option<usize>,
         /// User or owner password of an encrypted file (empty by default)
         #[arg(long, default_value = "")]
         password: String,
@@ -206,9 +229,13 @@ fn read_input(path: &Path) -> anyhow::Result<Vec<u8>> {
     std::fs::read(path).with_context(|| format!("lecture de {}", path.display()))
 }
 
-/// Open an input for an operation and say when it is encrypted: the
-/// output of every operation is in the clear.
-fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Result<Document<'a>> {
+/// Open a file to read it, with its password, and say when its table had
+/// to be rebuilt.
+fn open_for_reading<'a>(
+    path: &Path,
+    bytes: &'a [u8],
+    password: &str,
+) -> anyhow::Result<Document<'a>> {
     let doc = Document::open_with_password(bytes, password.as_bytes()).map_err(|e| match e {
         fyp_core::Error::WrongPassword => anyhow::anyhow!(
             "{}: fichier chiffré, le mot de passe donné ne l'ouvre pas (--password)",
@@ -219,6 +246,13 @@ fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Resul
     if let Some(reason) = doc.reconstructed() {
         println!("{}: xref reconstruite par scan ({reason})", path.display());
     }
+    Ok(doc)
+}
+
+/// Open an input for an operation and say when it is encrypted: the
+/// output of every operation is in the clear.
+fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Result<Document<'a>> {
+    let doc = open_for_reading(path, bytes, password)?;
     if let Some(e) = doc.encryption() {
         println!(
             "{}: entrée chiffrée ({}) : la sortie est écrite EN CLAIR, sans aucune protection",
@@ -227,6 +261,61 @@ fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Resul
         );
     }
     Ok(doc)
+}
+
+/// Text from a file, safe to print on one line of a terminal: control
+/// characters (line breaks, escape sequences) become spaces.
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
+/// Where a bookmark or a link leads, for the user: pages counted from 1.
+fn describe_target(target: &Target) -> String {
+    match target {
+        Target::Page { index, .. } => format!("page {}", index + 1),
+        Target::Uri(address) => printable(address),
+        Target::Unsupported(reason) => {
+            let why = match reason.as_str() {
+                navigation::NO_TARGET => "sans cible".to_string(),
+                navigation::MISSING_PAGE => "page introuvable".to_string(),
+                navigation::UNKNOWN_NAME => "destination nommée introuvable".to_string(),
+                navigation::RELATIVE_URI => "adresse relative".to_string(),
+                navigation::MALFORMED => "cible malformée".to_string(),
+                action if action.starts_with('/') => format!("action {action}"),
+                scheme if scheme.ends_with(':') => format!("adresse {scheme}"),
+                other => printable(other),
+            };
+            format!("non suivi ({why})")
+        }
+    }
+}
+
+/// A coordinate as written by a person: `72`, `0.5`, `-12.25`; a huge
+/// one in scientific notation.
+fn coordinate(value: f64) -> String {
+    if value.abs() >= 1e9 {
+        return format!("{value:e}");
+    }
+    let text = format!("{value:.2}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".into()
+    } else {
+        text.into()
+    }
+}
+
+/// A link's area: `[left bottom right top]`.
+fn describe_rect(rect: &Rect) -> String {
+    format!(
+        "[{} {} {} {}]",
+        coordinate(rect.left),
+        coordinate(rect.bottom),
+        coordinate(rect.right),
+        coordinate(rect.top)
+    )
 }
 
 /// Parse a 1-based page list such as `1,3,5-8` or `8-5` into 0-based
@@ -579,6 +668,65 @@ fn main() -> anyhow::Result<()> {
             }
             println!("{} fichier(s) dans {}", parts.len(), output.display());
         }
+        Cmd::Outline { path, password } => {
+            let bytes = read_input(&path)?;
+            let doc = open_for_reading(&path, &bytes, &password)?;
+            let items = navigation::outline(&doc)
+                .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+            if items.is_empty() {
+                println!("aucun signet");
+            }
+            for item in items {
+                println!(
+                    "{}{} → {}",
+                    "  ".repeat(item.level),
+                    printable(&item.title),
+                    describe_target(&item.target)
+                );
+            }
+        }
+        Cmd::Links {
+            path,
+            page,
+            password,
+        } => {
+            let bytes = read_input(&path)?;
+            let doc = open_for_reading(&path, &bytes, &password)?;
+            let count = page_count(&path, &doc)?;
+            let indices: Vec<usize> = match page {
+                Some(n) if n >= 1 && n <= count => vec![n - 1],
+                Some(n) => anyhow::bail!(
+                    "--page {n} : le document a {count} page{}",
+                    if count > 1 { "s" } else { "" }
+                ),
+                None => (0..count).collect(),
+            };
+            let mut any = false;
+            for index in indices {
+                let links = navigation::links(&doc, index)
+                    .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+                if links.is_empty() {
+                    // Asked for one page: say it has none. Over the
+                    // whole document, a page without links is left out.
+                    if page.is_some() {
+                        println!("page {} : aucun lien", index + 1);
+                    }
+                    continue;
+                }
+                any = true;
+                println!("page {}", index + 1);
+                for link in links {
+                    println!(
+                        "  {} → {}",
+                        describe_rect(&link.rect),
+                        describe_target(&link.target)
+                    );
+                }
+            }
+            if !any && page.is_none() {
+                println!("aucun lien");
+            }
+        }
         Cmd::Info { path, password } => {
             let bytes =
                 std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
@@ -783,6 +931,28 @@ fn main() -> anyhow::Result<()> {
 #[allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// Titles and addresses come from the file: nothing in them may move
+    /// the cursor or clear the terminal.
+    #[test]
+    fn text_from_the_file_is_printed_on_one_harmless_line() {
+        assert_eq!(printable("a\nb\r\u{1b}[2J\u{7}c"), "a b  [2J c");
+        assert_eq!(printable("Été ✓"), "Été ✓");
+        assert_eq!(
+            describe_target(&Target::Unsupported("\u{1b}x".into())),
+            "non suivi ( x)"
+        );
+    }
+
+    #[test]
+    fn coordinates_are_written_as_a_person_would() {
+        assert_eq!(coordinate(72.0), "72");
+        assert_eq!(coordinate(0.5), "0.5");
+        assert_eq!(coordinate(-12.256), "-12.26");
+        assert_eq!(coordinate(-0.001), "0");
+        assert_eq!(coordinate(1e12), "1e12");
+        assert_eq!(coordinate(-9.223372036854776e18), "-9.223372036854776e18");
+    }
 
     /// `--pages` of `fyp merge`, for one input: the page-range syntax of
     /// the other commands, plus `all`, and a page a merge may repeat.
