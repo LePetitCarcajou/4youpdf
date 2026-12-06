@@ -186,6 +186,8 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   trompent l'utilisateur : écriture atomique (fenêtre et CLI), refus
   d'écrire sur le dernier fichier enregistré, refus robuste du fichier
   ouvert, pages citées à partir de 1 dans les messages.
+  Découpée le 6 décembre 2026 : C1 (CLI, noyau, hôte, dans le cloud),
+  C2 (la fenêtre, sur le PC de Martin).
 - Fin : tuer le processus de rendu depuis le Gestionnaire des tâches ne
   ferme pas la fenêtre et le rendu reprend ; temps de rendu médians au
   plus 15 % au-dessus de ceux de v0.5.0 là où le dessin dépasse 100 ms par
