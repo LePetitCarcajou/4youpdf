@@ -92,6 +92,35 @@ Fichier régulier, pour l'interface plutôt que pour un écart à la norme :
   page. Produit par `fixtures_gen.rs`, vérifié par
   `crates/fyp-core/tests/ops.rs`.
 
+Navigation : signets (ISO 32000-2, 12.3.3), liens (12.5.6.5), destinations
+nommées (12.3.2.3, 7.9.6). Lus par `crates/fyp-core/tests/navigation.rs`,
+qui attend la liste exacte des signets de chacun, et des liens de
+`links.pdf`, `outline.pdf` et `minimal.pdf`, et par
+`crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
+
+- `outline.pdf` — trois pages et des signets sur trois niveaux : titres en
+  PDFDocEncoding (dont la puce `0x80`) et en UTF-16BE (« Été ✓ ») ; cibles
+  par destination explicite (`/Fit`, `/XYZ`), par un nom du `/Dests` du
+  catalogue (PDF 1.1, `/FitR`), par une chaîne de l'arbre de noms `/Names
+  /Dests` (`/FitH`), par une action `/URI`, et un signet sans cible.
+- `links.pdf` — deux pages ; la première porte cinq liens (destination
+  explicite, `/GoTo`, `/URI` en `https:`, `/Launch`, `/URI` en
+  `javascript:`), dont un aux coins donnés à l'envers, et une annotation
+  de texte qui n'est pas un lien. La seconde n'a aucun lien.
+- `outline-next-loop.pdf` — deux signets dont les `/Next` mènent l'un à
+  l'autre : chacun est lu une fois.
+- `outline-first-self.pdf` — un signet dont `/First` est lui-même, suivi
+  d'un frère sain : lus une fois chacun.
+- `dest-missing-page.pdf` — signets vers un objet absent, vers un objet qui
+  n'est pas une page, vers le numéro de page 5 d'un document d'une page, et
+  vers le numéro 0 (toléré : lu comme la première page). Les trois premiers
+  sont gardés, cible non suivie. Les opérations de pages ne savent pas
+  donner un résultat sans destinations mortes à partir de ce fichier ;
+  `crates/fyp-core/tests/ops.rs` l'écarte pour cette raison.
+- `names-cycle.pdf` — arbre de noms `/Dests` dont les nœuds se citent
+  (5 → 6 → 5, et 6 → 6) à côté de la feuille qui tient le seul nom : le nom
+  est trouvé, un nom absent donne une cible non suivie.
+
 Table de cas, pas un PDF :
 
 - `page-ranges.tsv` — des listes de pages telles qu'on les tape (`1,3,5-8`,
@@ -106,8 +135,8 @@ Table de cas, pas un PDF :
 
 `xrefstream.pdf`, `objstm.pdf`, `hybrid.pdf`, `inuse-offset-zero.pdf`,
 `object-zero.pdf`, `root-direct.pdf`, `encrypted-rc4.pdf`,
-`encrypted-aes256.pdf`, `encrypted-user-password.pdf` et `mixed12.pdf` sont
-produits par les tests `#[ignore]` de
+`encrypted-aes256.pdf`, `encrypted-user-password.pdf`, `mixed12.pdf` et les
+six fichiers de navigation sont produits par les tests `#[ignore]` de
 `crates/fyp-core/tests/fixtures_gen.rs`, qui calculent les offsets et
 écrivent des fichiers identiques à chaque exécution :
 

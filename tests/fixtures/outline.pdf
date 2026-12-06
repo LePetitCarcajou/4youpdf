@@ -1,0 +1,74 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Dests 13 0 R /Names << /Dests 14 0 R >> /PageMode /UseOutlines >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>
+endobj
+6 0 obj
+<< /Type /Outlines /First 7 0 R /Last 12 0 R /Count 3 >>
+endobj
+7 0 obj
+<< /Title (Chapitre 1) /Parent 6 0 R /Next 11 0 R /First 8 0 R /Last 9 0 R /Count 2 /Dest [3 0 R /Fit] >>
+endobj
+8 0 obj
+<< /Title (Section 1.1) /Parent 7 0 R /Next 9 0 R /First 10 0 R /Last 10 0 R /Count 1 /Dest [4 0 R /XYZ 72 720 0] >>
+endobj
+9 0 obj
+<< /Title (Section 1.2 Ä puce) /Parent 7 0 R /Prev 8 0 R /A << /S /URI /URI (https://example.org/) >> >>
+endobj
+10 0 obj
+<< /Title <feff00c9007400e900202713> /Parent 8 0 R /Dest (chap-trois) >>
+endobj
+11 0 obj
+<< /Title (Chapitre 2) /Parent 6 0 R /Prev 7 0 R /Next 12 0 R /A << /S /GoTo /D /annexe >> >>
+endobj
+12 0 obj
+<< /Title (Sans cible) /Parent 6 0 R /Prev 11 0 R >>
+endobj
+13 0 obj
+<< /annexe << /D [5 0 R /FitR 10 20 300 400] >> >>
+endobj
+14 0 obj
+<< /Kids [15 0 R] >>
+endobj
+15 0 obj
+<< /Limits [(chap-trois) (chap-trois)] /Names [(chap-trois) 16 0 R] >>
+endobj
+16 0 obj
+[5 0 R /FitH 500]
+endobj
+xref
+0 17
+0000000000 65535 f 
+0000000015 00000 n 
+0000000144 00000 n 
+0000000213 00000 n 
+0000000301 00000 n 
+0000000389 00000 n 
+0000000477 00000 n 
+0000000549 00000 n 
+0000000670 00000 n 
+0000000802 00000 n 
+0000000922 00000 n 
+0000001011 00000 n 
+0000001121 00000 n 
+0000001190 00000 n 
+0000001257 00000 n 
+0000001294 00000 n 
+0000001381 00000 n 
+trailer
+<< /Size 17 /Root 1 0 R >>
+startxref
+1415
+%%EOF
