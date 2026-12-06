@@ -1,5 +1,6 @@
-//! Survey of `tests/corpus/`: every PDF found there is opened, written back
-//! in both cross-reference styles and read again. Nothing is asserted per
+//! Survey of `tests/corpus/`: every PDF found there is opened, its
+//! bookmarks and the links of every page read (`navigation`), then written
+//! back in both cross-reference styles and read again. Nothing is asserted per
 //! file; the outcome of each is collected into a report that says what to
 //! fix first. The directory is empty in CI (the suites are fetched locally
 //! by `tools/fetch_corpus.py`), so an empty corpus is a pass.
@@ -22,6 +23,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use fyp_core::document::Document;
+use fyp_core::navigation::{self, Target};
 use fyp_core::writer::{Writer, XrefStyle};
 
 /// What the corpus files say about one file.
@@ -74,17 +76,67 @@ struct Record {
     bytes: u64,
     elapsed: Duration,
     outcome: Outcome,
+    /// What `navigation` read, when the file opened.
+    navigation: Option<Navigation>,
 }
 
-/// Open, write in both styles, reopen, compare, write again.
-fn examine(bytes: &[u8]) -> Outcome {
+/// What `navigation` reads from one file: the sizes its caps are set
+/// against, and the targets it does not follow.
+#[derive(Debug, Clone, Default)]
+struct Navigation {
+    items: usize,
+    /// Deepest level, counted from 1 (0 for no outline).
+    depth: usize,
+    links: usize,
+    /// Reasons of the `Target::Unsupported` targets met, one per target.
+    unsupported: Vec<String>,
+}
+
+/// Read the outline and the links of every page. A failure of either
+/// reading counts as nothing read: the survey measures, the tests of
+/// `navigation` judge.
+fn survey_navigation(doc: &Document<'_>) -> Navigation {
+    let mut nav = Navigation::default();
+    let note = |target: &Target, nav: &mut Navigation| {
+        if let Target::Unsupported(reason) = target {
+            nav.unsupported.push(reason.clone());
+        }
+    };
+    if let Ok(items) = navigation::outline(doc) {
+        nav.items = items.len();
+        nav.depth = items.iter().map(|i| i.level + 1).max().unwrap_or(0);
+        for item in &items {
+            note(&item.target, &mut nav);
+        }
+    }
+    let pages = fyp_core::ops::pages(doc).map_or(0, |p| p.len());
+    for index in 0..pages {
+        if let Ok(links) = navigation::links(doc, index) {
+            nav.links += links.len();
+            for link in &links {
+                note(&link.target, &mut nav);
+            }
+        }
+    }
+    nav
+}
+
+/// Open, read the navigation, then write in both styles, reopen,
+/// compare, write again.
+fn examine(bytes: &[u8]) -> (Outcome, Option<Navigation>) {
     if bytes.starts_with(b"version https://git-lfs.github.com/spec/") {
-        return Outcome::LfsPointer;
+        return (Outcome::LfsPointer, None);
     }
     let doc = match Document::open(bytes) {
         Ok(doc) => doc,
-        Err(e) => return Outcome::OpenFailed(e.to_string()),
+        Err(e) => return (Outcome::OpenFailed(e.to_string()), None),
     };
+    let navigation = survey_navigation(&doc);
+    (round_trip(&doc), Some(navigation))
+}
+
+/// Write in both styles, reopen, compare, write again.
+fn round_trip(doc: &Document<'_>) -> Outcome {
     let repaired = doc.reconstructed().map(ToString::to_string);
     for style in [XrefStyle::Table, XrefStyle::Stream] {
         let failed = |stage, message: String| Outcome::TripFailed {
@@ -94,7 +146,7 @@ fn examine(bytes: &[u8]) -> Outcome {
             message,
         };
         let writer = Writer::new(doc.version()).xref_style(style);
-        let out = match writer.write(&doc) {
+        let out = match writer.write(doc) {
             Ok(out) => out,
             Err(e) => return failed(Stage::Write, e.to_string()),
         };
@@ -105,7 +157,7 @@ fn examine(bytes: &[u8]) -> Outcome {
         if let Some(reason) = again.reconstructed() {
             return failed(Stage::ReopenRepaired, reason.to_string());
         }
-        if let Err(difference) = common::compare(&doc, &again) {
+        if let Err(difference) = common::compare(doc, &again) {
             return failed(Stage::Mismatch, difference);
         }
         match writer.write(&again) {
@@ -122,25 +174,30 @@ fn examine(bytes: &[u8]) -> Outcome {
 
 /// Run `examine` on another thread so that a panic or a hang in the core
 /// becomes a line of the report instead of the end of the survey.
-fn examine_with_limits(bytes: Vec<u8>, timeout: Duration) -> Outcome {
+fn examine_with_limits(bytes: Vec<u8>, timeout: Duration) -> (Outcome, Option<Navigation>) {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         let outcome = match panic::catch_unwind(AssertUnwindSafe(|| examine(&bytes))) {
             Ok(outcome) => outcome,
-            Err(payload) => Outcome::Panicked(
-                payload
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| payload.downcast_ref::<&str>().map(ToString::to_string))
-                    .unwrap_or_else(|| "non-string panic payload".into()),
+            Err(payload) => (
+                Outcome::Panicked(
+                    payload
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| payload.downcast_ref::<&str>().map(ToString::to_string))
+                        .unwrap_or_else(|| "non-string panic payload".into()),
+                ),
+                None,
             ),
         };
         let _ = tx.send(outcome);
     });
     match rx.recv_timeout(timeout) {
         Ok(outcome) => outcome,
-        Err(mpsc::RecvTimeoutError::Timeout) => Outcome::TimedOut,
-        Err(mpsc::RecvTimeoutError::Disconnected) => Outcome::Panicked("thread died".into()),
+        Err(mpsc::RecvTimeoutError::Timeout) => (Outcome::TimedOut, None),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            (Outcome::Panicked("thread died".into()), None)
+        }
     }
 }
 
@@ -420,6 +477,8 @@ fn report(records: &[Record], corpus: &Path, total: Duration) -> String {
         let _ = writeln!(out, "Aucun.");
     }
 
+    write_navigation(&mut out, records);
+
     let _ = writeln!(out, "\n## Les plus lents\n");
     let mut slowest: Vec<&Record> = records.iter().collect();
     slowest.sort_by_key(|r| std::cmp::Reverse(r.elapsed));
@@ -512,12 +571,13 @@ fn corpus_survey() {
             .to_string_lossy()
             .replace('\\', "/");
         let t0 = Instant::now();
-        let outcome = examine_with_limits(bytes.clone(), timeout);
+        let (outcome, navigation) = examine_with_limits(bytes.clone(), timeout);
         records.push(Record {
             path: rel,
             bytes: bytes.len() as u64,
             elapsed: t0.elapsed(),
             outcome,
+            navigation,
         });
     }
     let total = started.elapsed();
@@ -545,5 +605,62 @@ fn corpus_survey() {
             "{problems} corpus file(s) failed, see {}",
             out.display()
         );
+    }
+}
+
+/// The navigation section: the largest outline, the deepest, the most
+/// links, set against the caps of `navigation`, and the targets not
+/// followed, by reason.
+fn write_navigation(out: &mut String, records: &[Record]) {
+    let _ = writeln!(out, "\n## Navigation — signets et liens\n");
+    let read: Vec<(&Record, &Navigation)> = records
+        .iter()
+        .filter_map(|r| r.navigation.as_ref().map(|n| (r, n)))
+        .collect();
+    let with_outline = read.iter().filter(|(_, n)| n.items > 0).count();
+    let with_links = read.iter().filter(|(_, n)| n.links > 0).count();
+    let _ = writeln!(
+        out,
+        "{} fichiers lus, {with_outline} avec des signets, {with_links} avec des liens.\n",
+        read.len()
+    );
+    let largest = |key: &dyn Fn(&Navigation) -> usize| {
+        read.iter()
+            .max_by_key(|(_, n)| key(n))
+            .map(|(r, n)| (key(n), r.path.as_str()))
+            .unwrap_or((0, "—"))
+    };
+    let (items, items_file) = largest(&|n| n.items);
+    let (depth, depth_file) = largest(&|n| n.depth);
+    let (links, links_file) = largest(&|n| n.links);
+    let _ = writeln!(
+        out,
+        "| Mesure | Plus grand | Fichier | Borne |\n|---|---:|---|---:|"
+    );
+    let _ = writeln!(
+        out,
+        "| Signets d'un fichier | {items} | `{items_file}` | {} |",
+        navigation::MAX_OUTLINE_ITEMS
+    );
+    let _ = writeln!(
+        out,
+        "| Niveaux d'imbrication | {depth} | `{depth_file}` | {} |",
+        navigation::MAX_OUTLINE_DEPTH
+    );
+    let _ = writeln!(out, "| Liens d'un fichier | {links} | `{links_file}` | — |");
+    let mut reasons: BTreeMap<&str, usize> = BTreeMap::new();
+    for (_, n) in &read {
+        for reason in &n.unsupported {
+            *reasons.entry(reason.as_str()).or_default() += 1;
+        }
+    }
+    let _ = writeln!(out, "\nCibles non suivies, par raison :\n");
+    if reasons.is_empty() {
+        let _ = writeln!(out, "Aucune.");
+    }
+    let mut reasons: Vec<(&str, usize)> = reasons.into_iter().collect();
+    reasons.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    for (reason, count) in reasons {
+        let _ = writeln!(out, "- `{reason}` : {count}");
     }
 }

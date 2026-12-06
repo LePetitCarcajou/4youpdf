@@ -14,6 +14,7 @@ cargo +nightly fuzz run document fuzz/corpus/document tests/fixtures tests/corpu
 |---|---|---|
 | `document` | `Document::open` sur des octets arbitraires, avec le mot de passe vide puis, s'il est refusé, le mot de passe propriétaire des fixtures : en-tête, tables et flux de références croisées, chaîne `/Prev`, object streams, reconstruction par scan, `/Encrypt` et fyp-crypto ; puis chaque objet de la table, chaque flux décodé par ses filtres, l'arbre des pages, `ops::rotate` et `ops::merge`, et l'écriture dans les deux styles, chaque sortie rouverte et relue | `tests/fixtures`, `tests/corpus` |
 | `filters` | les filtres seuls : la chaîne d'un dictionnaire de flux écrit en tête de l'entrée, puis chaque décodeur et les prédicteurs appelés directement avec des paramètres hostiles | `tests/fixtures` |
+| `navigation` | `Document::open`, puis `navigation::outline` (signets, leurs boucles et leur profondeur, destinations nommées par `/Dests` et par l'arbre de noms, actions) et `navigation::links` sur chaque page, jusqu'à 256 pages ; `text_string` sur l'entrée elle-même | `tests/fixtures`, `tests/corpus` |
 | `parse_object` | le lexer et le parseur d'un objet isolé | aucune |
 | `quick_info` | l'en-tête, puis `startxref`, `/Encrypt` et `%%EOF` dans les derniers kilo-octets | aucune |
 | `plugin_api` | le contrat des modules : un `manifest.toml` lu et validé, la requête et la réponse de l'échange décodées comme l'hôte et un module les décodent, puis réencodées | `plugins/merge` |
@@ -22,9 +23,9 @@ cargo +nightly fuzz run document fuzz/corpus/document tests/fixtures tests/corpu
 Le premier dossier reçoit les entrées trouvées ; les suivants ne servent qu'à
 amorcer, tronqués à `-max_len` : un PDF coupé avant sa table est une amorce
 de reconstruction. `tests/corpus` vient de `tools/fetch_corpus.py` ; jamais
-`tests/corpus-private`. `document` et `filters` plafonnent le décodage à 16
-et 4 Mio au lieu des 256 Mio du produit : même vérification, bombe attrapée
-plus tôt.
+`tests/corpus-private`. `document` et `navigation` plafonnent le décodage à
+16 Mio, `filters` à 4 Mio, au lieu des 256 Mio du produit : même
+vérification, bombe attrapée plus tôt.
 
 Sous Windows, cargo-fuzz ne lie une cible qu'avec `--sanitizer address`, et
 la lance si `clang_rt.asan_dynamic-x86_64.dll` (outils MSVC,

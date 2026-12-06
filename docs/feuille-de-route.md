@@ -205,6 +205,9 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   pendant que v0.5.1-C attend le PC de Martin) et
   `docs/sessions/v0.6.0-B.md` (fenêtre, sur le PC). Le tag v0.6.0 vient
   après celui de v0.5.1.
+- Session A faite le 6 décembre 2026 (pull request) : module
+  `navigation` du noyau, `fyp outline` et `fyp links`, six fixtures, cible
+  de fuzz `navigation`.
 
 ### v0.7.0 — Rampe « calques » (2 sessions)
 Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques

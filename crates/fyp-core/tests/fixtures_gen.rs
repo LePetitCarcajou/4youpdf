@@ -566,3 +566,179 @@ fn generate_mixed12() {
     b.out.extend_from_slice(text.as_bytes());
     b.finish(table, "mixed12.pdf");
 }
+
+// ---------------------------------------------------------------------------
+// Navigation: outlines, links, named destinations (ISO 32000-2, 12.3, 12.5.6.5)
+// ---------------------------------------------------------------------------
+
+/// A PDF 1.7 file of `objects` (numbered from 1, without gaps) and a
+/// classic cross-reference table whose trailer points `/Root` at object 1.
+fn write_with_table(name: &str, objects: &[&[u8]]) {
+    let mut b = Builder::new("1.7");
+    for (i, body) in objects.iter().enumerate() {
+        b.object(u32::try_from(i + 1).unwrap(), body);
+    }
+    let table = b.out.len();
+    let mut text = format!("xref\n0 {}\n0000000000 65535 f \n", objects.len() + 1);
+    for num in 1..=objects.len() {
+        text.push_str(&format!(
+            "{:010} 00000 n \n",
+            b.offset(u32::try_from(num).unwrap())
+        ));
+    }
+    text.push_str(&format!(
+        "trailer\n<< /Size {} /Root 1 0 R >>\n",
+        objects.len() + 1
+    ));
+    b.out.extend_from_slice(text.as_bytes());
+    b.finish(table, name);
+}
+
+/// A page of the navigation fixtures, child of object 2.
+const NAV_PAGE: &[u8] = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>";
+
+/// `outline.pdf`: three pages and an outline of three levels. Titles in
+/// PDFDocEncoding (one with the bullet 0x80) and in UTF-16BE; targets by
+/// explicit destination, by a name of the catalog's `/Dests`, by a string
+/// of the `/Dests` name tree, by a `/URI` action, and one item without
+/// target.
+#[test]
+#[ignore = "rewrites tests/fixtures/outline.pdf"]
+fn generate_outline() {
+    // UTF-16BE "Été ✓", with its byte order mark.
+    let ete = hex(&[
+        0xFE, 0xFF, 0x00, 0xC9, 0x00, 0x74, 0x00, 0xE9, 0x00, 0x20, 0x27, 0x13,
+    ]);
+    let section_12 = b"<< /Title (Section 1.2 \x80 puce) /Parent 7 0 R /Prev 8 0 R /A << /S /URI /URI (https://example.org/) >> >>".to_vec();
+    let sub = format!("<< /Title {ete} /Parent 8 0 R /Dest (chap-trois) >>");
+    write_with_table(
+        "outline.pdf",
+        &[
+            // 1 catalog, both kinds of named destinations.
+            b"<< /Type /Catalog /Pages 2 0 R /Outlines 6 0 R /Dests 13 0 R /Names << /Dests 14 0 R >> /PageMode /UseOutlines >>",
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>",
+            NAV_PAGE,
+            NAV_PAGE,
+            NAV_PAGE,
+            // 6 outline root
+            b"<< /Type /Outlines /First 7 0 R /Last 12 0 R /Count 3 >>",
+            // 7 level 0, children 8 and 9
+            b"<< /Title (Chapitre 1) /Parent 6 0 R /Next 11 0 R /First 8 0 R /Last 9 0 R /Count 2 /Dest [3 0 R /Fit] >>",
+            // 8 level 1, child 10
+            b"<< /Title (Section 1.1) /Parent 7 0 R /Next 9 0 R /First 10 0 R /Last 10 0 R /Count 1 /Dest [4 0 R /XYZ 72 720 0] >>",
+            &section_12,
+            sub.as_bytes(),
+            // 11 level 0, named destination of the catalog's /Dests
+            b"<< /Title (Chapitre 2) /Parent 6 0 R /Prev 7 0 R /Next 12 0 R /A << /S /GoTo /D /annexe >> >>",
+            b"<< /Title (Sans cible) /Parent 6 0 R /Prev 11 0 R >>",
+            // 13 /Dests of the catalog (PDF 1.1)
+            b"<< /annexe << /D [5 0 R /FitR 10 20 300 400] >> >>",
+            // 14, 15 the /Dests name tree: a root with one leaf
+            b"<< /Kids [15 0 R] >>",
+            b"<< /Limits [(chap-trois) (chap-trois)] /Names [(chap-trois) 16 0 R] >>",
+            b"[5 0 R /FitH 500]",
+        ],
+    );
+}
+
+/// `links.pdf`: two pages; the first holds five links (explicit
+/// destination, `/GoTo`, `/URI`, `/Launch`, a `javascript:` address), one
+/// with its corners given in reverse, and a text annotation that is not a
+/// link. The second page has none.
+#[test]
+#[ignore = "rewrites tests/fixtures/links.pdf"]
+fn generate_links() {
+    write_with_table(
+        "links.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Annots [5 0 R 6 0 R 7 0 R 8 0 R 9 0 R 10 0 R] >>",
+            NAV_PAGE,
+            b"<< /Type /Annot /Subtype /Link /Rect [72 700 300 720] /Border [0 0 0] /Dest [4 0 R /Fit] >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [300 650 72 630] /A << /S /GoTo /D [4 0 R /XYZ null 400 1.5] >> >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [72 600 300 620] /A << /S /URI /URI (https://example.org/guide) >> >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [72 570 300 590] /A << /S /Launch /F (calc.exe) >> >>",
+            b"<< /Type /Annot /Subtype /Text /Rect [400 700 420 720] /Contents (Note) >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [72 540 300 560] /A << /S /URI /URI (javascript:alert\\(1\\)) >> >>",
+        ],
+    );
+}
+
+/// `outline-next-loop.pdf`: two top-level items whose `/Next` lead to
+/// each other.
+#[test]
+#[ignore = "rewrites tests/fixtures/outline-next-loop.pdf"]
+fn generate_outline_next_loop() {
+    write_with_table(
+        "outline-next-loop.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            NAV_PAGE,
+            b"<< /Type /Outlines /First 5 0 R /Last 6 0 R >>",
+            b"<< /Title (Un) /Parent 4 0 R /Next 6 0 R /Dest [3 0 R /Fit] >>",
+            b"<< /Title (Deux) /Parent 4 0 R /Next 5 0 R /Dest [3 0 R /Fit] >>",
+        ],
+    );
+}
+
+/// `outline-first-self.pdf`: an item whose `/First` is itself, followed by
+/// a sound sibling.
+#[test]
+#[ignore = "rewrites tests/fixtures/outline-first-self.pdf"]
+fn generate_outline_first_self() {
+    write_with_table(
+        "outline-first-self.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            NAV_PAGE,
+            b"<< /Type /Outlines /First 5 0 R /Last 6 0 R >>",
+            b"<< /Title (Moi-meme) /Parent 4 0 R /Next 6 0 R /First 5 0 R /Last 5 0 R /Count 1 /Dest [3 0 R /Fit] >>",
+            b"<< /Title (Suivant) /Parent 4 0 R /Prev 5 0 R /Dest [3 0 R /Fit] >>",
+        ],
+    );
+}
+
+/// `dest-missing-page.pdf`: one page, and bookmarks whose destination
+/// names an object that does not exist, an object that is not a page, a
+/// page number past the end, and a page number within the document.
+#[test]
+#[ignore = "rewrites tests/fixtures/dest-missing-page.pdf"]
+fn generate_dest_missing_page() {
+    write_with_table(
+        "dest-missing-page.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            NAV_PAGE,
+            b"<< /Type /Outlines /First 5 0 R /Last 8 0 R >>",
+            b"<< /Title (Objet absent) /Parent 4 0 R /Next 6 0 R /Dest [99 0 R /Fit] >>",
+            b"<< /Title (Pas une page) /Parent 4 0 R /Prev 5 0 R /Next 7 0 R /Dest [1 0 R /Fit] >>",
+            b"<< /Title (Numero hors document) /Parent 4 0 R /Prev 6 0 R /Next 8 0 R /Dest [5 /Fit] >>",
+            b"<< /Title (Numero valide) /Parent 4 0 R /Prev 7 0 R /Dest [0 /XYZ 0 842 0] >>",
+        ],
+    );
+}
+
+/// `names-cycle.pdf`: a `/Dests` name tree whose nodes list each other
+/// (5 → 6 → 5, and 6 → 6) beside the leaf holding the one name.
+#[test]
+#[ignore = "rewrites tests/fixtures/names-cycle.pdf"]
+fn generate_names_cycle() {
+    write_with_table(
+        "names-cycle.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R /Names << /Dests 5 0 R >> >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            NAV_PAGE,
+            b"<< /Type /Outlines /First 8 0 R /Last 9 0 R >>",
+            b"<< /Kids [6 0 R] >>",
+            b"<< /Kids [5 0 R 6 0 R 7 0 R] >>",
+            b"<< /Limits [(fin) (fin)] /Names [(fin) [3 0 R /Fit]] >>",
+            b"<< /Title (Fin) /Parent 4 0 R /Next 9 0 R /Dest (fin) >>",
+            b"<< /Title (Absent) /Parent 4 0 R /Prev 8 0 R /Dest (absent) >>",
+        ],
+    );
+}

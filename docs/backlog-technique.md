@@ -756,3 +756,64 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   (`tools/fetch_voice.py`) ne regarde que le tampon SHA-256 et la présence
   des fichiers, et `urlopen(...).read()` charge toute la réponse avant de
   vérifier l'empreinte.
+- [ ] **Les opérations de pages recopient les destinations déjà mortes de
+  la source** (consigné le 6 décembre 2026, session v0.6.0-A, fixture
+  `dest-missing-page.pdf`). `ops` ne retire que les destinations vers une
+  page qu'il laisse tomber ; une destination qui, dans la source, vise un
+  objet absent, un objet qui n'est pas une page ou un numéro hors du
+  document (ISO 32000-2, 12.3.2.2) passe telle quelle dans le résultat.
+  `crates/fyp-core/tests/ops.rs` écarte donc les sources qui en ont.
+  `clean_dead_destinations` pourrait les traiter comme les autres.
+- [ ] **Le lexer lit un nombre à lettres en retirant les lettres**
+  (consigné le 6 décembre 2026, session v0.6.0-A). `1e9`, que la syntaxe
+  PDF ne connaît pas (ISO 32000-2, 7.3.3), donne le réel `19` : la lecture
+  tolérante de `lexer.rs` ne garde que chiffres, points et signes. Rare,
+  mais silencieux : un `/Rect` ou une destination peut changer de valeur.
+  Comparer avec ce que font les lecteurs majeurs avant de choisir.
+- [ ] **`navigation::links` relit l'arbre des pages et l'arbre de noms à
+  chaque appel** (consigné le 6 décembre 2026, session v0.6.0-A, complété
+  à la relecture). Il faut l'index de chaque page pour résoudre les
+  destinations, et l'arbre `/Names /Dests` dès qu'un lien de la page est
+  nommé ; lire les liens de toutes les pages coûte donc pages × (pages +
+  noms), cas courant d'un document LaTeX/hyperref. Non mesuré : le temps
+  de « Les plus lents » du rapport corpus mêle navigation et round-trip ;
+  chronométrer `links` à part avant d'ajouter une lecture par lot.
+- [ ] **Une adresse de lien peut contenir des caractères de mise en forme
+  Unicode** (consigné le 6 décembre 2026, session v0.6.0-A, relecteur).
+  `navigation::uri` refuse les caractères de contrôle mais garde U+202E
+  (inversion bidirectionnelle), U+200B et les autres caractères de format
+  dans `Target::Uri`, et `printable` de la CLI aussi : une adresse affichée
+  peut ne pas être celle qu'on suivrait. La norme demande de l'ASCII 7 bits
+  (ISO 32000-2, 12.6.4.8) : refuser ou échapper ce qui n'en est pas, avant
+  que la session v0.6.0-B n'affiche ces adresses.
+- [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
+  2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
+  `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
+  `/QuadPoints` (12.5.6.5) : un lien qu'aucun lecteur n'affiche serait
+  cliquable, et la zone cliquable est le rectangle englobant.
+- [ ] **Signets d'un fichier chiffré sans test** (consigné le 6 décembre
+  2026, session v0.6.0-A, relecteur). Titres, `/URI` et clés de l'arbre de
+  noms passent par le déchiffrement de `Document::get`, mais aucune fixture
+  chiffrée n'a de signet ni de lien : ajouter une variante chiffrée de
+  `outline.pdf` et son test.
+- [ ] **Borne `MAX_NAME_TREE_ENTRIES` sans test** (consigné le 6 décembre
+  2026, session v0.6.0-A, relecteur). Seule la borne de profondeur de
+  l'arbre de noms est vérifiée (`a_deep_name_tree_is_cut_at_its_depth_cap`) ;
+  un arbre à plus d'un million de noms n'est lu par aucun test.
+- [ ] **Une action `/A` malformée masque un `/Dest` valide** (consigné le
+  6 décembre 2026, session v0.6.0-A, relecteur). `Targets::of`
+  (`navigation.rs`) rend `MALFORMED` dès que `/A` existe, même quand ce
+  n'est pas un dictionnaire, alors qu'un `/Dest` valide est là ; de même,
+  un `/S` indirect est refusé. Revenir à `/Dest` quand `/A` n'est pas un
+  dictionnaire d'action lisible.
+- [ ] **Les bornes de navigation restent à mesurer sur le corpus**
+  (consigné le 6 décembre 2026, session v0.6.0-A, relecteur). Le corpus n'a
+  pas pu être téléchargé dans la session (proxy du cloud) : les quatre
+  bornes de `navigation.rs` sont des estimations. Lancer
+  `tools/fetch_corpus.py` puis `cargo test -p fyp-core --test corpus`,
+  relever dans la section « Navigation » de `target/corpus-report.md` les
+  maxima et les cibles non suivies par raison (la fréquence de `/SD`, que
+  `navigation` ignore sans le dire, n'y est pas comptée : l'ajouter au
+  rapport avant de décider s'il faut la suivre), et
+  vérifier qu'aucun fichier ne passe en délai dépassé (`TimedOut`) depuis
+  que la navigation est lue.

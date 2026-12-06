@@ -17,6 +17,7 @@ pub mod document;
 pub mod encryption;
 pub mod filters;
 pub mod lexer;
+pub mod navigation;
 pub mod object;
 pub mod ops;
 pub mod parser;

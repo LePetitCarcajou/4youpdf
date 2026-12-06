@@ -18,6 +18,9 @@ use fyp_core::Error;
 
 const DEPTH: usize = 64;
 
+/// Fixtures built with destinations to no page (tests/fixtures/README.md).
+const SOURCES_WITH_DEAD_DESTINATIONS: [&str; 1] = ["dest-missing-page.pdf"];
+
 fn fixture(name: &str) -> Vec<u8> {
     let path = tests_dir().join("fixtures").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -59,6 +62,18 @@ fn sources() -> Vec<(String, Vec<u8>)> {
             let bytes = std::fs::read(&path).ok()?;
             let doc = Document::open(&bytes).ok()?;
             ops::pages(&doc).ok()?;
+            // A source whose destinations already lead nowhere cannot
+            // give an output free of them: the operations only drop
+            // destinations to the pages they remove. Named, so that no
+            // other fixture leaves this test unnoticed.
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            if SOURCES_WITH_DEAD_DESTINATIONS.contains(&name.as_str()) {
+                assert!(
+                    !dead_destinations(&doc).is_empty(),
+                    "{name} no longer has dead destinations"
+                );
+                return None;
+            }
             Some((path.file_name()?.to_string_lossy().into_owned(), bytes))
         })
         .collect();

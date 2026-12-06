@@ -48,6 +48,7 @@ d'un module.
 | 6. Document | `document`, `recover` | 7.7 | fait, testé (objets via la xref et les object streams, catalogue, nombre de pages, xref reconstruite par scan) |
 | 7. Écriture | `writer` | 7.5.5, 7.5.8 | fait, testé (table classique ou flux xref, round-trip sur toutes les fixtures, `fyp rewrite`) |
 | 8. Opérations de pages | `ops` | 7.7.3, 12.3 | fait, testé (fusion avec une sélection de pages par document, extraction, découpage, rotation, suppression ; `fyp merge`, `fyp pages`, `fyp split`) |
+| 9. Navigation | `navigation` | 7.9.2.2, 7.9.6, 12.3, 12.5.6.5, 12.6.4 | fait, testé (signets, liens d'une page, destinations nommées, actions `/GoTo` et `/URI` ; lecture seule ; `fyp outline`, `fyp links`) |
 
 Principe de tolérance : la lecture accepte ce que les lecteurs majeurs
 acceptent (xref reconstruite par scan, `/Length` faux, `endobj` manquant,
@@ -392,20 +393,79 @@ chiffré en entrée, et un résultat réécrit dans les deux styles de xref.
 octets écrits sont ceux de `ops::merge` ; chaque refus donne un message
 lisible sans créer de fichier.
 
+### Navigation (`navigation`)
+
+Lecture seule : le module ne modifie ni les opérations de pages, ni
+l'écriture. Deux fonctions et les types qu'elles rendent :
+
+- `outline(doc)` : les signets (12.3.3) dans l'ordre de lecture, en
+  profondeur d'abord, **à plat** : chaque `OutlineItem` porte son titre,
+  son niveau (0 pour le premier niveau) et sa cible. Une liste plate est ce
+  que l'interface affiche le plus simplement (une ligne par signet, un
+  retrait par niveau) et ce que la CLI imprime ; l'arbre se retrouve par les
+  niveaux. Aucun signet : liste vide.
+- `links(doc, page)` : les liens d'une page (annotations `/Link`,
+  12.5.6.5), dans l'ordre de `/Annots`, chacun avec sa zone `/Rect`
+  normalisée (gauche ≤ droite, bas ≤ haut, 7.9.5) et sa cible. Un lien sans
+  `/Rect` utilisable (quatre nombres finis) ne peut pas être cliqué : il est
+  laissé de côté. Page inexistante : `Error::NoSuchPage`.
+
+La cible commune, `Target`, vaut `Page { index, view }` (page 0-based, vue
+`/XYZ`, `/Fit`, `/FitH`… de 12.3.2.2, un zoom 0 valant `null`), `Uri` ou
+`Unsupported(raison)`. Seuls `/GoTo` (12.6.4.2) et `/URI` (12.6.4.8) sont
+suivis ; `/A` l'emporte sur `/Dest` quand les deux sont là, ce que la norme
+interdit (choix de la session v0.6.0-A). Une adresse n'est rendue en `Uri`
+que pour `http`, `https` et `mailto`, et sans caractère de contrôle ; le
+noyau et la CLI ne l'ouvrent jamais (ADR 0006). La raison d'une cible non
+suivie est toujours de l'ASCII imprimable : le nom de l'action
+(`/Launch`), le schéma de l'adresse (`javascript:`), ou une des constantes
+`NO_TARGET`, `MISSING_PAGE`, `UNKNOWN_NAME`, `RELATIVE_URI`, `MALFORMED`,
+que la CLI traduit.
+
+Destinations nommées (12.3.2.3) : un nom ou une chaîne, cherché dans le
+`/Dests` du catalogue (PDF 1.1) puis dans l'arbre `/Names /Dests` (7.9.6).
+L'arbre est lu une fois par appel, chaque nœud visité une fois, `/Limits`
+ignoré : un arbre aux limites fausses ou cyclique donne encore ce qu'il
+contient. Une destination nommée ne renvoie jamais à un autre nom. Tolérance
+des lecteurs majeurs : un numéro de page entier dans une destination locale
+(que la norme réserve aux destinations distantes) est lu comme un index
+0-based s'il tombe dans le document.
+
+Bornes, chacune une constante documentée : `MAX_OUTLINE_DEPTH` (64
+niveaux), `MAX_OUTLINE_ITEMS` (100 000 signets), `MAX_NAME_TREE_DEPTH` (64)
+et `MAX_NAME_TREE_ENTRIES` (1 000 000 noms). Au-delà, la lecture s'arrête
+là, sans erreur. Un signet atteint deux fois (boucle de `/Next`, `/First`
+qui revient sur un parent ou sur la racine) est pris une fois. Les bornes
+viennent des ordres de grandeur connus (quelques niveaux, quelques milliers
+de signets attendus dans les plus gros manuels) : ce sont des estimations,
+pas encore mesurées, que le rapport corpus confrontera aux maxima réels
+dans sa section « Navigation ».
+
+`text_string(bytes)`, publique, décode une chaîne de texte (7.9.2.2) :
+UTF-16BE après `FE FF`, UTF-8 après `EF BB BF` (PDF 2.0), sinon
+PDFDocEncoding (annexe D.3, table complète, code indéfini → U+FFFD). Les
+séquences de langue `ESC … ESC` des chaînes Unicode sont retirées. Elle ne
+peut pas échouer. Dans `outline`, un `/Title` absent ou qui n'est pas une
+chaîne donne une chaîne vide.
+
 ### Corpus public et rapport
 
 `tools/fetch_corpus.py` télécharge les suites de test publiques (pdf.js,
 qpdf, veraPDF) dans `tests/corpus/<lot>/`, dossiers ignorés par Git, et
 consigne leur provenance dans `tests/corpus/SOURCES.md`. Le test
 `crates/fyp-core/tests/corpus.rs` parcourt tout ce qui s'y trouve : chaque
-fichier passe par ouverture, écriture dans les deux styles, relecture et
+fichier passe par ouverture, lecture des signets et des liens de chaque
+page (`navigation`), écriture dans les deux styles, relecture et
 comparaison, sur un thread à part avec délai, si bien qu'une panique ou un
 blocage du noyau devient une ligne du rapport au lieu d'arrêter le parcours.
 Le rapport `target/corpus-report.md` groupe les problèmes par cause
 normalisée (chiffres et chaînes citées effacés) et les classe : paniques et
 délais, refus à l'ouverture, échecs de round-trip par étape, tables
-reconstruites. C'est la liste de travail du jalon « round-trip sur 100 % du
-corpus » ; le test ne devient bloquant qu'avec `FYP_CORPUS_STRICT=1`.
+reconstruites. Sa section « Navigation » donne le plus grand nombre de
+signets, le niveau le plus profond et le plus de liens rencontrés, face aux
+bornes du module, et les cibles non suivies par raison. C'est la liste de
+travail du jalon « round-trip sur 100 % du corpus » ; le test ne devient
+bloquant qu'avec `FYP_CORPUS_STRICT=1`.
 
 ### État du corpus et limites assumées
 

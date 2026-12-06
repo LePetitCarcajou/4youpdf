@@ -1,0 +1,707 @@
+//! Navigation, read-only: the outline of a document (its bookmarks,
+//! ISO 32000-2, 12.3.3) and the links of each page (link annotations,
+//! 12.5.6.5), with the place each one leads to.
+//!
+//! Both readings share one [`Target`]: a page of the document and the view
+//! to show it with (12.3.2.2), a web address, or the name of what is not
+//! followed. A bookmark or a link whose target cannot be followed (another
+//! action than `/GoTo` and `/URI`, a page that does not exist, a named
+//! destination nobody defines) is kept, with an [`Target::Unsupported`]
+//! target: reading never fails because of one.
+//!
+//! Reading is tolerant and bounded. An outline item reached twice (a loop
+//! of `/Next` or `/First`) is taken once; the depth and the number of
+//! items are capped by [`MAX_OUTLINE_DEPTH`] and [`MAX_OUTLINE_ITEMS`], and
+//! the name trees of named destinations (7.9.6) by [`MAX_NAME_TREE_DEPTH`]
+//! and [`MAX_NAME_TREE_ENTRIES`]: past a cap, reading stops there, without
+//! error.
+//!
+//! Nothing here opens an address: a web address is handed out as text,
+//! and only `http`, `https` and `mailto` ones (ADR 0006).
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use crate::document::Document;
+use crate::object::{Dict, Name, ObjRef, Object};
+use crate::{ops, Error, Result};
+
+/// Deepest outline level read: items nested deeper are left out. An
+/// estimate, not yet measured on the corpus (its report gives the deepest
+/// outline met): real outlines are expected to stay within a dozen levels,
+/// and 64 keeps a hostile nesting cheap.
+pub const MAX_OUTLINE_DEPTH: usize = 64;
+
+/// Most outline items read; past this cap reading stops. An estimate, not
+/// yet measured on the corpus (its report gives the largest outline met),
+/// well above what a long manual is expected to hold.
+pub const MAX_OUTLINE_ITEMS: usize = 100_000;
+
+/// Deepest node of a name tree (7.9.6) read. Name trees are meant to be
+/// balanced, hence shallow; an estimate, not yet measured on the corpus.
+pub const MAX_NAME_TREE_DEPTH: usize = 64;
+
+/// Most entries read from the name tree of named destinations
+/// (7.9.6, 12.3.2.3). Generated documents can hold one named destination
+/// per figure, table or citation; a million is a ceiling on the memory a
+/// hostile tree can claim. An estimate, not yet measured on the corpus.
+pub const MAX_NAME_TREE_ENTRIES: usize = 1_000_000;
+
+/// [`Target::Unsupported`] of an outline item or a link that leads
+/// nowhere: neither `/Dest` nor `/A` (12.3.3, 12.5.6.5).
+pub const NO_TARGET: &str = "no target";
+
+/// [`Target::Unsupported`] of a destination whose page is not a page of
+/// the document (12.3.2.2).
+pub const MISSING_PAGE: &str = "missing page";
+
+/// [`Target::Unsupported`] of a named destination that neither `/Dests`
+/// nor the `/Dests` name tree defines (12.3.2.3).
+pub const UNKNOWN_NAME: &str = "unknown named destination";
+
+/// [`Target::Unsupported`] of a web address without a scheme, relative to
+/// a base the core does not apply (12.6.4.8).
+pub const RELATIVE_URI: &str = "relative URI";
+
+/// [`Target::Unsupported`] of a destination or an action that does not
+/// have the shape the standard gives it.
+pub const MALFORMED: &str = "malformed";
+
+/// Schemes rendered as [`Target::Uri`]; any other is unsupported.
+const URI_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
+
+/// Longest URI scheme kept in an [`Target::Unsupported`] reason.
+const MAX_SCHEME_LEN: usize = 32;
+
+/// One bookmark of the outline, in reading order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutlineItem {
+    /// The title, decoded by [`text_string`]; empty when unreadable.
+    pub title: String,
+    /// Nesting level: 0 for a top-level bookmark, 1 for its children...
+    pub level: usize,
+    /// Where the bookmark leads.
+    pub target: Target,
+}
+
+/// A link of a page: a clickable area and where it leads (12.5.6.5).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    /// The clickable area, in default user space units.
+    pub rect: Rect,
+    /// Where the link leads.
+    pub target: Target,
+}
+
+/// A rectangle normalised so that `left <= right` and `bottom <= top`
+/// (ISO 32000-2, 7.9.5: any two diagonally opposite corners may be given).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    /// Lower-left x.
+    pub left: f64,
+    /// Lower-left y.
+    pub bottom: f64,
+    /// Upper-right x.
+    pub right: f64,
+    /// Upper-right y.
+    pub top: f64,
+}
+
+/// Where a bookmark or a link leads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Target {
+    /// A page of this document, 0-based, and the view to show it with.
+    Page {
+        /// Index of the page, from 0.
+        index: usize,
+        /// How to show the page (12.3.2.2).
+        view: View,
+    },
+    /// A web address (`http`, `https` or `mailto`), never opened by the
+    /// core (12.6.4.8, ADR 0006).
+    Uri(String),
+    /// A target not followed, with what it is: an action name such as
+    /// `/Launch`, a URI scheme such as `javascript:`, or one of
+    /// [`NO_TARGET`], [`MISSING_PAGE`], [`UNKNOWN_NAME`], [`RELATIVE_URI`],
+    /// [`MALFORMED`]. Always printable ASCII.
+    Unsupported(String),
+}
+
+/// The view of a destination (ISO 32000-2, 12.3.2.2). `None`
+/// stands for `null`: that coordinate or the zoom stays as it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum View {
+    /// `/XYZ left top zoom`. A zoom of 0 is `null` (12.3.2.2). Also the
+    /// view of a destination whose view is missing or unknown: the page,
+    /// nothing else changed.
+    Xyz {
+        /// Left edge of the window.
+        left: Option<f64>,
+        /// Top edge of the window.
+        top: Option<f64>,
+        /// Zoom factor, 1 for 100 %.
+        zoom: Option<f64>,
+    },
+    /// `/Fit`: the whole page in the window.
+    Fit,
+    /// `/FitH top`: the page width in the window.
+    FitH {
+        /// Top edge of the window.
+        top: Option<f64>,
+    },
+    /// `/FitV left`: the page height in the window.
+    FitV {
+        /// Left edge of the window.
+        left: Option<f64>,
+    },
+    /// `/FitR left bottom right top`: this rectangle in the window.
+    FitR {
+        /// The rectangle, normalised.
+        rect: Rect,
+    },
+    /// `/FitB`: the bounding box of the page content in the window.
+    FitB,
+    /// `/FitBH top`: the width of the bounding box in the window.
+    FitBH {
+        /// Top edge of the window.
+        top: Option<f64>,
+    },
+    /// `/FitBV left`: the height of the bounding box in the window.
+    FitBV {
+        /// Left edge of the window.
+        left: Option<f64>,
+    },
+}
+
+/// The outline of `doc` in reading order (depth first), each item with
+/// its level (ISO 32000-2, 12.3.3). Empty when the catalog has no
+/// `/Outlines`. Fails only when the catalog cannot be read.
+pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
+    let catalog = doc.catalog()?;
+    let Some(root) = catalog.get(&Name::new("Outlines")) else {
+        return Ok(Vec::new());
+    };
+    let mut visited = HashSet::new();
+    // An item pointing back at the root is not an item.
+    if let Object::Reference(r) = root {
+        visited.insert(*r);
+    }
+    let Ok(Object::Dict(root)) = doc.resolve(root) else {
+        return Ok(Vec::new());
+    };
+    // A broken page tree leaves the bookmarks readable, their pages
+    // unsupported.
+    let pages = ops::pages(doc).unwrap_or_default();
+    let mut targets = Targets::new(doc, &catalog, &pages);
+    let mut items = Vec::new();
+    // Explicit stack: a deep outline must not overflow ours. `/Next` is
+    // pushed before `/First`, so that children come before siblings.
+    let mut stack = Vec::new();
+    if let Some(first) = root.get(&Name::new("First")) {
+        stack.push((first.clone(), 0));
+    }
+    while let Some((node, level)) = stack.pop() {
+        if items.len() >= MAX_OUTLINE_ITEMS {
+            break;
+        }
+        let Some(item) = node_dict(doc, node, &mut visited) else {
+            continue;
+        };
+        let title = match item.get(&Name::new("Title")).map(|t| doc.resolve(t)) {
+            Some(Ok(Object::String(bytes))) => text_string(&bytes),
+            _ => String::new(),
+        };
+        let target = targets.of(&item);
+        items.push(OutlineItem {
+            title,
+            level,
+            target,
+        });
+        if let Some(next) = item.get(&Name::new("Next")) {
+            stack.push((next.clone(), level));
+        }
+        if level + 1 < MAX_OUTLINE_DEPTH {
+            if let Some(first) = item.get(&Name::new("First")) {
+                stack.push((first.clone(), level + 1));
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// The links of page `page_index` (0-based) of `doc`, in the order of its
+/// `/Annots` (ISO 32000-2, 12.5.6.5). A link without a usable `/Rect`
+/// cannot be clicked and is left out; an annotation listed twice is taken
+/// once. [`Error::NoSuchPage`] when the page does not exist.
+pub fn links(doc: &Document<'_>, page_index: usize) -> Result<Vec<Link>> {
+    let pages = ops::pages(doc)?;
+    let page = pages.get(page_index).ok_or(Error::NoSuchPage {
+        index: page_index,
+        count: pages.len(),
+    })?;
+    let Some(annots) = page.dict.get(&Name::new("Annots")) else {
+        return Ok(Vec::new());
+    };
+    let Ok(Object::Array(annots)) = doc.resolve(annots) else {
+        return Ok(Vec::new());
+    };
+    let catalog = doc.catalog()?;
+    let mut targets = Targets::new(doc, &catalog, &pages);
+    let mut seen = HashSet::new();
+    let mut links = Vec::new();
+    for annot in annots {
+        let Some(annot) = node_dict(doc, annot, &mut seen) else {
+            continue;
+        };
+        if !is_name(annot.get(&Name::new("Subtype")), b"Link") {
+            continue;
+        }
+        let Some(rect) = annot.get(&Name::new("Rect")).and_then(|r| rect(doc, r)) else {
+            continue;
+        };
+        let target = targets.of(&annot);
+        links.push(Link { rect, target });
+    }
+    Ok(links)
+}
+
+/// Decode a text string (ISO 32000-2, 7.9.2.2): UTF-16BE after the
+/// `FE FF` byte order mark, UTF-8 after `EF BB BF` (PDF 2.0), otherwise
+/// PDFDocEncoding (annex D.3). Never fails: an invalid sequence or an
+/// undefined code becomes U+FFFD. The language escape sequences of
+/// Unicode strings (7.9.2.2.1, `ESC lang ESC`) are removed.
+pub fn text_string(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| u16::from_be_bytes(pair));
+        let text: String = char::decode_utf16(units)
+            .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+            .collect();
+        without_language_escapes(&text)
+    } else if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
+        without_language_escapes(&String::from_utf8_lossy(rest))
+    } else {
+        bytes.iter().map(|&b| pdf_doc_char(b)).collect()
+    }
+}
+
+/// Remove each `ESC ... ESC` span: a language and country code that
+/// marks the text after it (7.9.2.2.1), not part of the text. An `ESC`
+/// left open is dropped alone.
+fn without_language_escapes(text: &str) -> String {
+    const ESC: char = '\u{1b}';
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(ESC) {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + ESC.len_utf8()..];
+        rest = match after.find(ESC) {
+            Some(end) => &after[end + ESC.len_utf8()..],
+            None => after,
+        };
+    }
+    out.push_str(rest);
+    out
+}
+
+/// One byte of PDFDocEncoding (ISO 32000-2, annex D.3).
+fn pdf_doc_char(b: u8) -> char {
+    const UNDEFINED: char = char::REPLACEMENT_CHARACTER;
+    // 0x18–0x1F: spacing accents; 0x80–0xA0: typographic signs.
+    const LOW: [char; 8] = [
+        '\u{02D8}', '\u{02C7}', '\u{02C6}', '\u{02D9}', '\u{02DD}', '\u{02DB}', '\u{02DA}',
+        '\u{02DC}',
+    ];
+    const HIGH: [char; 33] = [
+        '\u{2022}', '\u{2020}', '\u{2021}', '\u{2026}', '\u{2014}', '\u{2013}', '\u{0192}',
+        '\u{2044}', '\u{2039}', '\u{203A}', '\u{2212}', '\u{2030}', '\u{201E}', '\u{201C}',
+        '\u{201D}', '\u{2018}', '\u{2019}', '\u{201A}', '\u{2122}', '\u{FB01}', '\u{FB02}',
+        '\u{0141}', '\u{0152}', '\u{0160}', '\u{0178}', '\u{017D}', '\u{0131}', '\u{0142}',
+        '\u{0153}', '\u{0161}', '\u{017E}', UNDEFINED, '\u{20AC}',
+    ];
+    match b {
+        0x09 | 0x0A | 0x0D | 0x20..=0x7E | 0xA1..=0xAC | 0xAE..=0xFF => char::from(b),
+        0x18..=0x1F => LOW[usize::from(b - 0x18)],
+        0x80..=0xA0 => HIGH[usize::from(b - 0x80)],
+        _ => UNDEFINED,
+    }
+}
+
+/// The dictionary behind a node of a linked structure, unless it was
+/// reached already (by reference) or is not a dictionary. An object that
+/// cannot be read is skipped like a missing one.
+fn node_dict(doc: &Document<'_>, node: Object, visited: &mut HashSet<ObjRef>) -> Option<Dict> {
+    match node {
+        Object::Reference(r) => {
+            if !visited.insert(r) {
+                return None;
+            }
+            match doc.get(r) {
+                Ok(Some(Object::Dict(dict))) => Some(dict),
+                _ => None,
+            }
+        }
+        Object::Dict(dict) => Some(dict),
+        _ => None,
+    }
+}
+
+fn is_name(obj: Option<&Object>, name: &[u8]) -> bool {
+    matches!(obj, Some(Object::Name(n)) if n.0 == name)
+}
+
+/// A finite number, references followed.
+fn number(doc: &Document<'_>, obj: &Object) -> Option<f64> {
+    match doc.resolve(obj).ok()? {
+        Object::Integer(i) => Some(i as f64),
+        Object::Real(r) if r.is_finite() => Some(r),
+        _ => None,
+    }
+}
+
+/// A rectangle (7.9.5) from an array of four finite numbers.
+fn rect(doc: &Document<'_>, obj: &Object) -> Option<Rect> {
+    let Ok(Object::Array(items)) = doc.resolve(obj) else {
+        return None;
+    };
+    rect_of(doc, &items)
+}
+
+fn rect_of(doc: &Document<'_>, items: &[Object]) -> Option<Rect> {
+    let [a, b, c, d] = items else {
+        return None;
+    };
+    let (x1, y1, x2, y2) = (
+        number(doc, a)?,
+        number(doc, b)?,
+        number(doc, c)?,
+        number(doc, d)?,
+    );
+    Some(Rect {
+        left: x1.min(x2),
+        bottom: y1.min(y2),
+        right: x1.max(x2),
+        top: y1.max(y2),
+    })
+}
+
+/// Resolves the targets of the bookmarks and links of one document: the
+/// page of a destination, named destinations, actions.
+struct Targets<'d, 'a> {
+    doc: &'d Document<'a>,
+    /// Page objects, to their index.
+    pages: HashMap<ObjRef, usize>,
+    page_count: usize,
+    /// `/Dests` of the catalog (PDF 1.1, 12.3.2.3).
+    old_dests: Option<Dict>,
+    /// The `/Dests` entry of the catalog's `/Names` (7.9.6), read on
+    /// first use.
+    name_tree: Option<Object>,
+    names: Option<BTreeMap<Vec<u8>, Object>>,
+}
+
+impl<'d, 'a> Targets<'d, 'a> {
+    fn new(doc: &'d Document<'a>, catalog: &Dict, pages: &[ops::Page]) -> Self {
+        let old_dests = match catalog.get(&Name::new("Dests")).map(|d| doc.resolve(d)) {
+            Some(Ok(Object::Dict(dict))) => Some(dict),
+            _ => None,
+        };
+        let name_tree = match catalog.get(&Name::new("Names")).map(|n| doc.resolve(n)) {
+            Some(Ok(Object::Dict(names))) => names.get(&Name::new("Dests")).cloned(),
+            _ => None,
+        };
+        Targets {
+            doc,
+            pages: pages
+                .iter()
+                .enumerate()
+                .filter_map(|(i, p)| p.reference.map(|r| (r, i)))
+                .collect(),
+            page_count: pages.len(),
+            old_dests,
+            name_tree,
+            names: None,
+        }
+    }
+
+    /// Target of an outline item or a link annotation: its action `/A`,
+    /// else its destination `/Dest` (both may not be present together,
+    /// 12.3.3 and 12.5.6.5; when both are, the action is taken).
+    fn of(&mut self, dict: &Dict) -> Target {
+        if let Some(action) = dict.get(&Name::new("A")) {
+            return self.action(action);
+        }
+        if let Some(dest) = dict.get(&Name::new("Dest")) {
+            return self.destination(dest);
+        }
+        unsupported(NO_TARGET)
+    }
+
+    /// An action dictionary (12.6.4): `/GoTo` (12.6.4.2) and `/URI`
+    /// (12.6.4.8) are followed, any other is named. `/Next` is ignored.
+    fn action(&mut self, obj: &Object) -> Target {
+        let Ok(Object::Dict(action)) = self.doc.resolve(obj) else {
+            return unsupported(MALFORMED);
+        };
+        let Some(Object::Name(kind)) = action.get(&Name::new("S")) else {
+            return unsupported(MALFORMED);
+        };
+        match kind.0.as_slice() {
+            b"GoTo" => match action.get(&Name::new("D")) {
+                Some(dest) => self.destination(dest),
+                None => unsupported(MALFORMED),
+            },
+            b"URI" => match action.get(&Name::new("URI")).map(|u| self.doc.resolve(u)) {
+                Some(Ok(Object::String(bytes))) => uri(&bytes),
+                _ => unsupported(MALFORMED),
+            },
+            other if !other.is_empty() && other.iter().all(u8::is_ascii_graphic) => {
+                Target::Unsupported(format!("/{}", String::from_utf8_lossy(other)))
+            }
+            _ => unsupported(MALFORMED),
+        }
+    }
+
+    /// A destination (12.3.2): an explicit array, or a name or a string
+    /// naming one (12.3.2.3). A dictionary holding the array in `/D` is
+    /// accepted too.
+    fn destination(&mut self, obj: &Object) -> Target {
+        match self.doc.resolve(obj) {
+            Ok(Object::Name(name)) => self.named(&name.0),
+            Ok(Object::String(bytes)) => self.named(&bytes),
+            Ok(value) => self.explicit_or_d(value),
+            Err(_) => unsupported(MALFORMED),
+        }
+    }
+
+    /// The value of a named destination: an array, or a dictionary with
+    /// the array in `/D` (12.3.2.3). Never a name again: one level only.
+    fn explicit_or_d(&self, value: Object) -> Target {
+        let array = match value {
+            Object::Array(items) => items,
+            Object::Dict(dict) => match dict.get(&Name::new("D")).map(|d| self.doc.resolve(d)) {
+                Some(Ok(Object::Array(items))) => items,
+                _ => return unsupported(MALFORMED),
+            },
+            _ => return unsupported(MALFORMED),
+        };
+        self.explicit(&array)
+    }
+
+    /// An explicit destination `[page /View numbers...]` (12.3.2.2). The
+    /// page is a reference to a page object; an integer, which the
+    /// standard keeps for remote destinations, is read as a 0-based index
+    /// when it falls within the document, as the major readers do.
+    fn explicit(&self, items: &[Object]) -> Target {
+        let index = match items.first() {
+            Some(Object::Reference(r)) => self.pages.get(r).copied(),
+            Some(Object::Integer(i)) => usize::try_from(*i).ok().filter(|&i| i < self.page_count),
+            _ => None,
+        };
+        match index {
+            Some(index) => Target::Page {
+                index,
+                view: self.view(items.get(1..).unwrap_or_default()),
+            },
+            None => unsupported(MISSING_PAGE),
+        }
+    }
+
+    /// The view after the page of an explicit destination (12.3.2.2).
+    /// Missing or unknown: [`View::Xyz`] with nothing set.
+    fn view(&self, items: &[Object]) -> View {
+        let keep = View::Xyz {
+            left: None,
+            top: None,
+            zoom: None,
+        };
+        let Some((Object::Name(kind), args)) = items.split_first() else {
+            return keep;
+        };
+        let arg = |i: usize| args.get(i).and_then(|a| number(self.doc, a));
+        match kind.0.as_slice() {
+            b"XYZ" => View::Xyz {
+                left: arg(0),
+                top: arg(1),
+                // "A zoom value of 0 has the same meaning as a null value."
+                zoom: arg(2).filter(|&z| z != 0.0),
+            },
+            b"Fit" => View::Fit,
+            b"FitH" => View::FitH { top: arg(0) },
+            b"FitV" => View::FitV { left: arg(0) },
+            b"FitR" => match args.get(..4).and_then(|a| rect_of(self.doc, a)) {
+                Some(rect) => View::FitR { rect },
+                None => keep,
+            },
+            b"FitB" => View::FitB,
+            b"FitBH" => View::FitBH { top: arg(0) },
+            b"FitBV" => View::FitBV { left: arg(0) },
+            _ => keep,
+        }
+    }
+
+    /// A named destination: `/Dests` of the catalog first, keyed by name
+    /// (PDF 1.1), then the `/Dests` name tree, keyed by string (7.9.6).
+    /// Either spelling of the name is looked up in both.
+    fn named(&mut self, key: &[u8]) -> Target {
+        let old = self
+            .old_dests
+            .as_ref()
+            .and_then(|d| d.get(&Name(key.to_vec())))
+            .cloned();
+        let value = match old {
+            Some(value) => Some(value),
+            None => self.name_tree().get(key).cloned(),
+        };
+        match value.map(|v| self.doc.resolve(&v)) {
+            Some(Ok(value)) => self.explicit_or_d(value),
+            Some(Err(_)) => unsupported(MALFORMED),
+            None => unsupported(UNKNOWN_NAME),
+        }
+    }
+
+    /// The entries of the `/Dests` name tree, read once (7.9.6). Every
+    /// node is visited once and `/Limits` is ignored, so a tree with
+    /// wrong limits or a cycle still gives what it holds; depth and
+    /// entries are capped. The first value of a key wins.
+    fn name_tree(&mut self) -> &BTreeMap<Vec<u8>, Object> {
+        let doc = self.doc;
+        let root = self.name_tree.take();
+        self.names.get_or_insert_with(|| {
+            let mut names = BTreeMap::new();
+            let mut visited = HashSet::new();
+            let mut stack: Vec<(Object, usize)> = root.into_iter().map(|r| (r, 0)).collect();
+            while let Some((node, depth)) = stack.pop() {
+                if names.len() >= MAX_NAME_TREE_ENTRIES {
+                    break;
+                }
+                let Some(node) = node_dict(doc, node, &mut visited) else {
+                    continue;
+                };
+                if let Some(Ok(Object::Array(pairs))) =
+                    node.get(&Name::new("Names")).map(|n| doc.resolve(n))
+                {
+                    for [key, value] in pairs.as_chunks::<2>().0 {
+                        if names.len() >= MAX_NAME_TREE_ENTRIES {
+                            break;
+                        }
+                        if let Object::String(key) = key {
+                            names.entry(key.clone()).or_insert_with(|| value.clone());
+                        }
+                    }
+                }
+                if depth + 1 < MAX_NAME_TREE_DEPTH {
+                    if let Some(Ok(Object::Array(kids))) =
+                        node.get(&Name::new("Kids")).map(|k| doc.resolve(k))
+                    {
+                        stack.extend(kids.into_iter().rev().map(|kid| (kid, depth + 1)));
+                    }
+                }
+            }
+            names
+        })
+    }
+}
+
+fn unsupported(reason: &str) -> Target {
+    Target::Unsupported(reason.to_string())
+}
+
+/// A `/URI` action's address (12.6.4.8): rendered only for the schemes
+/// of [`URI_SCHEMES`], never opened. The standard asks for 7-bit ASCII;
+/// other bytes are read as UTF-8. Control characters make it malformed.
+fn uri(bytes: &[u8]) -> Target {
+    let text = String::from_utf8_lossy(bytes);
+    if text.chars().any(char::is_control) {
+        return unsupported(MALFORMED);
+    }
+    // RFC 3986, 3.1: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"
+    let scheme = text.split_once(':').map(|(s, _)| s).filter(|s| {
+        s.starts_with(|c: char| c.is_ascii_alphabetic())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    match scheme {
+        None => unsupported(RELATIVE_URI),
+        Some(s) if URI_SCHEMES.iter().any(|k| s.eq_ignore_ascii_case(k)) => {
+            Target::Uri(text.into_owned())
+        }
+        Some(s) if s.len() <= MAX_SCHEME_LEN => {
+            Target::Unsupported(format!("{}:", s.to_ascii_lowercase()))
+        }
+        Some(_) => unsupported(MALFORMED),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_strings_are_decoded_by_their_byte_order_mark() {
+        // UTF-16BE "Été ✓" with its BOM.
+        let utf16 = [
+            0xFE, 0xFF, 0x00, 0xC9, 0x00, 0x74, 0x00, 0xE9, 0x00, 0x20, 0x27, 0x13,
+        ];
+        assert_eq!(text_string(&utf16), "Été ✓");
+        // A surrogate pair, then a lone trailing byte, which is dropped.
+        assert_eq!(
+            text_string(&[0xFE, 0xFF, 0xD8, 0x3D, 0xDE, 0x00, 0x41]),
+            "😀"
+        );
+        // An unpaired surrogate.
+        assert_eq!(
+            text_string(&[0xFE, 0xFF, 0xD8, 0x3D, 0x00, 0x41]),
+            "\u{FFFD}A"
+        );
+        assert_eq!(text_string(&[0xEF, 0xBB, 0xBF, 0xC3, 0xA9]), "é");
+        assert_eq!(text_string(b"plain"), "plain");
+        assert_eq!(text_string(&[]), "");
+        assert_eq!(text_string(&[0xFE, 0xFF]), "");
+    }
+
+    #[test]
+    fn pdf_doc_encoding_follows_annex_d() {
+        assert_eq!(text_string(&[0x80, 0x92, 0xA0, 0xE9]), "•™€é");
+        assert_eq!(text_string(&[0x18, 0x1F]), "˘˜");
+        assert_eq!(text_string(&[0x9F, 0xAD, 0x7F, 0x00]), "\u{FFFD}".repeat(4));
+        assert_eq!(text_string(b"a\tb\nc\rd"), "a\tb\nc\rd");
+        // Every byte decodes to something: no panic on the whole range.
+        let all: Vec<u8> = (0..=255).collect();
+        assert_eq!(text_string(&all).chars().count(), 256);
+    }
+
+    #[test]
+    fn language_escapes_are_removed() {
+        // UTF-16BE: ESC "fr" ESC "Oui".
+        let bytes = [
+            0xFE, 0xFF, 0x00, 0x1B, 0x00, 0x66, 0x00, 0x72, 0x00, 0x1B, 0x00, 0x4F, 0x00, 0x75,
+            0x00, 0x69,
+        ];
+        assert_eq!(text_string(&bytes), "Oui");
+        assert_eq!(text_string(b"\xEF\xBB\xBFa\x1bb"), "ab");
+    }
+
+    #[test]
+    fn only_web_and_mail_addresses_are_followed() {
+        let followed = |s: &str| uri(s.as_bytes());
+        assert_eq!(
+            followed("https://example.org/"),
+            Target::Uri("https://example.org/".into())
+        );
+        assert_eq!(followed("HTTP://x"), Target::Uri("HTTP://x".into()));
+        assert_eq!(followed("mailto:a@b"), Target::Uri("mailto:a@b".into()));
+        assert_eq!(followed("javascript:alert(1)"), unsupported("javascript:"));
+        assert_eq!(followed("FILE:///etc/passwd"), unsupported("file:"));
+        assert_eq!(followed("page2.html"), unsupported(RELATIVE_URI));
+        assert_eq!(followed(" https://x"), unsupported(RELATIVE_URI));
+        assert_eq!(followed("https://x\n"), unsupported(MALFORMED));
+        assert_eq!(followed("http://\u{1b}[2J"), unsupported(MALFORMED));
+        assert_eq!(
+            followed(&format!("{}:x", "a".repeat(40))),
+            unsupported(MALFORMED)
+        );
+    }
+}
