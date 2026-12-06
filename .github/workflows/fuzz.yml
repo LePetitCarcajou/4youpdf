@@ -26,9 +26,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # libFuzzer writes what it finds into the first directory and only
       # reads the others, truncated to -max_len.
-      - run: mkdir -p fuzz/corpus/document fuzz/corpus/filters fuzz/corpus/plugin_api
+      - run: mkdir -p fuzz/corpus/document fuzz/corpus/filters fuzz/corpus/navigation fuzz/corpus/plugin_api
       - run: cargo +nightly fuzz run document fuzz/corpus/document tests/fixtures tests/corpus -- -max_total_time=1800 -max_len=65536 -timeout=60 -rss_limit_mb=4096
       - run: cargo +nightly fuzz run filters fuzz/corpus/filters tests/fixtures -- -max_total_time=600 -max_len=65536 -timeout=60 -rss_limit_mb=4096
+        if: ${{ !cancelled() }}
+      - run: cargo +nightly fuzz run navigation fuzz/corpus/navigation tests/fixtures tests/corpus -- -max_total_time=600 -max_len=65536 -timeout=60 -rss_limit_mb=4096
         if: ${{ !cancelled() }}
       - run: cargo +nightly fuzz run parse_object -- -max_total_time=1800
         if: ${{ !cancelled() }}
