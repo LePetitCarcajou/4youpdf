@@ -6,6 +6,8 @@
 
 #![forbid(unsafe_code)]
 
+mod output;
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
@@ -51,6 +53,9 @@ enum Cmd {
         /// The output is always written in the clear.
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// Concatenate several PDFs into one: `fyp merge a.pdf b.pdf -o c.pdf`
     Merge {
@@ -69,6 +74,9 @@ enum Cmd {
         /// Password of the encrypted inputs, if any (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// Keep, remove or turn pages: `fyp pages extract in.pdf 1,3,5-8 -o out.pdf`
     Pages {
@@ -91,6 +99,9 @@ enum Cmd {
         /// Password of an encrypted input (the parts are in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the part files that exist already (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// Run a module's action in the WebAssembly sandbox:
     /// `fyp run merge a.pdf b.pdf -o c.pdf`. The module's result is
@@ -116,6 +127,9 @@ enum Cmd {
         /// the module never sees it (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// List modules found in a directory and why some are refused
     Modules {
@@ -169,6 +183,9 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// Remove these pages
     Delete {
@@ -182,6 +199,9 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
     /// Turn these pages clockwise, relative to their current rotation
     Rotate {
@@ -198,6 +218,9 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
+        /// Replace the file to write if it exists (refused otherwise)
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -265,6 +288,21 @@ fn parse_pages(spec: &str, count: usize) -> anyhow::Result<Vec<usize>> {
     Ok(pages)
 }
 
+/// [`parse_pages`] for an operation that takes each page once (extract,
+/// delete, rotate): a page typed twice is refused here, in French and from
+/// 1, with the words the window uses (`readPages`, app/ui/src/pagerange.ts),
+/// before the core would refuse it.
+fn parse_pages_once(spec: &str, count: usize) -> anyhow::Result<Vec<usize>> {
+    let pages = parse_pages(spec, count)?;
+    let mut seen = std::collections::BTreeSet::new();
+    for &index in &pages {
+        if !seen.insert(index) {
+            anyhow::bail!("la page {} est demandée deux fois", index + 1);
+        }
+    }
+    Ok(pages)
+}
+
 /// A `--pages` value of `fyp merge`, for one input: `all` for every page
 /// of that file, or a 1-based page list such as `1,3,5-8` (see
 /// [`parse_pages`], which a merge lets repeat a page).
@@ -301,17 +339,33 @@ fn parse_ranges(spec: &str, count: usize) -> anyhow::Result<Vec<std::ops::Range<
     Ok(ranges)
 }
 
-/// Write an operation's result, read it back, and report.
-fn write_result(output: &Path, bytes: &[u8]) -> anyhow::Result<()> {
-    std::fs::write(output, bytes).with_context(|| format!("écriture de {}", output.display()))?;
+/// A result about to be written opens as it is: no reconstruction, and a
+/// `startxref` that points at its cross-reference section (ISO 32000-2,
+/// 7.5.5) rather than one the reader found nearby. Checked before the
+/// file is written, so that a refused result writes nothing.
+fn check_result<'a>(output: &Path, bytes: &'a [u8]) -> anyhow::Result<Document<'a>> {
     let check = Document::open(bytes)
         .map_err(|e| anyhow::anyhow!("{}: relecture impossible: {e}", output.display()))?;
     if let Some(reason) = check.reconstructed() {
         anyhow::bail!(
-            "{}: le fichier écrit a dû être réparé à la relecture ({reason})",
+            "{}: le résultat a dû être réparé à la relecture ({reason}) : rien n'a été écrit",
             output.display()
         );
     }
+    if let Some(at) = check.relocated_startxref() {
+        anyhow::bail!(
+            "{}: le résultat n'est pas sain, son startxref manque la table, trouvée à l'offset {at} : rien n'a été écrit",
+            output.display()
+        );
+    }
+    Ok(check)
+}
+
+/// Check an operation's result, write it whole (see [`output`]), and
+/// report.
+fn write_result(output: &Path, bytes: &[u8], force: bool) -> anyhow::Result<()> {
+    let check = check_result(output, bytes)?;
+    output::write_atomic(output, bytes, force)?;
     println!(
         "écrit        {} ({} octets, PDF {}, {} page{})",
         output.display(),
@@ -355,16 +409,15 @@ fn explain(e: &HostError) -> String {
 }
 
 /// `fyp run`: find the module declaring `action`, hand it the inputs in
-/// its sandbox, write the re-validated result.
+/// its sandbox, return the re-validated result.
 fn run_action(
     action: &str,
     inputs: &[PathBuf],
-    output: &Path,
     params: &[String],
     modules: &Path,
     module: Option<&str>,
     password: &str,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<u8>> {
     let (found, refused) = fyp_host::discover(modules, false);
     let candidates: Vec<&fyp_host::DiscoveredModule> = found
         .iter()
@@ -462,7 +515,7 @@ fn run_action(
         ),
         None => println!("revalidé     document du module relu et réécrit par le noyau"),
     }
-    write_result(output, &result.document)
+    Ok(result.document)
 }
 
 fn main() -> anyhow::Result<()> {
@@ -473,7 +526,9 @@ fn main() -> anyhow::Result<()> {
             pages,
             output,
             password,
+            force,
         } => {
+            output::ensure_writable(&output, force)?;
             if !pages.is_empty() && pages.len() != inputs.len() {
                 let plural = |n: usize| if n > 1 { "s" } else { "" };
                 anyhow::bail!(
@@ -505,7 +560,7 @@ fn main() -> anyhow::Result<()> {
             };
             let out = ops::merge_selected(&docs, &selections)
                 .map_err(|e| anyhow::anyhow!("fusion : {e}"))?;
-            write_result(&output, &out)?;
+            write_result(&output, &out, force)?;
         }
         Cmd::Pages { op } => match op {
             PagesCmd::Extract {
@@ -513,26 +568,30 @@ fn main() -> anyhow::Result<()> {
                 pages,
                 output,
                 password,
+                force,
             } => {
+                output::ensure_writable(&output, force)?;
                 let bytes = read_input(&input)?;
                 let doc = open_input(&input, &bytes, &password)?;
-                let indices = parse_pages(&pages, page_count(&input, &doc)?)?;
+                let indices = parse_pages_once(&pages, page_count(&input, &doc)?)?;
                 let out = ops::extract_pages(&doc, &indices)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
-                write_result(&output, &out)?;
+                write_result(&output, &out, force)?;
             }
             PagesCmd::Delete {
                 input,
                 pages,
                 output,
                 password,
+                force,
             } => {
+                output::ensure_writable(&output, force)?;
                 let bytes = read_input(&input)?;
                 let doc = open_input(&input, &bytes, &password)?;
-                let indices = parse_pages(&pages, page_count(&input, &doc)?)?;
+                let indices = parse_pages_once(&pages, page_count(&input, &doc)?)?;
                 let out = ops::delete_pages(&doc, &indices)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
-                write_result(&output, &out)?;
+                write_result(&output, &out, force)?;
             }
             PagesCmd::Rotate {
                 input,
@@ -540,13 +599,15 @@ fn main() -> anyhow::Result<()> {
                 degrees,
                 output,
                 password,
+                force,
             } => {
+                output::ensure_writable(&output, force)?;
                 let bytes = read_input(&input)?;
                 let doc = open_input(&input, &bytes, &password)?;
-                let indices = parse_pages(&pages, page_count(&input, &doc)?)?;
+                let indices = parse_pages_once(&pages, page_count(&input, &doc)?)?;
                 let out = ops::rotate(&doc, &indices, degrees)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
-                write_result(&output, &out)?;
+                write_result(&output, &out, force)?;
             }
         },
         Cmd::Split {
@@ -555,6 +616,7 @@ fn main() -> anyhow::Result<()> {
             ranges,
             output,
             password,
+            force,
         } => {
             let bytes = read_input(&input)?;
             let doc = open_input(&input, &bytes, &password)?;
@@ -565,17 +627,60 @@ fn main() -> anyhow::Result<()> {
                 (None, Some(spec)) => parse_ranges(&spec, count)?,
                 (None, None) => anyhow::bail!("indiquer --every N ou --ranges 1-3,4-6"),
             };
-            std::fs::create_dir_all(&output)
-                .with_context(|| format!("création de {}", output.display()))?;
-            let parts = ops::split(&doc, &ranges)
-                .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
             let stem = input
                 .file_stem()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "partie".into());
-            for (part, range) in parts.iter().zip(&ranges) {
-                let name = format!("{stem}-{:03}-{:03}.pdf", range.start + 1, range.end);
-                write_result(&output.join(name), part)?;
+            let names: Vec<PathBuf> = ranges
+                .iter()
+                .map(|range| {
+                    output.join(format!(
+                        "{stem}-{:03}-{:03}.pdf",
+                        range.start + 1,
+                        range.end
+                    ))
+                })
+                .collect();
+            // Every part is checked before the first is written: a part
+            // that exists stops the split before it starts.
+            let mut seen = std::collections::BTreeSet::new();
+            for (name, range) in names.iter().zip(&ranges) {
+                // Two equal ranges would give one file, written twice.
+                if !seen.insert(name) {
+                    anyhow::bail!(
+                        "la plage {}-{} est demandée deux fois : rien n'a été écrit",
+                        range.start + 1,
+                        range.end
+                    );
+                }
+                output::ensure_writable(name, force)?;
+            }
+            let parts = ops::split(&doc, &ranges)
+                .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
+            // Every part passes the guard before the first is written:
+            // only a failure of the disk can stop a split half way.
+            for (part, name) in parts.iter().zip(&names) {
+                check_result(name, part)?;
+            }
+            std::fs::create_dir_all(&output)
+                .with_context(|| format!("création de {}", output.display()))?;
+            for (written, (part, name)) in parts.iter().zip(&names).enumerate() {
+                // Each part is written whole or not at all: a failure
+                // leaves the parts before it complete, and says so.
+                write_result(name, part, force).map_err(|e| {
+                    if written == 0 {
+                        e
+                    } else {
+                        anyhow::anyhow!(
+                            "{e}\n(découpage arrêté : {written} partie{} sur {} déjà écrite{}, complète{}, dans {})",
+                            if written > 1 { "s" } else { "" },
+                            parts.len(),
+                            if written > 1 { "s" } else { "" },
+                            if written > 1 { "s" } else { "" },
+                            output.display()
+                        )
+                    }
+                })?;
             }
             println!("{} fichier(s) dans {}", parts.len(), output.display());
         }
@@ -673,7 +778,9 @@ fn main() -> anyhow::Result<()> {
             output,
             xref_stream,
             password,
+            force,
         } => {
+            output::ensure_writable(&output, force)?;
             let bytes =
                 std::fs::read(&input).with_context(|| format!("reading {}", input.display()))?;
             let doc =
@@ -704,17 +811,10 @@ fn main() -> anyhow::Result<()> {
             let out = writer
                 .write(&doc)
                 .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
-            std::fs::write(&output, &out)
-                .with_context(|| format!("writing {}", output.display()))?;
-            // Read the result back: the file must open without repair.
-            let check = Document::open(&out)
-                .map_err(|e| anyhow::anyhow!("{}: relecture impossible: {e}", output.display()))?;
-            if let Some(reason) = check.reconstructed() {
-                anyhow::bail!(
-                    "{}: le fichier écrit a dû être réparé à la relecture ({reason})",
-                    output.display()
-                );
-            }
+            // The result must open without repair and with a sound
+            // `startxref` before it reaches the disk.
+            let check = check_result(&output, &out)?;
+            output::write_atomic(&output, &out, force)?;
             println!(
                 "écrit        {} ({} octets, PDF {}, {})",
                 output.display(),
@@ -739,15 +839,19 @@ fn main() -> anyhow::Result<()> {
             modules,
             module,
             password,
-        } => run_action(
-            &action,
-            &inputs,
-            &output,
-            &params,
-            &modules,
-            module.as_deref(),
-            &password,
-        )?,
+            force,
+        } => {
+            output::ensure_writable(&output, force)?;
+            let document = run_action(
+                &action,
+                &inputs,
+                &params,
+                &modules,
+                module.as_deref(),
+                &password,
+            )?;
+            write_result(&output, &document, force)?;
+        }
         Cmd::Modules { dir, trusted } => {
             let (found, errors) = fyp_host::discover(&dir, trusted);
             for m in &found {
@@ -846,6 +950,64 @@ mod tests {
             read += 1;
         }
         assert_eq!(read, 43, "cases read");
+    }
+
+    /// A page list for an operation that takes each page once is read as
+    /// the cases of `tests/fixtures/page-ranges-once.tsv` say.
+    #[test]
+    fn page_lists_taken_once_are_read_as_the_shared_cases_say() {
+        let cases = include_str!("../../../tests/fixtures/page-ranges-once.tsv");
+        let mut read = 0;
+        for line in cases
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [typed, count, expected] = fields[..] else {
+                panic!("{line:?}: three fields separated by tabs");
+            };
+            let got = parse_pages_once(typed, count.parse().unwrap());
+            match expected.strip_prefix("! ") {
+                Some(refusal) => {
+                    assert_eq!(got.unwrap_err().to_string(), refusal, "{typed:?}");
+                }
+                None => {
+                    let pages: Vec<usize> = expected
+                        .split(',')
+                        .map(|number| number.parse::<usize>().unwrap() - 1)
+                        .collect();
+                    assert_eq!(got.unwrap(), pages, "{typed:?}");
+                }
+            }
+            read += 1;
+        }
+        assert_eq!(read, 15, "cases read");
+    }
+
+    /// The guard of every write refuses a result whose `startxref`
+    /// misses its section by a few bytes, which the reader tolerates
+    /// without a reconstruction (`startxref-off.pdf`), and lets a sound
+    /// one through.
+    #[test]
+    fn a_result_whose_startxref_was_relocated_is_refused() {
+        let bytes = include_bytes!("../../../tests/fixtures/startxref-off.pdf");
+        let output = Path::new("sortie.pdf");
+        let refusal = check_result(output, bytes).map(|_| ()).unwrap_err();
+        let refusal = refusal.to_string();
+        assert!(refusal.contains("sortie.pdf"), "{refusal}");
+        assert!(refusal.contains("startxref"), "{refusal}");
+        assert!(refusal.contains("209"), "{refusal}");
+        assert!(refusal.contains("rien n'a été écrit"), "{refusal}");
+        let sound = include_bytes!("../../../tests/fixtures/minimal.pdf");
+        assert!(check_result(output, sound).is_ok());
+        // Through `write_result`: refused, and nothing reaches the disk.
+        let dir = std::env::temp_dir().join(format!("fyp-cli-relocated-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("sortie.pdf");
+        assert!(write_result(&target, bytes, false).is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Each refusal names the module, the numbers involved and what to

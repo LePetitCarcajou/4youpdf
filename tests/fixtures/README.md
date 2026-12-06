@@ -103,6 +103,12 @@ Table de cas, pas un PDF :
   `crates/fyp-cli/src/main.rs`) et celui de la fenêtre
   (`app/ui/src/pagerange.ts`, `app/ui/tests/pagerange.test.ts`). Écrite à la
   main ; son en-tête décrit le format.
+- `page-ranges-once.tsv` — même format, pour une opération qui prend
+  chaque page une fois (extraire, supprimer, tourner) : une page tapée deux
+  fois est refusée (« la page 3 est demandée deux fois »). Lue par
+  `parse_pages_once` de la ligne de commande (test
+  `page_lists_taken_once_are_read_as_the_shared_cases_say`) ; la fenêtre
+  (`readPages`) la lira à la session v0.5.1-C2.
 
 `xrefstream.pdf`, `objstm.pdf`, `hybrid.pdf`, `inuse-offset-zero.pdf`,
 `object-zero.pdf`, `root-direct.pdf`, `encrypted-rc4.pdf`,

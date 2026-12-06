@@ -12,8 +12,10 @@
 # Lines that start with `#`, and empty lines, are not cases.
 #
 # Both readers take a page as often as it is typed (`3,3`): a merge on the
-# command line may. The window refuses it afterwards, for this ramp
-# (pagerange.ts, `readPages`); `ops::extract_pages` refuses it anyway.
+# command line may. An operation that takes each page once refuses it
+# afterwards, with the same words in both readers: `readPages` of the
+# window, `parse_pages_once` of the command line. Those cases are in
+# page-ranges-once.tsv, beside this file.
 
 1	12	1
 12	12	12
