@@ -261,8 +261,10 @@ pub fn split(doc: &Document<'_>, ranges: &[Range<usize>]) -> Result<Vec<Vec<u8>>
     for range in ranges {
         if range.is_empty() {
             return Err(operation(format!(
-                "empty page range {}..{}",
-                range.start, range.end
+                "empty page range at page {} (indices {}..{}, end excluded)",
+                range.start.saturating_add(1),
+                range.start,
+                range.end
             )));
         }
         let indices: Vec<usize> = range.clone().collect();
@@ -304,7 +306,7 @@ fn check_selection(indices: &[usize], count: usize, allow_empty: bool) -> Result
     let mut seen = BTreeSet::new();
     for &index in indices {
         if !seen.insert(index) {
-            return Err(operation(format!("page {index} selected more than once")));
+            return Err(Error::DuplicatePage { index });
         }
     }
     Ok(())
@@ -984,10 +986,10 @@ mod tests {
             check_selection(&[0, 3], 3, false),
             Err(Error::NoSuchPage { index: 3, count: 3 })
         );
-        assert!(matches!(
+        assert_eq!(
             check_selection(&[1, 1], 3, false),
-            Err(Error::BadOperation { message }) if message.contains("more than once")
-        ));
+            Err(Error::DuplicatePage { index: 1 })
+        );
     }
 
     #[test]

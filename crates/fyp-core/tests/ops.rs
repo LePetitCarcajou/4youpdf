@@ -474,6 +474,46 @@ fn encrypted_input_gives_a_clear_output() {
     }
 }
 
+/// Every refusal of `ops` that cites a page counts it from 1, as the user
+/// does, then gives the 0-based index the caller passed: the text of
+/// `fyp pages extract mixed12.pdf 3,3` reaches nobody as « page 2 ».
+#[test]
+fn refusals_cite_pages_from_one_then_the_index() {
+    let bytes = fixture("mixed12.pdf");
+    let doc = Document::open(&bytes).expect("open");
+    for result in [
+        ops::extract_pages(&doc, &[2, 2]),
+        ops::delete_pages(&doc, &[0, 2, 2]),
+        ops::rotate(&doc, &[2, 5, 2], 90),
+    ] {
+        let error = result.map(|_| ()).unwrap_err();
+        assert_eq!(error, Error::DuplicatePage { index: 2 });
+        assert_eq!(
+            error.to_string(),
+            "page 3 (index 2) selected more than once"
+        );
+    }
+    let error = ops::extract_pages(&doc, &[12]).map(|_| ()).unwrap_err();
+    assert_eq!(
+        error,
+        Error::NoSuchPage {
+            index: 12,
+            count: 12
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        "no page 13 (index 12): the document has 12 page(s)"
+    );
+    let error = ops::split(&doc, std::slice::from_ref(&(4..4)))
+        .map(|_| ())
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid page operation: empty page range at page 5 (indices 4..4, end excluded)"
+    );
+}
+
 #[test]
 fn selection_errors_are_clear() {
     let bytes = fixture("minimal.pdf");
@@ -482,10 +522,10 @@ fn selection_errors_are_clear() {
         ops::extract_pages(&doc, &[1]).map(|_| ()),
         Err(Error::NoSuchPage { index: 1, count: 1 })
     );
-    assert!(matches!(
+    assert_eq!(
         ops::extract_pages(&doc, &[0, 0]).map(|_| ()),
-        Err(Error::BadOperation { message }) if message.contains("more than once")
-    ));
+        Err(Error::DuplicatePage { index: 0 })
+    );
     assert!(matches!(
         ops::extract_pages(&doc, &[]).map(|_| ()),
         Err(Error::BadOperation { .. })
