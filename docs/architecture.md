@@ -447,12 +447,15 @@ La cible commune, `Target`, vaut `Page { index, view }` (page 0-based, vue
 `Unsupported(raison)`. Seuls `/GoTo` (12.6.4.2) et `/URI` (12.6.4.8) sont
 suivis ; `/A` l'emporte sur `/Dest` quand les deux sont là, ce que la norme
 interdit (choix de la session v0.6.0-A). Une adresse n'est rendue en `Uri`
-que pour `http`, `https` et `mailto`, et sans caractère de contrôle ; le
-noyau et la CLI ne l'ouvrent jamais (ADR 0006). La raison d'une cible non
-suivie est toujours de l'ASCII imprimable : le nom de l'action
-(`/Launch`), le schéma de l'adresse (`javascript:`), ou une des constantes
-`NO_TARGET`, `MISSING_PAGE`, `UNKNOWN_NAME`, `RELATIVE_URI`, `MALFORMED`,
-que la CLI traduit.
+que pour `http`, `https` et `mailto`, et sans caractère de contrôle ; elle
+est toujours écrite en ASCII visible, tout autre octet (espace, lettre
+accentuée ou cyrillique, caractère invisible ou d'inversion de sens) étant
+encodé `%XX` (RFC 3986, 2.1), pour que l'adresse montrée soit celle qu'on
+suivrait (session v0.6.0-A2). Le noyau et la CLI ne l'ouvrent jamais
+(ADR 0006). La raison d'une cible non suivie est toujours de l'ASCII
+imprimable : le nom de l'action (`/Launch`), le schéma de l'adresse
+(`javascript:`), ou une des constantes `NO_TARGET`, `MISSING_PAGE`,
+`UNKNOWN_NAME`, `RELATIVE_URI`, `MALFORMED`, que la CLI traduit.
 
 Destinations nommées (12.3.2.3) : un nom ou une chaîne, cherché dans le
 `/Dests` du catalogue (PDF 1.1) puis dans l'arbre `/Names /Dests` (7.9.6).

@@ -143,6 +143,26 @@ fn the_links_fixture_gives_each_link_of_the_first_page() {
 }
 
 #[test]
+fn a_disguised_address_is_rendered_percent_encoded() {
+    let bytes = fixture("link-disguised-uri.pdf");
+    let doc = Document::open(&bytes).unwrap();
+    assert_eq!(
+        links(&doc, 0).unwrap(),
+        vec![
+            Link {
+                rect: rect(72.0, 700.0, 300.0, 720.0),
+                target: Target::Uri("https://exa%E2%80%AEgro.elpmaxe".into()),
+            },
+            Link {
+                rect: rect(72.0, 670.0, 300.0, 690.0),
+                target: Target::Uri("http://x/%FF".into()),
+            },
+        ]
+    );
+    assert_eq!(outline(&doc).unwrap(), vec![]);
+}
+
+#[test]
 fn a_loop_of_next_gives_each_item_once() {
     let bytes = fixture("outline-next-loop.pdf");
     let doc = Document::open(&bytes).unwrap();

@@ -422,3 +422,10 @@ la liste une fois fait.
   échoue (`showRendererStatus`, `app/ui/src/main.ts`). Piste : relire
   l'état après la première page rendue, ou un libellé propre à « pas encore
   démarré ».
+- [ ] **Le bandeau d'un lien web montre l'adresse brute, sans en isoler
+  l'hôte** (consigné le 10 décembre 2026, session v0.6.0-A2, relecteur). Le
+  noyau garantit désormais une adresse en ASCII visible, mais
+  `https://banque.example@evil.test/` ou un long sous-domaine se lisent
+  encore comme une autre adresse. Mettre l'hôte en évidence dans le
+  bandeau de la session v0.6.0-B (ADR 0004 : aperçu de l'effet avant
+  application).
