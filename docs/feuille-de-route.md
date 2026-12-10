@@ -77,7 +77,7 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | **v0.5.0** | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
 | v0.5.1 | palier, en cours | Fait : reconstruction d'un fichier hostile en temps linéaire, PDFium dans un processus de rendu à part et borné, écriture atomique et refus de remplacer un fichier sans `--force` dans la CLI. Reste : la fenêtre (C2, sur le PC), la clôture et le tag |
-| v0.6.0 | rampe, en cours | Fait : le noyau lit signets et liens, `fyp outline` et `fyp links`. Reste : la fenêtre (B, sur le PC) |
+| v0.6.0 | rampe, en cours | Fait : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Reste : la fenêtre (B, sur le PC) |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
