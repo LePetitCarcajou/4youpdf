@@ -88,7 +88,11 @@ Version 0.5.0. What exists:
   `docs/architecture.md` (in French), no panic.
 - **Page operations**: merge (every page of each file, or the pages chosen
   from each), extract, split, rotate and delete, through the `fyp` command
-  line.
+  line, which writes each file atomically and refuses to replace an
+  existing one without `--force`.
+- **Navigation**: reading of the outline (bookmarks) and of the link
+  annotations, shown by `fyp outline` and `fyp links`; not yet in the
+  window.
 - **Modules**: WebAssembly modules run in a Wasmtime sandbox, with limits on
   time, memory and output, and re-validation by the core of what they return;
   one module, merge, which `fyp run` launches. Only the document read and
@@ -99,14 +103,16 @@ Version 0.5.0. What exists:
   them, add pages chosen from other files, at the end or before a page,
   undo and redo, save the result; extract the selected pages to a new
   file, and split the document into several files. The pages are drawn
-  by PDFium (ADR 0005, in French).
+  by PDFium (ADR 0005, in French), in a separate, bounded process: a crash
+  on a hostile file does not close the window (ADR 0008, in French).
 - **Windows packaging**: an NSIS installer and a portable archive, unsigned,
   built by `tools/package_app.py`.
 
 Not yet: encryption on writing, PDF 2.0 writing, conformance
 (`fyp-conformance` only defines types), modules in the application, command
 palette, packages for macOS and Linux. What comes next:
-`docs/feuille-de-route.md` (in French).
+`docs/feuille-de-route.md` (in French). What guarantees each promise of
+the project, and what it still lacks: `docs/charte.md` (in French).
 
 ## Build
 
