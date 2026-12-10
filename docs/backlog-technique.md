@@ -523,6 +523,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   admet `tools/check_version.py` et `.github/workflows/`, tandis que son
   « Hors périmètre » garde « Tout changement de code de production » sans
   exception.
+  Brief corrigé le 10 décembre 2026 (fil « Préparer la reprise sur PC ») :
+  sa décision 5 réécrit la case, et son en-tête comme son « Hors
+  périmètre » nomment leurs exceptions. L'entrée se ferme quand la session
+  de clôture l'aura fait.
 - [ ] **La recherche d'une ligne de commentaire coûte jusqu'à 1 024 octets
   par candidat de la reconstruction, hors budget** (consigné le 3 octobre
   2026, session v0.5.1-recover). `recover::on_comment_line` relit

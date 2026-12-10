@@ -7,7 +7,8 @@
 > Dernière mise à jour : 10 décembre 2026, palier v0.5.1 en cours (sessions
 > A, B et C1 faites) et rampe v0.6.0 commencée (session A faite). Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
-> `docs/charte.md`.
+> `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
+> commandes à coller : `docs/reprise-pc.md`.
 
 ---
 
@@ -220,6 +221,20 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
 - Correctif v0.6.0-A2 le 10 décembre 2026 (pull request) : une adresse
   de lien est toujours rendue en ASCII visible, tout autre octet encodé
   `%XX`, avant que la session B ne l'affiche.
+- Clôture : `docs/sessions/v0.6.0-cloture.md`, sur le PC, après la
+  session B.
+
+### v0.6.1 — Palier « modules bornés et signés » (2 sessions)
+Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
+condition du bloc C, avant la rampe « calques ». Les deux sessions
+peuvent tourner dans le cloud ; leur travail n'est fusionné qu'après les
+tags v0.5.1 et v0.6.0.
+- Session A : plafonds de forme vérifiés avant de compiler un module
+  (`docs/sessions/v0.6.1-A.md`, dans le cloud).
+- Session B : modules signés par la clé du projet, vérifiés sans réseau
+  (`docs/sessions/v0.6.1-B.md`, dans le cloud).
+- Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
+  (`docs/sessions/miroir-codeberg.md`).
 
 ### v0.7.0 — Rampe « calques » (2 sessions)
 Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques
