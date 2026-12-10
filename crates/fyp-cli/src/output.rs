@@ -341,6 +341,26 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// `--force` replaces a read-only file too (Martin, 10 December
+    /// 2026): forcing means replacing, and the help of the option says
+    /// so. The new file keeps the read-only permissions.
+    #[cfg(unix)]
+    #[test]
+    fn force_replaces_a_read_only_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("read-only-file");
+        let target = dir.join("locked.pdf");
+        std::fs::write(&target, b"old bytes").unwrap();
+        std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o444)).unwrap();
+        assert!(write_atomic(&target, b"new bytes", false).is_err());
+        write_atomic(&target, b"new bytes", true).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new bytes");
+        let mode = std::fs::metadata(&target).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o444);
+        assert_eq!(names(&dir), ["locked.pdf"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// A target name near the limit of the file system (244 bytes, 255
     /// allowed) is written: the temporary keeps only the start of it.
     #[test]
