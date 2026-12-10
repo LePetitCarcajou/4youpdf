@@ -1,0 +1,131 @@
+# La charte de 4YouPDF et ce qui la garantit
+
+4YouPDF promet cinq choses. Une promesse ne vaut que si quelque chose la
+fait tenir sans compter sur la bonne volonté de chacun : une licence, une
+règle du code, ou une vérification que le robot de la CI (le programme qui
+relit chaque modification avant qu'elle n'entre dans `main`) refait à
+chaque fois. Cette page dit, pour chaque promesse, ce qui la garantit déjà
+et ce qui manque encore, avec l'endroit de la feuille de route où le manque
+est prévu.
+
+À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
+une ligne « en place » qui ne l'est plus est une documentation fausse.
+
+État au 10 décembre 2026, version 0.5.0 du workspace.
+
+## 1. Libre et gratuit, pour toujours
+
+**En place**
+- Licence AGPL-3.0-or-later pour tout le dépôt (`LICENSE`, ADR 0001) :
+  quiconque redistribue une version modifiée, même comme service en ligne,
+  doit en publier le code.
+- Contributions sous DCO, sans CLA (`CONTRIBUTING.md`) : chaque
+  contributeur garde ses droits, si bien que personne ne peut seul changer
+  la licence plus tard. Le job `DCO sign-off` de la CI vérifie la
+  signature de chaque commit d'une pull request.
+- Licences des dépendances : `cargo deny check` (section `licenses` de
+  `deny.toml`) refuse toute bibliothèque dont la licence n'est pas dans la
+  liste compatible avec l'AGPL.
+
+**Manque**
+- Rien sur la licence elle-même.
+
+## 2. Aucun fichier ne quitte la machine
+
+**En place**
+- Décision écrite : le cœur (noyau, hôte des modules, ligne de commande,
+  application) n'ouvre jamais de connexion, sans réglage pour le permettre
+  (ADR 0006). Ni télémétrie, ni mise à jour automatique : les mises à jour
+  passeront par un gestionnaire de paquets (bloc E).
+- Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
+  pas de réseau.
+- La fenêtre ne peut charger aucune ressource ni ouvrir aucune connexion
+  hors de l'application (politique de sécurité du contenu, ADR 0007).
+- Depuis le 10 décembre 2026, deux vérifications de la CI :
+  `cargo deny check` refuse tout client HTTP, TLS ou WebSocket et les
+  sockets de Tokio dans les dépendances des plateformes de bureau
+  (`deny.toml`, `bans`), et `cargo clippy` refuse tout usage des sockets
+  de la bibliothèque standard (`clippy.toml`).
+
+**Manque**
+- Empêcher la fenêtre de naviguer vers une adresse extérieure : à
+  confirmer puis à imposer côté Rust (`docs/backlog-technique.md`,
+  « Faire tenir l'ADR 0006 par l'outillage »). Touche `app/` : sur le PC.
+- Les liens web d'un PDF : montrés, puis ouverts par le navigateur du
+  système sur un clic explicite seulement (session v0.6.0-B, sur le PC).
+
+**Hors du logiciel livré** : les scripts de développement
+`tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de
+l'interface et la voix des bilans. Ils servent à construire et à tester,
+pas à l'utilisateur, et aucun n'est appelé par le logiciel.
+
+## 3. Aucun tiers ne le contrôle
+
+**En place**
+- Gouvernance par les mainteneurs, décisions consignées en ADR
+  (`MAINTAINERS.md`, `docs/adr/`). Aucune entité commerciale n'a de droit
+  sur le projet (DCO, point 1).
+- Aucun compte, aucun serveur du projet n'est nécessaire pour utiliser le
+  logiciel (point 2).
+- Les binaires publiés sont construits par `release.yml` à partir du tag,
+  avec leurs empreintes (`SHA256SUMS.txt`) et une attestation de
+  provenance : chacun peut vérifier qu'un fichier vient bien de ce code.
+
+**Manque**
+- Le miroir Codeberg que prévoit l'ADR 0001 n'a aucune trace dans le
+  dépôt : le projet dépend aujourd'hui du seul GitHub pour son hébergement.
+- Installeur Windows signé (piste : SignPath Foundation, gratuit pour le
+  libre) et paquets Linux : bloc E.
+
+## 4. Le public peut écrire des modules
+
+Un module est une extension écrite par n'importe qui et compilée en
+WebAssembly, un format qui s'exécute dans un « bac à sable » : une boîte
+fermée qui ne voit que ce que l'hôte lui donne.
+
+**En place**
+- Un contrat public et stable pour les auteurs, `fyp-plugin-api`, versionné
+  à part du logiciel (ADR 0002, ADR 0003) : un auteur n'a pas à suivre
+  chaque version de 4YouPDF.
+- L'hôte (`fyp-host`) exécute chaque module dans le bac à sable Wasmtime,
+  avec des limites de temps, de mémoire et de taille de sortie. Un module
+  tiers n'est jamais du code natif.
+- Permissions déclarées dans le `manifest.toml` du module
+  (`docs/plugin-manifest.md`) ; une permission que l'hôte ne sait pas
+  encore accorder fait refuser le module plutôt que de le lancer à moitié.
+- Tout document qu'un module renvoie est relu et revérifié par le noyau.
+- Un exemple complet dans le dépôt, `plugins/merge`, lancé par `fyp run`.
+- Sens des dépendances imposé (`docs/diagrams.md`, diagramme 1) : un
+  module ne parle à l'hôte que par le contrat.
+
+**Manque** (bloc C de la feuille de route)
+- Compilation d'un module bornée, et modules signés et vérifiés sans
+  réseau (ADR 0003, « Limites connues »). Condition : avant tout module
+  installable depuis un fichier.
+- Installer un module depuis un fichier, avec un écran qui montre ses
+  permissions ; lancer les modules depuis la fenêtre.
+- `fyp-plugin-api` 1.0, documentation pour les auteurs, gabarit de module.
+
+## 5. Respect de la norme PDF
+
+**En place**
+- Un noyau écrit pour le projet, `fyp-core` : lecture tolérante (il ouvre
+  et répare les fichiers abîmés), écriture stricte et conforme.
+- Le code cite la norme sous la forme `ISO 32000-2, 7.3.8`.
+- Corpus public de 4 529 fichiers réels, relus et réécrits
+  (`docs/architecture.md`, « État du corpus ») ; fuzzing (le robot envoie
+  des millions de fichiers volontairement cassés) dans la CI ; chaque cas
+  malformé géré a sa fixture dans `tests/fixtures/`.
+
+**Manque**
+- `fyp-conformance` ne définit encore que des types : rapports PDF/A et
+  PDF/UA au bloc D.
+- Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.
+- Réécriture sans perte de tout le corpus rendue bloquante en CI : critère
+  de la 1.0.
+
+## Où vit chaque partie
+
+Le schéma des couches et de leurs dépendances est dans `docs/diagrams.md`
+(diagramme 1), le détail dans `docs/architecture.md`, l'ordre des travaux
+dans `docs/feuille-de-route.md`.
