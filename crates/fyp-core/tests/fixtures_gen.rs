@@ -742,3 +742,23 @@ fn generate_names_cycle() {
         ],
     );
 }
+
+/// `link-disguised-uri.pdf`: one page, two `/URI` links that are not 7-bit
+/// ASCII (ISO 32000-2, 12.6.4.8): one holds the UTF-8 bytes of U+202E
+/// (right-to-left override), so that `https://exa<U+202E>gro.elpmaxe`
+/// would read `https://exaexample.org`; the other ends with the byte
+/// 0xFF, which is not UTF-8.
+#[test]
+#[ignore = "rewrites tests/fixtures/link-disguised-uri.pdf"]
+fn generate_link_disguised_uri() {
+    write_with_table(
+        "link-disguised-uri.pdf",
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Annots [4 0 R 5 0 R] >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [72 700 300 720] /A << /S /URI /URI (https://exa\xE2\x80\xAEgro.elpmaxe) >> >>",
+            b"<< /Type /Annot /Subtype /Link /Rect [72 670 300 690] /A << /S /URI /URI (http://x/\xFF) >> >>",
+        ],
+    );
+}
