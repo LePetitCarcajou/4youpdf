@@ -1,0 +1,10 @@
+# No network in the product (ADR 0006, decision 1): no code of the
+# workspace opens a socket of its own. The CI runs clippy with
+# `-D warnings`, so any use of these types fails it. The future relay that
+# serves an authorised WebAssembly module (ADR 0006, decision 2) will be the
+# only crate to allow `clippy::disallowed_types`, in a crate of its own.
+disallowed-types = [
+    { path = "std::net::TcpStream", reason = "no network in the product (ADR 0006)" },
+    { path = "std::net::TcpListener", reason = "no network in the product (ADR 0006)" },
+    { path = "std::net::UdpSocket", reason = "no network in the product (ADR 0006)" },
+]

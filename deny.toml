@@ -50,6 +50,36 @@ confidence-threshold = 0.9
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
+# No network in the product (ADR 0006, decision 1): no HTTP, TLS or
+# WebSocket client may enter the dependency graph of the desktop targets
+# above. Tauri 2 pulls `reqwest` only for Android and iOS, which are not in
+# `graph.targets`. The future relay that serves an authorised WebAssembly
+# module (ADR 0006, decision 2) will live in a crate of its own, named in
+# `wrappers` of the one client it needs, and nowhere else.
+deny = [
+    { crate = "reqwest", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "hyper", reason = "HTTP stack: no network in the product (ADR 0006)" },
+    { crate = "hyper-util", reason = "HTTP stack: no network in the product (ADR 0006)" },
+    { crate = "h2", reason = "HTTP/2 stack: no network in the product (ADR 0006)" },
+    { crate = "ureq", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "attohttpc", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "isahc", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "surf", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "curl", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "curl-sys", reason = "HTTP client: no network in the product (ADR 0006)" },
+    { crate = "rustls", reason = "TLS: no network in the product (ADR 0006)" },
+    { crate = "native-tls", reason = "TLS: no network in the product (ADR 0006)" },
+    { crate = "openssl", reason = "TLS: no network in the product (ADR 0006)" },
+    { crate = "openssl-sys", reason = "TLS: no network in the product (ADR 0006)" },
+    { crate = "tungstenite", reason = "WebSocket: no network in the product (ADR 0006)" },
+    { crate = "tokio-tungstenite", reason = "WebSocket: no network in the product (ADR 0006)" },
+    { crate = "async-tungstenite", reason = "WebSocket: no network in the product (ADR 0006)" },
+]
+# Tokio is in the graph through Tauri, for its runtime and its files; its
+# sockets stay out of it (ADR 0006).
+features = [
+    { crate = "tokio", deny = ["net"], reason = "sockets: no network in the product (ADR 0006)" },
+]
 
 [sources]
 unknown-registry = "deny"

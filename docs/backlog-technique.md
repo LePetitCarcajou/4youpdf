@@ -5,12 +5,16 @@ tenir les décisions des ADR, et la dette de l'outillage et du dépôt.
 Consignés à partir du 12 septembre 2026, chacun avec sa date quand elle
 diffère, et la date de sa réduction quand une session en a soldé une part.
 
-- [ ] **Faire tenir l'ADR 0006 par l'outillage.** L'ADR 0006 réserve le
+- [ ] **Faire tenir l'ADR 0006 par l'outillage** (réduit le 10 décembre
+  2026). L'ADR 0006 réserve le
   réseau au relais de l'hôte qui sert un module autorisé, mais seules la CSP
   de la fenêtre et l'absence actuelle de code réseau le garantissent, sans
   qu'aucun contrôle de la CI n'empêche que cela change.
-  - [ ] **Bannir les clients HTTP, TLS et WebSocket dans `deny.toml`, hors
-    du crate qui implémente le relais.** La section `bans` n'interdit encore
+  - [x] **Bannir les clients HTTP, TLS et WebSocket dans `deny.toml`, hors
+    du crate qui implémente le relais.** Fait le 10 décembre 2026 :
+    `bans.deny` liste dix-sept clients HTTP, TLS et WebSocket, et
+    `bans.features` refuse la fonction `net` de Tokio, que Tauri tire pour
+    son exécution asynchrone et ses fichiers. La section `bans` n'interdit encore
     aucun crate et aucun client de ce genre n'est dans l'arbre des cibles que
     vérifie `cargo deny` (Tauri 2 ne tire `reqwest` et `hyper` que pour
     Android et iOS), donc l'interdiction peut entrer tout de suite ; le
@@ -18,7 +22,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     plutôt que dans tout `fyp-host`, car l'exception (`wrappers`) ne tolère
     que des dépendants directs nommés, et sa liste exacte dépendra du client
     qu'il choisira.
-  - [ ] **Refuser `std::net` hors de ce même crate.** Aucun code du produit
+  - [x] **Refuser `std::net` hors de ce même crate.** Fait le 10 décembre
+    2026 : `clippy.toml` refuse `TcpStream`, `TcpListener` et `UdpSocket`
+    (`disallowed-types`), ce qui couvre aussi leurs méthodes. Aucun code du produit
     ne l'utilise ; un `clippy.toml`, absent du dépôt, qui liste ses types et
     fonctions dans `disallowed-types` et `disallowed-methods` en ferait une
     erreur dans la CI, qui passe déjà clippy avec `-D warnings`, seul le
@@ -829,3 +835,18 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   rapport avant de décider s'il faut la suivre), et
   vérifier qu'aucun fichier ne passe en délai dépassé (`TimedOut`) depuis
   que la navigation est lue.
+- [ ] **Dépendances déclarées sans usage** (consigné le 10 décembre 2026,
+  fil « Nettoyer le dépôt »). Cargo 1.100 signale que `fyp-conformance`
+  déclare `fyp-core` sans l'utiliser, et que la dépendance de workspace
+  `fyp-conformance` n'est demandée par aucun crate. Les deux tiennent tant
+  que `fyp-conformance` n'a que des types : les retirer, ou les garder et
+  le dire dans le manifeste, quand la première règle PDF/A arrivera
+  (bloc D). Le diagramme 1 de `docs/diagrams.md` montre déjà la flèche
+  `fyp-conformance` → `fyp-core`.
+- [ ] **Avis ignorés que `cargo deny` ne rencontre plus** (consigné le
+  10 décembre 2026, fil « Nettoyer le dépôt »). En local, cargo-deny
+  0.22.3 signale les sept entrées de `advisories.ignore` comme
+  `advisory-not-detected` : ses avis « non maintenu » ne visent plus que
+  les dépendances directes du workspace. La CI épingle une version
+  antérieure de l'action ; au prochain passage de l'action, vérifier
+  lesquelles restent utiles et retirer les autres.
