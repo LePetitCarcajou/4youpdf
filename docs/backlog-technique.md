@@ -709,6 +709,17 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   protection de `main` (pull request obligatoire, fusion en *squash*, pas
   d'envoi forcé ni de suppression) tient pour tous. Réglage du dépôt, à
   faire par Martin.
+- [ ] **Les hooks du dépôt ne tournent pas dans une session cloud**
+  (consigné le 10 décembre 2026, fil « Réparer le testeur dans le cloud »).
+  Le dossier d'une session cloud est le parent du dépôt et le dépôt n'y est
+  pas confirmé de confiance : ni `.claude/settings.json` (garde Git, liste
+  `deny`) ni les hooks d'en-tête d'un agent n'y sont appliqués, et Claude
+  Code n'y charge pas un agent qui porte des hooks (c'est pourquoi le
+  testeur n'apparaissait pas). Constaté : `git symbolic-ref`, refusé par le
+  garde, s'exécute. Le testeur n'en dépend plus ; le garde Git, si. D'ici
+  là, la protection de `main` (entrée précédente) est la seule barrière
+  réelle dans le cloud. Piste : un hook réglé côté environnement cloud, ou
+  la confirmation de confiance du dépôt si l'application la propose.
 - [ ] **Les sous-agents d'une session cloud peuvent committer** (consigné le
   3 décembre 2026, session pilotage-mobile). Le garde Git permet `git add`,
   `commit` et `push` dans le cloud à toute la session, sous-agents compris ;

@@ -39,12 +39,15 @@ tools/build_ui.py` si `app/ui/` a changé ; `cargo deny check` si
 
 ## 3. Testeur
 
-Lance le sous-agent `testeur` avec ce message : « Session $ARGUMENTS.
-Brief : docs/sessions/$ARGUMENTS.md. Compte rendu attendu dans
-docs/sessions/$ARGUMENTS-tests.md. » Attends sa fin. Vérifie ensuite avec
-`git status --short` qu'il n'a rien modifié hors de
-`docs/sessions/$ARGUMENTS-tests.md` (`target/` est ignoré par Git) : sinon,
-arrête-toi.
+Note la sortie de `git status --porcelain -uall` et l'empreinte de
+`git diff | git hash-object --stdin`. Lance le sous-agent `testeur` avec ce
+message : « Session $ARGUMENTS. Brief : docs/sessions/$ARGUMENTS.md. Tes
+sondes vont sous target/agents/$ARGUMENTS/. » Il n'a aucun outil
+d'écriture de fichier et rend son compte rendu en texte. À son retour,
+refais les deux relevés (`target/` est ignoré par Git) : s'ils diffèrent,
+arrête-toi. Sinon, enregistre sa réponse telle quelle dans
+`docs/sessions/$ARGUMENTS-tests.md`. Ne lance jamais à sa place un agent
+général qui suivrait sa définition : il aurait des outils d'écriture.
 
 ## 4. Relecteur
 
@@ -65,8 +68,9 @@ les backlogs, pas dans le code. Si un point te paraît faux, ne le corrige
 pas : dis pourquoi dans le rapport.
 
 Puis relance les vérifications de l'étape 2, et :
-- le testeur, seulement sur les défauts qu'il avait trouvés (cite-les-lui) ;
-  il complète son compte rendu d'une section « Tour N » ;
+- le testeur, seulement sur les défauts qu'il avait trouvés (cite-les-lui),
+  avec les mêmes relevés avant et après ; ajoute sa réponse au compte rendu
+  sous « Tour N » ;
 - le relecteur, seulement sur ce que le tour a changé ; ajoute sa réponse à
   la relecture sous « Tour N », avec les mêmes relevés avant et après.
 

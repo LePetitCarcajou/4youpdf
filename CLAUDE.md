@@ -47,9 +47,12 @@ intentions : c'est voulu, ils jugent le travail, pas ce que tu voulais
 faire. Ni l'un ni l'autre ne corrige quoi que ce soit : c'est toi qui
 corriges, avec un test qui aurait échoué avant.
 
-- **`testeur`** cherche à mettre la session en défaut. Il n'écrit que sous
-  `target/agents/<id>/` (sondes, copies, PDF fabriqués) et dans
-  `docs/sessions/<id>-tests.md` ; un hook le lui impose. Quand il trouve un
+- **`testeur`** cherche à mettre la session en défaut. Il n'a aucun outil
+  d'écriture de fichier : il écrit ses sondes, copies et PDF fabriqués par
+  le shell, sous `target/agents/<id>/` seulement, et te rend son compte
+  rendu en texte ; tu l'enregistres tel quel dans
+  `docs/sessions/<id>-tests.md`. Avant et après son passage, tu vérifies
+  que l'arbre de travail n'a pas bougé. Quand il trouve un
   défaut, il donne la reproduction minimale et le test à ajouter : c'est
   toi qui l'écris dans le dépôt. Il automatise tout ce qui peut l'être
   (scripts de `tools/ui_smoke/` sur le build de dev, script PowerShell
@@ -72,8 +75,10 @@ trois différences :
   origin claude/<nom>`) et ouvre une pull request vers `main` par `gh api`.
   Elle ne touche à aucune autre branche, ne force jamais un envoi, ne
   fusionne pas et ne tague pas. Martin relit la pull request et la
-  fusionne en *squash*. Le hook `.claude/hooks/garde_git.py` l'impose, en local comme
-  dans le cloud ; ses tests sont dans `tools/tests/`.
+  fusionne en *squash*. Le hook `.claude/hooks/garde_git.py` l'impose en
+  local (ses tests sont dans `tools/tests/`) ; dans le cloud, les hooks du
+  dépôt ne tournent pas (constaté le 10 décembre 2026) : la règle ne tient
+  que par cette consigne et par la protection de `main` sur GitHub.
 - **Windows** : une session qui change `app/` (fenêtre, WebView2, PDFium,
   processus Windows) ne se vérifie pas sous Linux : c'est l'arrêt 8, après
   l'état des lieux, jusqu'à ce que le PC de Martin soit allumé.
