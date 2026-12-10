@@ -790,14 +790,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   noms), cas courant d'un document LaTeX/hyperref. Non mesuré : le temps
   de « Les plus lents » du rapport corpus mêle navigation et round-trip ;
   chronométrer `links` à part avant d'ajouter une lecture par lot.
-- [ ] **Une adresse de lien peut contenir des caractères de mise en forme
-  Unicode** (consigné le 6 décembre 2026, session v0.6.0-A, relecteur).
-  `navigation::uri` refuse les caractères de contrôle mais garde U+202E
-  (inversion bidirectionnelle), U+200B et les autres caractères de format
-  dans `Target::Uri`, et `printable` de la CLI aussi : une adresse affichée
-  peut ne pas être celle qu'on suivrait. La norme demande de l'ASCII 7 bits
-  (ISO 32000-2, 12.6.4.8) : refuser ou échapper ce qui n'en est pas, avant
-  que la session v0.6.0-B n'affiche ces adresses.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
   2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
   `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
@@ -829,3 +821,26 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   rapport avant de décider s'il faut la suivre), et
   vérifier qu'aucun fichier ne passe en délai dépassé (`TimedOut`) depuis
   que la navigation est lue.
+- [ ] **Une adresse de lien encodée peut tripler en mémoire, une fois par
+  lien qui la partage** (consigné le 10 décembre 2026, session v0.6.0-A2,
+  relecteur). `navigation::uri` alloue jusqu'à 3 octets par octet du
+  `/URI` (`percent_encoded`), sans borne de longueur, et une même action
+  `/URI` indirecte est relue pour chaque lien ou signet qui la vise
+  (jusqu'à `MAX_OUTLINE_ITEMS` signets, autant de liens que `/Annots` en
+  porte) : un fichier de quelques Mo peut demander des centaines de Go. Le
+  défaut existait déjà avant la session (copie de la chaîne par lien), le
+  facteur 3 est nouveau. Borner la longueur d'une adresse rendue (au-delà :
+  `MALFORMED`) ou mémoriser la cible par référence d'action.
+- [ ] **Une adresse rendue peut contenir `%`, `"`, `&`, `|`, `^`, `<`,
+  `>`** (consigné le 10 décembre 2026, session v0.6.0-A2, relecteur).
+  `Target::Uri` ne garantit que l'ASCII visible : les caractères
+  qu'interdit RFC 3986 (2.2, 2.3) mais qui sont visibles passent tels
+  quels, et un `%` déjà présent est gardé. La session v0.6.0-B doit ouvrir
+  l'adresse sans passer par un interpréteur de commandes (`cmd /c start`
+  développerait `%VAR%` et interpréterait `&` et `|`), et un test doit le
+  montrer avec une adresse de ce genre.
+- [ ] **La cible de fuzz `navigation` ne vérifie pas que `Target::Uri` est
+  de l'ASCII visible** (consigné le 10 décembre 2026, session v0.6.0-A2,
+  relecteur). `fuzz/fuzz_targets/navigation.rs` jette les résultats de
+  `outline` et `links` ; ajouter un `assert!` sur chaque `Target::Uri`
+  rendu ferait chercher l'invariant de la session v0.6.0-A2 par le fuzz.
