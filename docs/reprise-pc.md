@@ -13,9 +13,10 @@ CI (le programme qui revérifie tout sur GitHub) est vert.
 Toutes les commandes se collent dans **PowerShell**, ouvert dans le
 dossier du dépôt.
 
-## Questions ouvertes (à trancher depuis le téléphone, avant le PC)
+## Questions tranchées
 
-Chacune a une recommandation ; « oui à tout » suffit.
+Martin a répondu « oui à tout » le 10 décembre 2026 : chaque
+recommandation ci-dessous est une décision, reportée dans son brief.
 
 1. **La lecture des signets entre dans la version 0.5.1.** Le code de la
    session v0.6.0-A a été fusionné avant celui de C1 : on ne peut pas

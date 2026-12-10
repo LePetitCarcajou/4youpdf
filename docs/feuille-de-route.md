@@ -224,9 +224,11 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
 - Clôture : `docs/sessions/v0.6.0-cloture.md`, sur le PC, après la
   session B.
 
-### v0.6.1 — Palier « modules bornés et signés » (2 sessions, proposé)
-Proposé le 10 décembre 2026, à confirmer par Martin : solder la dette
-n° 1 (§ 3), condition du bloc C, avant la rampe « calques ».
+### v0.6.1 — Palier « modules bornés et signés » (2 sessions)
+Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
+condition du bloc C, avant la rampe « calques ». Les deux sessions
+peuvent tourner dans le cloud ; leur travail n'est fusionné qu'après les
+tags v0.5.1 et v0.6.0.
 - Session A : plafonds de forme vérifiés avant de compiler un module
   (`docs/sessions/v0.6.1-A.md`, dans le cloud).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau

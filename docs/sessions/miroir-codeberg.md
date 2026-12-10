@@ -1,7 +1,7 @@
 # Session miroir-codeberg — Une copie du dépôt hors de GitHub
 
-**Brouillon du 10 décembre 2026, écrit dans le cloud : à valider par
-Martin.** Il ne peut pas tourner avant que Martin ait fait les deux
+Brief écrit le 10 décembre 2026 dans le cloud ; Martin a dit oui au
+robot qui pousse la copie le même jour. Il ne peut pas tourner avant que Martin ait fait les deux
 gestes de « Avant la session », qu'aucune session ne peut faire à sa
 place (créer un compte et un jeton sont des actions de sa personne).
 
@@ -45,7 +45,7 @@ workflow pousse la même chose sur Codeberg : `main` et les tags, rien
 d'autre (pas les branches `claude/…` de travail). Le README et
 `docs/charte.md` disent où est le miroir.
 
-## Ce que propose ce brouillon (à confirmer par Martin)
+## Décisions déjà prises (Martin, 10 décembre 2026)
 
 1. **Un workflow `.github/workflows/mirror.yml`**, déclenché par `push`
    sur `main` et sur les tags `v*` : `actions/checkout` épinglé par SHA
