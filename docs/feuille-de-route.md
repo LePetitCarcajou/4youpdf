@@ -217,6 +217,9 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
 - Session A faite le 6 décembre 2026 (pull request) : module
   `navigation` du noyau, `fyp outline` et `fyp links`, six fixtures, cible
   de fuzz `navigation`.
+- Correctif v0.6.0-A2 le 10 décembre 2026 (pull request) : une adresse
+  de lien est toujours rendue en ASCII visible, tout autre octet encodé
+  `%XX`, avant que la session B ne l'affiche.
 
 ### v0.7.0 — Rampe « calques » (2 sessions)
 Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques

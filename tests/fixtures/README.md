@@ -95,8 +95,8 @@ Fichier régulier, pour l'interface plutôt que pour un écart à la norme :
 Navigation : signets (ISO 32000-2, 12.3.3), liens (12.5.6.5), destinations
 nommées (12.3.2.3, 7.9.6). Lus par `crates/fyp-core/tests/navigation.rs`,
 qui attend la liste exacte des signets de chacun, et des liens de
-`links.pdf`, `outline.pdf` et `minimal.pdf`, et par
-`crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
+`links.pdf`, `outline.pdf`, `link-disguised-uri.pdf` et `minimal.pdf`, et
+par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
 
 - `outline.pdf` — trois pages et des signets sur trois niveaux : titres en
   PDFDocEncoding (dont la puce `0x80`) et en UTF-16BE (« Été ✓ ») ; cibles
@@ -120,6 +120,12 @@ qui attend la liste exacte des signets de chacun, et des liens de
 - `names-cycle.pdf` — arbre de noms `/Dests` dont les nœuds se citent
   (5 → 6 → 5, et 6 → 6) à côté de la feuille qui tient le seul nom : le nom
   est trouvé, un nom absent donne une cible non suivie.
+- `link-disguised-uri.pdf` — une page, deux liens `/URI` qui ne sont pas
+  de l'ASCII 7 bits (12.6.4.8) : l'un contient les octets UTF-8 de U+202E
+  (inversion du sens d'écriture), qui feraient lire
+  `https://exaexample.org` à l'écran ; l'autre finit par l'octet `0xFF`,
+  qui n'est pas de l'UTF-8. Les deux sont rendus encodés en `%XX`
+  (session v0.6.0-A2).
 
 Table de cas, pas un PDF :
 
@@ -142,7 +148,7 @@ Table de cas, pas un PDF :
 `xrefstream.pdf`, `objstm.pdf`, `hybrid.pdf`, `inuse-offset-zero.pdf`,
 `object-zero.pdf`, `root-direct.pdf`, `encrypted-rc4.pdf`,
 `encrypted-aes256.pdf`, `encrypted-user-password.pdf`, `mixed12.pdf` et les
-six fichiers de navigation sont produits par les tests `#[ignore]` de
+sept fichiers de navigation sont produits par les tests `#[ignore]` de
 `crates/fyp-core/tests/fixtures_gen.rs`, qui calculent les offsets et
 écrivent des fichiers identiques à chaque exécution :
 

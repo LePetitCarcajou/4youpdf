@@ -117,7 +117,8 @@ pub enum Target {
         view: View,
     },
     /// A web address (`http`, `https` or `mailto`), never opened by the
-    /// core (12.6.4.8, ADR 0006).
+    /// core (12.6.4.8, ADR 0006). Always visible ASCII: any other byte is
+    /// percent-encoded, so that what is shown is what would be followed.
     Uri(String),
     /// A target not followed, with what it is: an action name such as
     /// `/Launch`, a URI scheme such as `javascript:`, or one of
@@ -611,12 +612,15 @@ fn unsupported(reason: &str) -> Target {
 
 /// A `/URI` action's address (12.6.4.8): rendered only for the schemes
 /// of [`URI_SCHEMES`], never opened. The standard asks for 7-bit ASCII;
-/// other bytes are read as UTF-8. Control characters make it malformed.
+/// any byte outside visible ASCII is percent-encoded (RFC 3986, 2.1), so
+/// that the address shown is the address followed: no invisible,
+/// direction-reversing or look-alike character survives. Control
+/// characters, read as UTF-8, make it malformed.
 fn uri(bytes: &[u8]) -> Target {
-    let text = String::from_utf8_lossy(bytes);
-    if text.chars().any(char::is_control) {
+    if String::from_utf8_lossy(bytes).chars().any(char::is_control) {
         return unsupported(MALFORMED);
     }
+    let text = percent_encoded(bytes);
     // RFC 3986, 3.1: ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"
     let scheme = text.split_once(':').map(|(s, _)| s).filter(|s| {
         s.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -625,14 +629,26 @@ fn uri(bytes: &[u8]) -> Target {
     });
     match scheme {
         None => unsupported(RELATIVE_URI),
-        Some(s) if URI_SCHEMES.iter().any(|k| s.eq_ignore_ascii_case(k)) => {
-            Target::Uri(text.into_owned())
-        }
+        Some(s) if URI_SCHEMES.iter().any(|k| s.eq_ignore_ascii_case(k)) => Target::Uri(text),
         Some(s) if s.len() <= MAX_SCHEME_LEN => {
             Target::Unsupported(format!("{}:", s.to_ascii_lowercase()))
         }
         Some(_) => unsupported(MALFORMED),
     }
+}
+
+/// `bytes` with every byte outside visible ASCII (`!` to `~`) written as
+/// `%XX` (RFC 3986, 2.1). A `%` already there is kept as written.
+fn percent_encoded(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len());
+    for &b in bytes {
+        if b.is_ascii_graphic() {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -703,5 +719,72 @@ mod tests {
             followed(&format!("{}:x", "a".repeat(40))),
             unsupported(MALFORMED)
         );
+    }
+
+    /// Every single byte after a web address: the result is malformed or
+    /// visible ASCII, never anything else (C1 bytes such as 0x85 or 0x9B
+    /// are not UTF-8, so they pass the control check and are encoded).
+    #[test]
+    fn a_rendered_address_is_always_visible_ascii() {
+        for b in 0..=255u8 {
+            let mut bytes = b"http://x/".to_vec();
+            bytes.push(b);
+            match uri(&bytes) {
+                Target::Uri(out) => {
+                    assert!(out.bytes().all(|c| c.is_ascii_graphic()), "{b:#04x}: {out}");
+                }
+                other => assert_eq!(other, unsupported(MALFORMED), "{b:#04x}"),
+            }
+        }
+    }
+
+    /// An address is shown before it is opened (session v0.6.0-B): what is
+    /// shown must be what would be followed. Everything outside visible
+    /// ASCII is percent-encoded (RFC 3986, 2.1), so that no invisible,
+    /// direction-reversing or look-alike character survives.
+    #[test]
+    fn an_address_cannot_be_disguised() {
+        let followed = |s: &str| uri(s.as_bytes());
+        let uri_of = |s: &str| Target::Uri(s.into());
+        // Right-to-left override: "https://exa\u{202E}gro.elpmaxe" would
+        // read "https://exaexample.org" on screen.
+        assert_eq!(
+            followed("https://exa\u{202E}gro.elpmaxe"),
+            uri_of("https://exa%E2%80%AEgro.elpmaxe")
+        );
+        assert_eq!(
+            followed("https://bank.example\u{200B}.evil.test/"),
+            uri_of("https://bank.example%E2%80%8B.evil.test/")
+        );
+        assert_eq!(
+            followed("https://ok.test evil.test"),
+            uri_of("https://ok.test%20evil.test")
+        );
+        // Cyrillic "а" that looks like a Latin "a".
+        assert_eq!(
+            followed("https://p\u{0430}ypal.test/"),
+            uri_of("https://p%D0%B0ypal.test/")
+        );
+        assert_eq!(
+            followed("https://fr.wikipedia.org/wiki/Été"),
+            uri_of("https://fr.wikipedia.org/wiki/%C3%89t%C3%A9")
+        );
+        // Bytes that are not UTF-8 are encoded as they are.
+        assert_eq!(uri(b"http://x/\xff"), uri_of("http://x/%FF"));
+        // Visible ASCII, already encoded or not, is left as written.
+        let plain = "https://example.org/a%20b?q=1&r=[2]#~x";
+        assert_eq!(followed(plain), uri_of(plain));
+        // Whatever is rendered is visible ASCII.
+        for input in [
+            "mailto:é@x",
+            "http://\u{2066}x\u{2069}",
+            "https://\u{FEFF}x",
+        ] {
+            let out = followed(input);
+            assert!(
+                matches!(&out, Target::Uri(u) if u.bytes().all(|b| b.is_ascii_graphic())),
+                "{input}: {out:?}"
+            );
+        }
     }
 }

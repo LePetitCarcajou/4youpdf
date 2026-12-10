@@ -88,6 +88,22 @@ fn links_prints_the_area_and_the_target_of_each_link() {
 }
 
 #[test]
+fn links_never_prints_a_disguised_address_as_it_is() {
+    let out = fyp(&["links", "tests/fixtures/link-disguised-uri.pdf"]);
+    assert!(out.status.success());
+    assert!(
+        !out.stdout.windows(3).any(|w| w == [0xE2, 0x80, 0xAE]),
+        "U+202E printed as it is"
+    );
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "page 1\n\
+         \x20 [72 700 300 720] → https://exa%E2%80%AEgro.elpmaxe\n\
+         \x20 [72 670 300 690] → http://x/%FF\n"
+    );
+}
+
+#[test]
 fn links_refuses_a_page_the_document_does_not_have() {
     for page in ["0", "3"] {
         let out = fyp(&["links", "tests/fixtures/links.pdf", "--page", page]);
