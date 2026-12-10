@@ -454,16 +454,14 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   où le processus meurt ; on pourrait nettoyer les restes anciens au
   passage suivant dans le même dossier, ou au moins les nommer dans la
   documentation.
-- [ ] **`fyp … --force` remplace aussi un fichier en lecture seule, et
-  ne garde ni son propriétaire ni ses liens physiques** (consigné le
-  6 décembre 2026, session v0.5.1-C1, par le testeur, tour 1). Le
-  renommage final ne demande que le droit d'écrire dans le dossier : un
-  fichier en lecture seule, que `std::fs::write` refusait avant la session,
-  est remplacé avec `--force`, même par un compte ordinaire. Le nouveau
-  fichier reprend les droits de l'ancien (sauf setuid, setgid et sticky),
-  pas son propriétaire, et un autre lien physique vers l'ancien garde
-  l'ancien contenu. À trancher : refuser `--force` sur un fichier en lecture
-  seule, ou le dire dans l'aide de l'option.
+- [ ] **`fyp … --force` ne garde ni le propriétaire ni les liens
+  physiques du fichier remplacé** (consigné le 6 décembre 2026, session
+  v0.5.1-C1, par le testeur, tour 1 ; réduit le 10 décembre 2026). Le
+  nouveau fichier reprend les droits de l'ancien (sauf setuid, setgid et
+  sticky), pas son propriétaire, et un autre lien physique vers l'ancien
+  garde l'ancien contenu. Que `--force` remplace aussi un fichier en
+  lecture seule est décidé (Martin, 10 décembre 2026 : forcer, c'est
+  remplacer) et dit dans l'aide de l'option.
 - [ ] **Le test des propositions WebAssembly désactivées ne prouve pas
   le retrait de `GC_TYPES`** (consigné le 6 décembre 2026, relecture de la
   session v0.5.1-C1). Retirer `.difference(WasmFeatures::GC_TYPES)` de

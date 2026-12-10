@@ -76,7 +76,8 @@ enum Cmd {
         /// The output is always written in the clear.
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -97,7 +98,8 @@ enum Cmd {
         /// Password of the encrypted inputs, if any (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -122,7 +124,8 @@ enum Cmd {
         /// Password of an encrypted input (the parts are in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the part files that exist already (refused otherwise)
+        /// Replace the part files that exist already, even read-only ones
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -150,7 +153,8 @@ enum Cmd {
         /// the module never sees it (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -206,7 +210,8 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -222,7 +227,8 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
@@ -241,7 +247,8 @@ enum PagesCmd {
         /// Password of an encrypted input (the output is in the clear)
         #[arg(long, default_value = "")]
         password: String,
-        /// Replace the file to write if it exists (refused otherwise)
+        /// Replace the file to write if it exists, even a read-only one
+        /// (refused otherwise)
         #[arg(long)]
         force: bool,
     },
