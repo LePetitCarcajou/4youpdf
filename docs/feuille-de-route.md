@@ -4,7 +4,10 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 3 octobre 2026, à la clôture de la rampe v0.5.0.
+> Dernière mise à jour : 10 décembre 2026, palier v0.5.1 en cours (sessions
+> A, B et C1 faites) et rampe v0.6.0 commencée (session A faite). Ce que
+> garantit chaque promesse du projet, et ce qui lui manque :
+> `docs/charte.md`.
 
 ---
 
@@ -73,6 +76,8 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.0 | rampe | Fusion multi-documents depuis l'interface, vignettes alignées quelle que soit l'orientation, marqueur « — DEV » dans le titre, README/CONTRIBUTING en anglais |
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | **v0.5.0** | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
+| v0.5.1 | palier, en cours | Fait : reconstruction d'un fichier hostile en temps linéaire, PDFium dans un processus de rendu à part et borné, écriture atomique et refus de remplacer un fichier sans `--force` dans la CLI. Reste : la fenêtre (C2, sur le PC), la clôture et le tag |
+| v0.6.0 | rampe, en cours | Fait : le noyau lit signets et liens, `fyp outline` et `fyp links`. Reste : la fenêtre (B, sur le PC) |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -83,14 +88,15 @@ récidive est empêchée des deux côtés.
 
 ### Dettes connues, par ordre de gravité
 
-1. **PDFium dans le processus principal** : du C++ qui lit des fichiers
-   hostiles ; un crash tue l'application. → palier v0.5.1.
-2. **Dette WASM** : compilation de module non bornée, modules non signés.
+1. **Dette WASM** : compilation de module non bornée, modules non signés.
    Acceptable tant qu'aucun module tiers n'est installable depuis un
    fichier. → palier obligatoire avant le bloc C.
 
 Soldées au palier v0.4.1 : la WebView non durcie, qui avait une CSP mais
-trop permissive (ADR 0007), et la documentation fausse.
+trop permissive (ADR 0007), et la documentation fausse. Soldée au palier
+v0.5.1 (sessions A et B, 3 et 4 octobre 2026) : PDFium dans le processus
+principal, où un crash sur un fichier hostile tuait l'application ; il
+tourne désormais dans un processus de rendu à part (ADR 0008).
 
 ## 4. Ce que promet la 1.0 (critères de sortie)
 
@@ -175,11 +181,11 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   (`docs/sessions/v0.5.0-cloture-rapport.md`).
 
 ### v0.5.1 — Palier « rendu isolé et écritures sûres » (3 sessions)
-- Session A : PDFium dans un processus enfant (le même exécutable, en mode
+- Session A, faite le 3 octobre 2026 : PDFium dans un processus enfant (le même exécutable, en mode
   travailleur), protocole à trames bornées, bitmap brut encodé en PNG par
   le processus de la fenêtre, relance après un plantage ou un délai
   dépassé ; ADR 0008.
-- Session B : bornes du processus de rendu (mémoire, arrêt avec la
+- Session B, faite le 4 octobre 2026 : bornes du processus de rendu (mémoire, arrêt avec la
   fenêtre), chargement de la bibliothèque PDFium durci, temps de rendu
   mesurés avant et après.
 - Session C : les dettes de la rampe v0.5.0 qui perdent des données ou
@@ -187,7 +193,10 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   d'écrire sur le dernier fichier enregistré, refus robuste du fichier
   ouvert, pages citées à partir de 1 dans les messages.
   Découpée le 6 décembre 2026 : C1 (CLI, noyau, hôte, dans le cloud),
-  C2 (la fenêtre, sur le PC de Martin).
+  C2 (la fenêtre, sur le PC de Martin). C1 faite le 6 décembre 2026 :
+  la CLI écrit ses fichiers de façon atomique et refuse d'en remplacer un
+  sans `--force`, les messages citent les pages à partir de 1, l'hôte
+  refuse les propositions WebAssembly inutilisées.
 - Fin : tuer le processus de rendu depuis le Gestionnaire des tâches ne
   ferme pas la fenêtre et le rendu reprend ; temps de rendu médians au
   plus 15 % au-dessus de ceux de v0.5.0 là où le dessin dépasse 100 ms par
