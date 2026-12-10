@@ -74,6 +74,7 @@ pas à l'utilisateur, et aucun n'est appelé par le logiciel.
 **Manque**
 - Le miroir Codeberg que prévoit l'ADR 0001 n'a aucune trace dans le
   dépôt : le projet dépend aujourd'hui du seul GitHub pour son hébergement.
+  Brief proposé le 10 décembre 2026 : `docs/sessions/miroir-codeberg.md`.
 - Installeur Windows signé (piste : SignPath Foundation, gratuit pour le
   libre) et paquets Linux : bloc E.
 
@@ -101,7 +102,9 @@ fermée qui ne voit que ce que l'hôte lui donne.
 **Manque** (bloc C de la feuille de route)
 - Compilation d'un module bornée, et modules signés et vérifiés sans
   réseau (ADR 0003, « Limites connues »). Condition : avant tout module
-  installable depuis un fichier.
+  installable depuis un fichier. Briefs proposés le 10 décembre 2026 pour le
+  palier v0.6.1 : `docs/sessions/v0.6.1-A.md` (compilation) et
+  `v0.6.1-B.md` (signature).
 - Installer un module depuis un fichier, avec un écran qui montre ses
   permissions ; lancer les modules depuis la fenêtre.
 - `fyp-plugin-api` 1.0, documentation pour les auteurs, gabarit de module.
