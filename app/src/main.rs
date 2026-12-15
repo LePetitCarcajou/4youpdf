@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod output;
 mod session;
 
 use std::path::{Path, PathBuf};
@@ -382,9 +383,11 @@ async fn merge_documents(
 /// Write the pages at `order` (0-based indices into the open document,
 /// in the wanted order) to `path`: the whole document when the interface
 /// saves it, the pages selected when it extracts them (`extract`), which
-/// never replaces the file open (`Session::extract`). Either way the open
-/// document is left as it is; whether what was written counts as saved is
-/// the interface's business (`history.ts`).
+/// never replaces the file open nor the file last saved
+/// (`Session::extract`). Either way the open document is left as it is,
+/// and the file is written whole or not at all; whether what was written
+/// counts as saved is the interface's business (`history.ts`), but a save
+/// is remembered here, so that an extraction does not replace it.
 #[tauri::command]
 async fn save_document(
     state: State<'_, AppState>,
@@ -392,9 +395,9 @@ async fn save_document(
     order: Vec<usize>,
     extract: bool,
 ) -> Result<SaveReport, AppError> {
-    let guard = state.session();
+    let mut guard = state.session();
     let session = guard
-        .as_ref()
+        .as_mut()
         .ok_or_else(|| AppError::other("aucun document ouvert"))?;
     let path = PathBuf::from(path);
     if extract {

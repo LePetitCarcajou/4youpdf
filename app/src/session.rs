@@ -12,6 +12,7 @@ use fyp_core::object::{Name, Object};
 use fyp_core::ops;
 use serde::Serialize;
 
+use crate::output::{self, WriteFailure};
 use crate::AppError;
 
 /// What the interface shows about the open document.
@@ -181,9 +182,15 @@ pub struct Session {
     /// Distinguishes the bytes for the renderer's cache: a new id whenever
     /// they change.
     pub id: u64,
-    /// The file as opened, which an extraction never replaces
-    /// ([`Session::extract`]).
+    /// The file as opened, made absolute against the folder current at
+    /// opening (`std::path::absolute`), so that a folder changed since by
+    /// a file picker does not make it name another file: an extraction or
+    /// a cut never replaces it ([`Session::extract`]).
     pub path: PathBuf,
+    /// The file `Enregistrer sous…` last wrote for this document, absolute
+    /// like `path`: the interface counts the document as saved from then
+    /// on, so an extraction or a cut never replaces it either.
+    pub last_saved: Option<PathBuf>,
     pub bytes: Arc<Vec<u8>>,
     /// Password of `bytes`: the one given when opening, empty once they
     /// are a rewrite, which is in the clear.
@@ -211,7 +218,8 @@ impl Session {
         let info = describe(id, path, &bytes, password)?;
         Ok(Session {
             id,
-            path: path.to_path_buf(),
+            path: absolute(path),
+            last_saved: None,
             bytes: Arc::new(bytes),
             password: password.to_string(),
             info,
@@ -224,21 +232,37 @@ impl Session {
         Document::open_with_password(&self.bytes, self.password.as_bytes()).map_err(AppError::from)
     }
 
-    /// Write the pages at `order` (0-based indices into this document, in
-    /// the wanted order) to `path`, through [`ops::extract_pages`]. The
-    /// output is a clean, single-section file in the clear.
-    pub fn save(&self, order: &[usize], path: &Path) -> Result<SaveReport, AppError> {
+    /// `Enregistrer sous…`: write the pages at `order` (0-based indices
+    /// into this document, in the wanted order) to `path`
+    /// ([`Session::write_pages`]), any file there included, as the user
+    /// confirmed to Windows, then remember `path` as the file last saved,
+    /// which an extraction or a cut will not replace.
+    pub fn save(&mut self, order: &[usize], path: &Path) -> Result<SaveReport, AppError> {
+        let report = self.write_pages(order, path, ops::extract_pages)?;
+        self.last_saved = Some(absolute(path));
+        Ok(report)
+    }
+
+    /// Write the pages at `order` to `path`, through `build`
+    /// ([`ops::extract_pages`] but in tests): a clean, single-section file
+    /// in the clear, which must read back as it is ([`unsound`]) before it
+    /// replaces anything, then written whole or not at all
+    /// ([`output::write_atomic`]): a failure on the way leaves the file
+    /// that was there as it was, and the message says so.
+    fn write_pages(
+        &self,
+        order: &[usize],
+        path: &Path,
+        build: fn(&Document<'_>, &[usize]) -> fyp_core::Result<Vec<u8>>,
+    ) -> Result<SaveReport, AppError> {
         let doc = self.document()?;
-        let out = ops::extract_pages(&doc, order)?;
-        // The result must open without repair before it replaces anything.
-        let check = Document::open(&out)?;
-        if let Some(reason) = check.reconstructed() {
+        let out = build(&doc, order)?;
+        if let Some(why) = unsound(&Document::open(&out)?) {
             return Err(AppError::other(format!(
-                "le fichier produit a dû être réparé à la relecture ({reason}) ; rien n'a été écrit"
+                "le fichier produit {why} ; rien n'a été écrit"
             )));
         }
-        std::fs::write(path, &out)
-            .map_err(|e| AppError::other(format!("{} : {e}", path.display())))?;
+        output::write_atomic(path, &out, true).map_err(|e| AppError::other(e.message(path)))?;
         Ok(SaveReport {
             path: path.display().to_string(),
             size: out.len() as u64,
@@ -248,20 +272,48 @@ impl Session {
 
     /// Write the pages at `order` to `path` like [`Session::save`], for an
     /// extraction: a copy of some pages, which leaves the document as it
-    /// is and so never replaces the file it was opened from. Windows asks
-    /// before a file is replaced, but not in words that say it is the
-    /// document open, and the window would go on taking the document for
-    /// intact while its file held only the pages extracted. Refused before
-    /// anything is built or written; any other file may be replaced, as
-    /// the user confirmed to Windows.
+    /// is and so never replaces the file it was opened from, nor the file
+    /// last saved. Windows asks before a file is replaced, but not in words
+    /// that say it is the document open, and the window would go on taking
+    /// the document for intact (or saved) while its file held only the
+    /// pages extracted. Refused before anything is built or written; any
+    /// other file may be replaced, as the user confirmed to Windows.
     pub fn extract(&self, order: &[usize], path: &Path) -> Result<SaveReport, AppError> {
-        if same_file(path, &self.path) {
-            return Err(AppError::other(format!(
-                "« {} » est le fichier du document ouvert, qu'une extraction ne remplace jamais ; choisissez un autre nom. Rien n'a été écrit.",
-                self.info.name
-            )));
+        self.check_not_protected(path, "qu'une extraction", "choisissez un autre nom")?;
+        self.write_pages(order, path, ops::extract_pages)
+    }
+
+    /// Refuse `target` when it is, or may be, the file open or the file
+    /// last saved ([`same_file`]), which `what` never replaces; `advice`
+    /// says what the user can change: the name of an extraction, the folder
+    /// of a cut, whose names come from the document.
+    fn check_not_protected(&self, target: &Path, what: &str, advice: &str) -> Result<(), AppError> {
+        let protected = [
+            (Some(&self.path), "le fichier du document ouvert"),
+            (self.last_saved.as_ref(), "le fichier tout juste enregistré"),
+        ];
+        for (file, role) in protected {
+            let Some(file) = file else { continue };
+            // Named as the protected file is, whatever the spelling chosen.
+            let name = file_name(file);
+            match same_file(target, file) {
+                Sameness::Different => {}
+                Sameness::Same => {
+                    return Err(AppError::other(format!(
+                        "« {name} » est {role}, {what} ne remplace jamais ; {advice}. Rien n'a été écrit."
+                    )))
+                }
+                // The file chosen is named: the protected one may have
+                // gone, moved maybe to that very name.
+                Sameness::Unknown => {
+                    return Err(AppError::other(format!(
+                        "impossible de vérifier que « {} » n'est pas {role} (« {name} »), {what} ne remplace jamais ; {advice}. Rien n'a été écrit.",
+                        file_name(target)
+                    )))
+                }
+            }
         }
-        self.save(order, path)
+        Ok(())
     }
 
     /// Write each part of `parts` (0-based indices into this document, in
@@ -269,12 +321,25 @@ impl Session {
     /// document ([`part_name`]), through [`ops::extract_pages`] like
     /// [`Session::save`]. The document itself is left as it is.
     ///
-    /// Nothing existing is ever replaced, and a cut that cannot be written
-    /// whole is not written at all: the names are checked against the
-    /// folder first, then every part is built and read back, and only then
-    /// are the files created, each with `create_new`, which refuses a file
-    /// that appeared meanwhile.
+    /// Nothing existing is ever replaced, and a cut that is refused writes
+    /// nothing: the names are checked against the folder first (and
+    /// against the file open and the file last saved), then every part is
+    /// built and read back, and only then are the files written, each
+    /// whole or not at all ([`output::write_atomic`]), and only under a
+    /// name still free, a file that appeared meanwhile included. Only the
+    /// disk, or such a file, can then stop a cut half way: the parts
+    /// written stay, each complete, and the message counts them.
     pub fn split(&self, parts: &[Vec<usize>], dir: &Path) -> Result<SplitReport, AppError> {
+        self.split_with(parts, dir, ops::extract_pages)
+    }
+
+    /// [`Session::split`], each part built by `build`.
+    fn split_with(
+        &self,
+        parts: &[Vec<usize>],
+        dir: &Path,
+        build: fn(&Document<'_>, &[usize]) -> fyp_core::Result<Vec<u8>>,
+    ) -> Result<SplitReport, AppError> {
         if parts.is_empty() || parts.iter().any(Vec::is_empty) {
             return Err(AppError::other(
                 "découpage vide : chaque partie doit recevoir au moins une page",
@@ -300,6 +365,13 @@ impl Session {
         let names: Vec<String> = (0..parts.len())
             .map(|i| part_name(&stem, i, parts.len()))
             .collect();
+        for name in &names {
+            self.check_not_protected(
+                &dir.join(name),
+                "qu'un découpage",
+                "choisissez un autre dossier",
+            )?;
+        }
         let taken: Vec<&str> = names
             .iter()
             .map(String::as_str)
@@ -313,18 +385,20 @@ impl Session {
         let doc = self.document()?;
         let mut built = Vec::with_capacity(parts.len());
         for (part, name) in parts.iter().zip(&names) {
-            let out = ops::extract_pages(&doc, part)?;
-            let check = Document::open(&out)?;
-            if let Some(reason) = check.reconstructed() {
+            let out = build(&doc, part)?;
+            if let Some(why) = unsound(&Document::open(&out)?) {
                 return Err(AppError::other(format!(
-                    "« {name} » a dû être réparé à la relecture ({reason}) ; rien n'a été écrit"
+                    "« {name} » {why} ; rien n'a été écrit"
                 )));
             }
             built.push(out);
         }
         let mut files = Vec::with_capacity(parts.len());
         for ((part, name), bytes) in parts.iter().zip(&names).zip(&built) {
-            write_new(&dir.join(name), bytes)?;
+            let path = dir.join(name);
+            if let Err(failure) = output::write_atomic(&path, bytes, false) {
+                return Err(stopped(&failure, &path, files.len(), parts.len(), dir));
+            }
             files.push(SplitFile {
                 name: name.clone(),
                 pages: part.len(),
@@ -438,32 +512,120 @@ fn plural(count: usize) -> &'static str {
     }
 }
 
-/// Write `bytes` to `path`, which must not exist. `create_new` asks the
-/// system to create the file only if it is not there, in one step: a file
-/// that appeared since the names were checked is not replaced either.
-fn write_new(path: &Path, bytes: &[u8]) -> Result<(), AppError> {
-    use std::io::Write as _;
-
-    let fail = |e: std::io::Error| AppError::other(format!("{} : {e}", path.display()));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(fail)?;
-    file.write_all(bytes).map_err(fail)
+/// Why a cut stopped at part `written + 1` of `count`, writing `path`:
+/// the parts before it are on the disk, each complete, and the message
+/// says how many and where; the part that failed left nothing.
+fn stopped(
+    failure: &WriteFailure,
+    path: &Path,
+    written: usize,
+    count: usize,
+    dir: &Path,
+) -> AppError {
+    let cause = match failure {
+        // A file of that name appeared once the names were checked.
+        WriteFailure::Exists => format!(
+            "« {} » vient d'apparaître dans le dossier et n'a pas été remplacé",
+            file_name(path)
+        ),
+        WriteFailure::Io { error, .. } => {
+            format!("« {} » : écriture impossible ({error})", file_name(path))
+        }
+    };
+    if written == 0 {
+        return AppError::other(format!("{cause} ; aucun fichier n'a été écrit"));
+    }
+    AppError::other(format!(
+        "découpage arrêté : {written} partie{} sur {count} déjà écrite{}, complète{}, dans {} ; {cause}",
+        plural(written),
+        plural(written),
+        plural(written),
+        dir.display()
+    ))
 }
 
-/// Whether writing to `target` would replace the file at `open`. Only when
-/// `target` exists: a file that is not there replaces nothing, and is not
-/// compared. It is then the same file when both paths are the same once
-/// made canonical by the system, `..` and links resolved and, under
-/// Windows, the names spelt as the disk has them, whatever their case.
-/// Two hard links to one file stay two paths (`docs/backlog-technique.md`).
-fn same_file(target: &Path, open: &Path) -> bool {
-    let Ok(target) = std::fs::canonicalize(target) else {
-        return false;
+/// `path` made absolute against the current folder, `..` left as it is
+/// on Unix and resolved under Windows (`std::path::absolute`); `path` as
+/// it is when that fails (an empty path).
+fn absolute(path: &Path) -> PathBuf {
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Whether two paths name one file, as far as can be told.
+#[derive(Debug, PartialEq)]
+enum Sameness {
+    Same,
+    Different,
+    /// The paths could not be compared: writing must be refused.
+    Unknown,
+}
+
+/// Whether writing to `target` would replace the file at `protected`.
+/// Only when `target` exists: a file that is not there replaces nothing,
+/// and is not compared. Then, when both paths can be made canonical by the
+/// system (`..` and links resolved and, under Windows, the names spelt as
+/// the disk has them), they are compared so. When one of them cannot (a
+/// volume where Windows gives no final path), their absolute forms are
+/// compared, regardless of case under Windows, whose names ignore it:
+/// equal, it is the same file; different, nothing can be concluded, and
+/// the write is refused (session v0.5.1-C, decision 3). So is a write
+/// over an existing file when the protected file is no longer where it
+/// was: it may have been moved, or renamed, to that very name. Two hard
+/// links to one file stay two paths
+/// (`docs/backlog-technique.md`).
+fn same_file(target: &Path, protected: &Path) -> Sameness {
+    same_file_with(target, protected, |path| std::fs::canonicalize(path))
+}
+
+/// [`same_file`], paths made canonical by `canonical`: the tests make it
+/// fail as it does on a volume without final paths.
+fn same_file_with(
+    target: &Path,
+    protected: &Path,
+    canonical: impl Fn(&Path) -> std::io::Result<PathBuf>,
+) -> Sameness {
+    match target.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Sameness::Different,
+        Err(_) => return Sameness::Unknown,
+        Ok(_) => {}
+    }
+    if let (Ok(a), Ok(b)) = (canonical(target), canonical(protected)) {
+        return if a == b {
+            Sameness::Same
+        } else {
+            Sameness::Different
+        };
+    }
+    let spelt = |path: &Path| {
+        let text = absolute(path).display().to_string();
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
     };
-    std::fs::canonicalize(open).is_ok_and(|open| open == target)
+    if spelt(target) == spelt(protected) {
+        Sameness::Same
+    } else {
+        Sameness::Unknown
+    }
+}
+
+/// Why `check`, a file just built by the core and opened again, must not
+/// be written nor applied, in words that follow « le fichier produit » or
+/// a file name; `None` when it reads back as it is. Refused: a
+/// cross-reference table rebuilt by scanning, or found away from where
+/// `startxref` points (ISO 32000-2, 7.5.5), either of which says the
+/// writer went wrong.
+fn unsound(check: &Document<'_>) -> Option<String> {
+    if let Some(reason) = check.reconstructed() {
+        return Some(format!("a dû être réparé à la relecture ({reason})"));
+    }
+    check.relocated_startxref().map(|offset| {
+        format!(
+            "ne se relit pas tel quel : sa table des objets est à l'octet {offset}, pas à celui que donne startxref"
+        )
+    })
 }
 
 /// The document in `bytes`, opened with `password`, with the pages at
@@ -477,13 +639,24 @@ pub fn rotate(
     pages: &[usize],
     degrees: i32,
 ) -> Result<Rewrite, AppError> {
+    rotate_with(bytes, password, pages, degrees, ops::rotate)
+}
+
+/// [`rotate`], the document rewritten by `build`.
+fn rotate_with(
+    bytes: &[u8],
+    password: &str,
+    pages: &[usize],
+    degrees: i32,
+    build: fn(&Document<'_>, &[usize], i32) -> fyp_core::Result<Vec<u8>>,
+) -> Result<Rewrite, AppError> {
     let doc = Document::open_with_password(bytes, password.as_bytes())?;
-    let out = ops::rotate(&doc, pages, degrees)?;
+    let out = build(&doc, pages, degrees)?;
     let pages = {
         let check = Document::open(&out)?;
-        if let Some(reason) = check.reconstructed() {
+        if let Some(why) = unsound(&check) {
             return Err(AppError::other(format!(
-                "le document produit a dû être réparé à la relecture ({reason}) ; la rotation n'a pas été appliquée"
+                "le document produit {why} ; la rotation n'a pas été appliquée"
             )));
         }
         page_infos(&check)?
@@ -594,6 +767,17 @@ pub fn merge(
     files: &[PathBuf],
     pages: &[Option<Vec<usize>>],
 ) -> Result<Merged, AppError> {
+    merge_with(bytes, password, files, pages, ops::merge_selected)
+}
+
+/// [`merge`], the documents put together by `build`.
+fn merge_with(
+    bytes: &[u8],
+    password: &str,
+    files: &[PathBuf],
+    pages: &[Option<Vec<usize>>],
+    build: fn(&[Document<'_>], &[ops::Selection]) -> fyp_core::Result<Vec<u8>>,
+) -> Result<Merged, AppError> {
     if pages.len() != files.len() {
         return Err(AppError::other(format!(
             "{} fichier{} à fusionner mais {} liste{} de pages ; rien n'a été fusionné",
@@ -647,12 +831,12 @@ pub fn merge(
             sources,
         });
     }
-    let out = ops::merge_selected(&docs, &selections)?;
+    let out = build(&docs, &selections)?;
     let pages = {
         let check = Document::open(&out)?;
-        if let Some(reason) = check.reconstructed() {
+        if let Some(why) = unsound(&check) {
             return Err(AppError::other(format!(
-                "le document produit a dû être réparé à la relecture ({reason}) ; la fusion n'a pas été appliquée"
+                "le document produit {why} ; la fusion n'a pas été appliquée"
             )));
         }
         page_infos(&check)?
@@ -823,7 +1007,7 @@ mod tests {
 
     #[test]
     fn saving_reorders_and_drops_pages() {
-        let session = Session::open(5, &fixture("objstm.pdf"), "").expect("open");
+        let mut session = Session::open(5, &fixture("objstm.pdf"), "").expect("open");
         let dir = std::env::temp_dir().join(format!("fyp-app-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let out = dir.join("out.pdf");
@@ -968,7 +1152,7 @@ mod tests {
         // Pages 3 and 1 of the file, in that order: a selection of the
         // grid after a move, a deletion and a rotation.
         let out = dir.join("selection.pdf");
-        let report = session.save(&[2, 0], &out).expect("extract");
+        let report = session.extract(&[2, 0], &out).expect("extract");
         assert_eq!(report.pages, 2);
         assert_eq!(rotations_of(&out), [270, 180]);
         assert_eq!(report.size, std::fs::read(&out).unwrap().len() as u64);
@@ -977,6 +1161,8 @@ mod tests {
         assert_eq!(session.id, id);
         assert!(Arc::ptr_eq(&session.bytes, &bytes));
         assert_eq!(rotations(&session.info.pages), [180, 180, 270]);
+        // Nor is the file written remembered as saved.
+        assert_eq!(session.last_saved, None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -992,7 +1178,7 @@ mod tests {
         let path = dir.join("three.pdf");
         std::fs::write(&path, three_pages()).unwrap();
         std::fs::create_dir(dir.join("sub")).unwrap();
-        let session = Session::open(110, &path, "").expect("open");
+        let mut session = Session::open(110, &path, "").expect("open");
         let before = std::fs::read(&path).unwrap();
 
         let mut same = vec![path.clone(), dir.join("sub").join("..").join("three.pdf")];
@@ -1581,5 +1767,379 @@ mod tests {
         assert_eq!(session.id, 30);
         assert!(Arc::ptr_eq(&session.bytes, &before));
         assert_eq!(rotations(&session.info.pages), [0]);
+    }
+
+    /// `out` with its `startxref` pointing 7 bytes before its table: the
+    /// core still finds the table, nearby, and says so
+    /// (`Document::relocated_startxref`), as it would for a writer gone
+    /// slightly wrong.
+    fn relocated(out: Vec<u8>) -> Vec<u8> {
+        let key = b"startxref";
+        let at = out.windows(key.len()).rposition(|w| w == key).unwrap() + key.len();
+        let start = at + out[at..].iter().position(u8::is_ascii_digit).unwrap();
+        let end = start
+            + out[start..]
+                .iter()
+                .position(|b| !b.is_ascii_digit())
+                .unwrap();
+        let offset: usize = std::str::from_utf8(&out[start..end])
+            .unwrap()
+            .parse()
+            .unwrap();
+        let mut moved = out[..start].to_vec();
+        moved.extend_from_slice((offset - 7).to_string().as_bytes());
+        moved.extend_from_slice(&out[end..]);
+        moved
+    }
+
+    fn extract_relocated(doc: &Document<'_>, order: &[usize]) -> fyp_core::Result<Vec<u8>> {
+        ops::extract_pages(doc, order).map(relocated)
+    }
+
+    fn rotate_relocated(
+        doc: &Document<'_>,
+        pages: &[usize],
+        degrees: i32,
+    ) -> fyp_core::Result<Vec<u8>> {
+        ops::rotate(doc, pages, degrees).map(relocated)
+    }
+
+    fn merge_relocated(
+        docs: &[Document<'_>],
+        selections: &[ops::Selection],
+    ) -> fyp_core::Result<Vec<u8>> {
+        ops::merge_selected(docs, selections).map(relocated)
+    }
+
+    /// Every name in `dir`, sorted.
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Each guard of the window (saving and extracting, cutting, turning,
+    /// merging) refuses a result whose `startxref` had to be looked around
+    /// for, not only one whose table was rebuilt: nothing is written, the
+    /// file in the way keeps its bytes, the document is not changed.
+    #[test]
+    fn every_guard_refuses_a_result_whose_startxref_was_relocated() {
+        let moved = relocated(three_pages());
+        let doc = Document::open(&moved).unwrap();
+        assert_eq!(doc.reconstructed(), None);
+        assert!(doc.relocated_startxref().is_some(), "not relocated");
+
+        let dir = temp_dir("relocated");
+        let path = dir.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let old = dir.join("old.pdf");
+        std::fs::write(&old, b"old bytes").unwrap();
+        let session = Session::open(120, &path, "").expect("open");
+
+        let Err(AppError::Other { message }) = session.write_pages(&[0], &old, extract_relocated)
+        else {
+            panic!("a relocated save was written");
+        };
+        assert!(message.contains("ne se relit pas tel quel"), "{message}");
+        assert!(message.ends_with("rien n'a été écrit"), "{message}");
+        assert_eq!(std::fs::read(&old).unwrap(), b"old bytes");
+
+        let Err(AppError::Other { message }) =
+            session.split_with(&[vec![0], vec![1]], &dir, extract_relocated)
+        else {
+            panic!("a relocated cut was written");
+        };
+        assert!(message.contains("ne se relit pas tel quel"), "{message}");
+        assert_eq!(names_in(&dir), ["old.pdf", "three.pdf"]);
+
+        let Err(AppError::Other { message }) =
+            rotate_with(&session.bytes, "", &[0], 90, rotate_relocated)
+        else {
+            panic!("a relocated rotation was applied");
+        };
+        assert!(
+            message.contains("la rotation n'a pas été appliquée"),
+            "{message}"
+        );
+
+        let Err(AppError::Other { message }) = merge_with(
+            &session.bytes,
+            "",
+            &[fixture("minimal.pdf")],
+            &[None],
+            merge_relocated,
+        ) else {
+            panic!("a relocated merge was applied");
+        };
+        assert!(
+            message.contains("la fusion n'a pas été appliquée"),
+            "{message}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// After `Enregistrer sous…` to `B.pdf`, the window counts the document
+    /// as saved: an extraction or a cut never replaces `B.pdf`, however its
+    /// path is written, until another file is saved. An extraction is not
+    /// a save, and a save that fails is not remembered.
+    #[test]
+    fn the_file_last_saved_is_protected_like_the_file_open() {
+        let dir = temp_dir("last-saved");
+        let path = dir.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        std::fs::create_dir(dir.join("sub")).unwrap();
+        let mut session = Session::open(130, &path, "").expect("open");
+        let saved = dir.join("B.pdf");
+        session.save(&[0, 1, 2], &saved).expect("save");
+        let before = std::fs::read(&saved).unwrap();
+
+        let mut same = vec![saved.clone(), dir.join("sub").join("..").join("B.pdf")];
+        if cfg!(windows) {
+            same.push(dir.join("b.PDF"));
+        }
+        for target in &same {
+            let Err(AppError::Other { message }) = session.extract(&[0], target) else {
+                panic!("{}: the file saved was replaced", target.display());
+            };
+            assert!(
+                message.starts_with(
+                    "« B.pdf » est le fichier tout juste enregistré, qu'une extraction"
+                ),
+                "{message}"
+            );
+            assert!(message.ends_with("Rien n'a été écrit."), "{message}");
+            assert_eq!(std::fs::read(&saved).unwrap(), before);
+        }
+
+        // A cut whose first part would be the file saved is refused too.
+        let part = dir.join("three_partie-01.pdf");
+        session.save(&[0], &part).expect("save");
+        let Err(AppError::Other { message }) = session.split(&[vec![0], vec![1]], &dir) else {
+            panic!("the cut replaced the file saved");
+        };
+        assert!(message.contains("tout juste enregistré"), "{message}");
+        assert!(message.contains("qu'un découpage"), "{message}");
+
+        // Saving elsewhere frees B.pdf; extracting is not saving.
+        assert_eq!(session.extract(&[1], &saved).expect("extract").pages, 1);
+        let copy = dir.join("copy.pdf");
+        session.extract(&[2], &copy).expect("extract");
+        session.extract(&[2], &copy).expect("extract again");
+        assert!(session.extract(&[2], &part).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A document opened by a relative path, as the command line gives it,
+    /// is kept by its absolute path: a folder changed since by a file
+    /// picker cannot make it name another file, and an extraction over it
+    /// is refused, by whatever path.
+    #[test]
+    fn a_document_opened_by_a_relative_path_is_kept_absolute() {
+        let folder = format!("fyp-app-relative-{}", std::process::id());
+        let relative = Path::new("..").join("target").join(&folder);
+        let _ = std::fs::remove_dir_all(&relative);
+        std::fs::create_dir_all(&relative).unwrap();
+        let path = relative.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let session = Session::open(140, &path, "").expect("open");
+        assert!(session.path.is_absolute(), "{}", session.path.display());
+        assert_eq!(
+            std::fs::canonicalize(&session.path).unwrap(),
+            std::fs::canonicalize(&path).unwrap()
+        );
+        let full = std::fs::canonicalize(&path).unwrap();
+        assert!(session.extract(&[0], &full).is_err());
+        assert!(session.extract(&[0], &path).is_err());
+        let _ = std::fs::remove_dir_all(&relative);
+    }
+
+    /// When a path cannot be made canonical (a volume where Windows gives
+    /// no final path), the absolute paths decide: spelt alike, regardless
+    /// of case under Windows, it is the file; otherwise nothing can be
+    /// concluded and the write is refused. A file that does not exist
+    /// replaces nothing; a protected file gone from where it was leaves
+    /// nothing to conclude about an existing one.
+    #[test]
+    fn a_path_that_cannot_be_made_canonical_is_refused_unless_spelt_alike() {
+        let dir = temp_dir("not-canonical");
+        let open = dir.join("open.pdf");
+        let other = dir.join("other.pdf");
+        std::fs::write(&open, b"open").unwrap();
+        std::fs::write(&other, b"other").unwrap();
+        let fails = |path: &Path| -> std::io::Result<PathBuf> {
+            if path.file_name() == Some(std::ffi::OsStr::new("open.pdf")) {
+                Err(std::io::Error::other("no final path"))
+            } else {
+                std::fs::canonicalize(path)
+            }
+        };
+        assert_eq!(same_file_with(&other, &open, fails), Sameness::Unknown);
+        assert_eq!(same_file_with(&open, &open, fails), Sameness::Same);
+        if cfg!(windows) {
+            assert_eq!(
+                same_file_with(&dir.join("OPEN.PDF"), &open, |p| {
+                    Err(std::io::Error::other(format!("{}", p.display())))
+                }),
+                Sameness::Same
+            );
+        }
+        assert_eq!(
+            same_file_with(&dir.join("absent.pdf"), &open, fails),
+            Sameness::Different
+        );
+        // The file open, moved since, maybe to the very name chosen:
+        // nothing can be concluded about an existing file; a new one is
+        // still written.
+        std::fs::rename(&open, dir.join("moved.pdf")).unwrap();
+        assert_eq!(same_file(&other, &open), Sameness::Unknown);
+        assert_eq!(same_file(&dir.join("moved.pdf"), &open), Sameness::Unknown);
+        assert_eq!(same_file(&dir.join("new.pdf"), &open), Sameness::Different);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A cut stopped by the disk says how many parts are written, each
+    /// complete, and where; stopped at its first part, that nothing is.
+    #[test]
+    fn a_cut_stopped_half_way_counts_the_parts_written() {
+        let dir = Path::new("dossier");
+        let failure = WriteFailure::Io {
+            error: std::io::Error::other("no space left on device"),
+            existed: false,
+        };
+        let AppError::Other { message } =
+            stopped(&failure, &dir.join("r_partie-03.pdf"), 2, 6, dir)
+        else {
+            panic!("not a message");
+        };
+        assert!(
+            message.starts_with(
+                "découpage arrêté : 2 parties sur 6 déjà écrites, complètes, dans dossier ;"
+            ),
+            "{message}"
+        );
+        assert!(message.contains("« r_partie-03.pdf »"), "{message}");
+        assert!(message.contains("no space left"), "{message}");
+        let AppError::Other { message } = stopped(
+            &WriteFailure::Exists,
+            &dir.join("r_partie-01.pdf"),
+            0,
+            6,
+            dir,
+        ) else {
+            panic!("not a message");
+        };
+        assert!(
+            message.ends_with("aucun fichier n'a été écrit"),
+            "{message}"
+        );
+    }
+
+    /// A save over a file another program holds open fails: the file
+    /// keeps its bytes, the message says so, and nothing is remembered as
+    /// saved.
+    #[cfg(windows)]
+    #[test]
+    fn a_save_over_a_file_held_open_leaves_it_intact() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = temp_dir("held");
+        let path = dir.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let mut session = Session::open(150, &path, "").expect("open");
+        let target = dir.join("held.pdf");
+        std::fs::write(&target, b"old bytes").unwrap();
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&target)
+            .unwrap();
+        let result = session.save(&[0], &target);
+        drop(held);
+        let Err(AppError::Other { message }) = result else {
+            panic!("the file held open was replaced");
+        };
+        assert!(message.contains("n'a pas été modifié"), "{message}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"old bytes");
+        assert_eq!(session.last_saved, None);
+        assert_eq!(names_in(&dir), ["held.pdf", "three.pdf"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Where [`build_while_a_part_appears`] puts a file of its own, once.
+    static APPEAR: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+
+    /// `ops::extract_pages`, but first, once, another program writes the
+    /// file named in [`APPEAR`]: a name free when the folder was looked at
+    /// is taken by the time the parts are written.
+    fn build_while_a_part_appears(
+        doc: &Document<'_>,
+        order: &[usize],
+    ) -> fyp_core::Result<Vec<u8>> {
+        if let Some(path) = APPEAR.lock().unwrap().take() {
+            std::fs::write(path, b"theirs").unwrap();
+        }
+        ops::extract_pages(doc, order)
+    }
+
+    /// A part whose name another program takes while the cut is built is
+    /// not replaced: the parts before it stay, complete, the message counts
+    /// them and names the file in the way, which keeps its bytes, and no
+    /// temporary is left.
+    #[test]
+    fn a_part_name_appearing_during_the_cut_is_not_replaced() {
+        let dir = temp_dir("split-appears");
+        let path = dir.join("doc.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let session = Session::open(160, &path, "").expect("open");
+        let theirs = dir.join("doc_partie-02.pdf");
+        *APPEAR.lock().unwrap() = Some(theirs.clone());
+        let Err(AppError::Other { message }) =
+            session.split_with(&[vec![0], vec![1]], &dir, build_while_a_part_appears)
+        else {
+            panic!("the file that appeared was replaced");
+        };
+        assert!(message.contains("1 partie sur 2 déjà écrite"), "{message}");
+        assert!(message.contains("vient d'apparaître"), "{message}");
+        assert_eq!(std::fs::read(&theirs).unwrap(), b"theirs");
+        assert_eq!(
+            names_in(&dir),
+            ["doc.pdf", "doc_partie-01.pdf", "doc_partie-02.pdf"]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The file open, moved since by another program, maybe to the very
+    /// name chosen: an extraction over an existing file is refused, in
+    /// words that name the file chosen and the file open; a new file is
+    /// still written.
+    #[test]
+    fn an_extraction_after_the_file_open_moved_is_refused_naming_the_target() {
+        let dir = temp_dir("moved");
+        let path = dir.join("doc.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let session = Session::open(170, &path, "").expect("open");
+        std::fs::rename(&path, dir.join("ailleurs.pdf")).unwrap();
+        let other = dir.join("autre.pdf");
+        std::fs::write(&other, b"other").unwrap();
+        let Err(AppError::Other { message }) = session.extract(&[0], &other) else {
+            panic!("an existing file was replaced");
+        };
+        assert!(
+            message.starts_with(
+                "impossible de vérifier que « autre.pdf » n'est pas le fichier du document ouvert (« doc.pdf »), qu'une extraction ne remplace jamais ; choisissez un autre nom."
+            ),
+            "{message}"
+        );
+        assert_eq!(std::fs::read(&other).unwrap(), b"other");
+        assert_eq!(
+            session
+                .extract(&[0], &dir.join("nouveau.pdf"))
+                .expect("extract")
+                .pages,
+            1
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
