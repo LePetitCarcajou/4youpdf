@@ -77,7 +77,7 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.0 | rampe | Fusion multi-documents depuis l'interface, vignettes alignées quelle que soit l'orientation, marqueur « — DEV » dans le titre, README/CONTRIBUTING en anglais |
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | **v0.5.0** | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
-| v0.5.1 | palier, en cours | Fait : reconstruction d'un fichier hostile en temps linéaire, PDFium dans un processus de rendu à part et borné, écriture atomique et refus de remplacer un fichier sans `--force` dans la CLI. Reste : la fenêtre (C2, sur le PC), la clôture et le tag |
+| v0.5.1 | palier, en cours | Fait : reconstruction d'un fichier hostile en temps linéaire, PDFium dans un processus de rendu à part et borné, écriture atomique dans la CLI (avec refus de remplacer un fichier sans `--force`), puis dans la fenêtre (C2). Reste : la clôture et le tag |
 | v0.6.0 | rampe, en cours | Fait : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Reste : la fenêtre (B, sur le PC) |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
@@ -117,7 +117,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
 - [ ] Surligner, souligner, barrer, ajouter une note.
 - [ ] Protéger un document par mot de passe (chiffrement à l'écriture).
-- [ ] Un enregistrement ne peut jamais laisser un fichier à moitié écrit.
+- [x] Un enregistrement ne peut jamais laisser un fichier à moitié écrit :
+      fait au palier v0.5.1 (sessions v0.5.1-C1 pour la ligne de commande,
+      v0.5.1-C2 pour la fenêtre).
 
 **Sécurité — aucune dette connue à la sortie**
 - [x] WebView durcie (CSP, capabilities minimales, DevTools absents en
@@ -197,7 +199,10 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   C2 (la fenêtre, sur le PC de Martin). C1 faite le 6 décembre 2026 :
   la CLI écrit ses fichiers de façon atomique et refuse d'en remplacer un
   sans `--force`, les messages citent les pages à partir de 1, l'hôte
-  refuse les propositions WebAssembly inutilisées.
+  refuse les propositions WebAssembly inutilisées. C2 faite le
+  15 décembre 2026 : la fenêtre écrit de même chaque fichier, protège le
+  dernier fichier enregistré comme le fichier ouvert, garde le chemin du
+  document absolu, et ses gardes refusent un `startxref` relocalisé.
 - Fin : tuer le processus de rendu depuis le Gestionnaire des tâches ne
   ferme pas la fenêtre et le rendu reprend ; temps de rendu médians au
   plus 15 % au-dessus de ceux de v0.5.0 là où le dessin dépasse 100 ms par
@@ -295,7 +300,7 @@ le processus de rendu.
    (ISO 32000-2, 12.5.6).
 3. Remplir un formulaire AcroForm et l'enregistrer.
 4. Protéger par mot de passe (chiffrement AES-256 à l'écriture).
-5. Enregistrement atomique garanti (si pas déjà acquis).
+5. Enregistrement atomique garanti : acquis au palier v0.5.1.
 
 **Bloc C — Ouvrir aux modules tiers**
 1. Palier obligatoire : borne de compilation et signature des modules.

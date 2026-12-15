@@ -3,12 +3,14 @@
 // adds, an empty field for every page and a page typed twice refused.
 
 import cases from "../../../tests/fixtures/page-ranges.tsv";
+import casesOnce from "../../../tests/fixtures/page-ranges-once.tsv";
 import { parsePages, readPages } from "../src/pagerange.js";
 import { equal, run, test } from "./check.js";
 
-test("a page list is read as the cases shared with the command line say", () => {
-  let read = 0;
-  for (const line of cases.split(/\r?\n/)) {
+/// The cases of a page-list file: what is typed, how many pages the
+/// document has, and the pages read from 1 or `!`, a space and the refusal.
+function* linesOf(file: string): Generator<[string, number, string]> {
+  for (const line of file.split(/\r?\n/)) {
     if (line === "" || line.startsWith("#")) {
       continue;
     }
@@ -17,10 +19,29 @@ test("a page list is read as the cases shared with the command line say", () => 
       throw new Error(`${JSON.stringify(line)}: three fields separated by tabs`);
     }
     const [typed = "", count = "", expected = ""] = fields;
+    yield [typed, Number(count), expected];
+  }
+}
+
+test("a list taken once is read as the cases shared with the command line say", () => {
+  let read = 0;
+  for (const [typed, count, expected] of linesOf(casesOnce)) {
+    const wanted = expected.startsWith("! ")
+      ? { kind: "error", message: expected.slice(2) }
+      : { kind: "pages", pages: expected.split(",").map((n) => Number(n) - 1) };
+    equal(readPages(typed, count), wanted, JSON.stringify(typed));
+    read += 1;
+  }
+  equal(read, 15, "cases read");
+});
+
+test("a page list is read as the cases shared with the command line say", () => {
+  let read = 0;
+  for (const [typed, count, expected] of linesOf(cases)) {
     const wanted = expected.startsWith("! ")
       ? { kind: "error", message: expected.slice(2) }
       : { kind: "ok", pages: expected.split(",").map((n) => Number(n) - 1) };
-    equal(parsePages(typed, Number(count)), wanted, JSON.stringify(typed));
+    equal(parsePages(typed, count), wanted, JSON.stringify(typed));
     read += 1;
   }
   equal(read, 43, "cases read");

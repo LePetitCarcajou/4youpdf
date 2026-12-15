@@ -253,19 +253,6 @@ la liste une fois fait.
   fichier écrit. Les éditeurs font du fichier écrit le document courant ;
   ici, cela demande de le rouvrir, avec ses bandeaux, sans perdre
   l'historique (`app/README.md`, « Modifications non enregistrées »).
-- [ ] **Une extraction peut remplacer le fichier tout juste enregistré**
-  (consigné le 23 septembre 2026, en relisant la rampe v0.5.0, session C).
-  Après `Enregistrer sous…` vers `B.pdf`, le document compte comme
-  enregistré (`history.saved`, `app/ui/src/main.ts:1267`) ; une extraction
-  vers `B.pdf`, acceptée dans la question de Windows, le remplace par les
-  seules pages extraites, et la fenêtre tient toujours le travail pour
-  enregistré : la fermer ne demande rien, et les modifications ne sont
-  plus nulle part sur le disque. Même défaut que celui corrigé en
-  session C pour le fichier ouvert, que seul `Session::path` couvre
-  (`app/src/session.rs:257-266`). Lu dans le code, pas reproduit. Piste :
-  que le côté Rust retienne aussi le dernier fichier enregistré et le
-  refuse de même, ou que l'interface marque le document modifié quand une
-  extraction écrit sur ce fichier.
 - [ ] **La question avant de perdre des modifications ne liste qu'un
   document** (consigné le 15 septembre 2026, en la posant). L'ADR 0004 veut
   qu'avec plusieurs documents modifiés la fermeture les liste ; l'application
@@ -374,15 +361,6 @@ la liste une fois fait.
   du noyau traduisibles par un code (`Error` porte déjà des variantes,
   `reconstructed()` une chaîne libre), ou bien une table côté interface
   pour les cas fréquents, avec le texte anglais en détail.
-- [ ] **La fenêtre ne lit pas encore `tests/fixtures/page-ranges-once.tsv`**
-  (consigné le 6 décembre 2026, session v0.5.1-C1). Les listes de pages
-  d'une opération qui prend chaque page une fois (« 3,3 » refusé : « la
-  page 3 est demandée deux fois ») sont dans ce fichier, que lit
-  `parse_pages_once` de la ligne de commande ; `readPages`
-  (`app/ui/src/pagerange.ts`) refuse les mêmes listes avec les mêmes mots,
-  mais son test ne parcourt que `page-ranges.tsv`. Ajouter à
-  `app/ui/tests/pagerange.test.ts` la lecture du second fichier par
-  `readPages` (session v0.5.1-C2, qui touche `app/`).
 - [ ] **Une page dont le rendu a échoué n'est pas redemandée** (consigné le
   3 octobre 2026, session v0.5.1-A). Quand le moteur de rendu s'arrête
   pendant le dessin d'une page, sa vignette reste vide avec, en infobulle,

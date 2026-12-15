@@ -398,39 +398,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `app/ui/src/split.ts` (rampe v0.5.0, session B) sont en français, alors
   que `CLAUDE.md` veut les commentaires en anglais ; le reste de ces deux
   fichiers l'est.
-- [ ] **Le refus d'extraire sur le fichier ouvert cède quand un chemin ne
-  se rend pas canonique** (consigné le 23 septembre 2026, en relisant la
-  rampe v0.5.0, session C). `same_file` (`app/src/session.rs:462-467`)
-  répond « autre fichier » dès que `fs::canonicalize` échoue sur le chemin
-  du document ouvert, et l'extraction écrit. Deux cas possibles, non
-  vérifiés : un volume où Windows ne rend pas le chemin final d'un fichier
-  (disques virtuels ou en mémoire) ; un document ouvert par un chemin
-  relatif passé en ligne de commande (`initial_file`,
-  `app/src/main.rs:437`), gardé tel quel (`session.rs:214`) et résolu
-  contre le répertoire courant du moment de l'extraction, qui a pu
-  changer : `rfd` remplace les options du sélecteur par
-  `FOS_ALLOWMULTISELECT` ou `FOS_PICKFOLDERS` au lieu de les ajouter
-  (rfd 0.16.0, `backend/win_cid/file_dialog/dialog_ffi.rs:319-348`), ce
-  qui ôte `FOS_NOCHANGEDIR` s'il est parmi celles par défaut, pour
-  `Fusionner…` et `Découper…`. Windows demande toujours avant de
-  remplacer, rien n'est donc silencieux, mais le refus que décrit
-  `app/README.md` ne tient plus. Piste : garder à l'ouverture
-  `std::path::absolute(path)` (stable, MSRV 1.95) et, quand la cible
-  existe mais qu'un des deux chemins ne se rend pas canonique, comparer
-  les chemins absolus sans tenir compte de la casse, ou refuser.
-- [ ] **Enregistrer et extraire écrivent en place** (consigné le
-  23 septembre 2026, en relisant la rampe v0.5.0, session C ; réduit le
-  6 décembre 2026, session v0.5.1-C1, de sa part dans la ligne de
-  commande, qui écrit désormais par un fichier temporaire renommé,
-  `crates/fyp-cli/src/output.rs`). Reste la fenêtre : `Session::save`,
-  qu'une extraction appelle aussi, écrit par `std::fs::write` directement
-  sur le fichier choisi (`app/src/session.rs`) : une erreur au milieu
-  (disque plein, support retiré) le laisse tronqué, y compris un fichier
-  existant que l'utilisateur a accepté de remplacer, ou le fichier du
-  document ouvert sous `Enregistrer sous…`. Le document en mémoire reste
-  intact et peut être enregistré ailleurs, mais l'ancien contenu du
-  fichier est perdu. Session v0.5.1-C2, avec la même fonction et les mêmes
-  tests que la CLI.
 - [ ] **Aucun script de `tools/ui_smoke/` ne couvre l'extraction de la
   sélection ni le découpage** (consigné le 3 octobre 2026, à la clôture de
   la rampe v0.5.0). Le seul script, `merge_pages.py` (session C), pilote la
@@ -440,7 +407,11 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   dix-sept vérifications CDP de l'extraction et du découpage (session B,
   `docs/sessions/v0.5.0-B-rapport.md`, § 6) ont été faites par un script
   que le dépôt ne garde pas : ces deux gestes ne se revérifient qu'à la
-  main, par la checklist de la clôture.
+  main, par la checklist de la clôture. Réduit le 15 décembre 2026
+  (session v0.5.1-C2) : `save_extract_split.py` vérifie comment
+  enregistrer, extraire et découper écrivent (fichiers protégés, lecture
+  seule, cible verrouillée) ; restent les bandeaux et l'aperçu du
+  découpage, et la sélection qu'extrait une extraction.
 - [ ] **`tools/bench_host` retient Wasmtime en 48.0.2** (consigné le
   3 octobre 2026, en montant Wasmtime à 48.0.5 pour cinq avis RustSec).
   Son `Cargo.toml` épingle `wasmparser = "=0.254.0"`, « Wasmtime's
@@ -453,13 +424,16 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   par la CI : rien n'échoue, mais il ne mesure plus la version que l'hôte
   embarque. Épingler la version de `wasmparser` que tire Wasmtime, ou la
   lire de `Cargo.lock`.
-- [ ] **Un `fyp` tué pendant une écriture laisse son fichier temporaire**
-  (consigné le 6 décembre 2026, session v0.5.1-C1, par le testeur, D6).
-  Le fichier visé garde ses octets, mais `.<nom>.<processus>-<n>.fyp-tmp`,
-  caché, reste à côté et rien ne le supprime jamais. Inévitable au moment
-  où le processus meurt ; on pourrait nettoyer les restes anciens au
-  passage suivant dans le même dossier, ou au moins les nommer dans la
-  documentation.
+- [ ] **Un `fyp` ou une fenêtre tués pendant une écriture laissent leur
+  fichier temporaire** (consigné le 6 décembre 2026, session v0.5.1-C1,
+  par le testeur, D6 ; étendu à la fenêtre le 15 décembre 2026, session
+  v0.5.1-C2, testeur, D4). Le fichier visé garde ses octets, mais
+  `.<nom>.<processus>-<n>.fyp-tmp` (caché sous Unix seulement) reste à
+  côté et rien ne le supprime jamais : 1,5 Go dans l'essai de la fenêtre.
+  Un dossier où l'on peut créer mais pas supprimer (ACL) le garde même
+  après un échec propre. Inévitable au moment où le processus meurt ; on
+  pourrait nettoyer les restes des processus morts au passage suivant
+  dans le même dossier. `app/README.md` le dit.
 - [ ] **`fyp … --force` ne garde ni le propriétaire ni les liens
   physiques du fichier remplacé** (consigné le 6 décembre 2026, session
   v0.5.1-C1, par le testeur, tour 1 ; réduit le 10 décembre 2026). Le
@@ -467,7 +441,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   sticky), pas son propriétaire, et un autre lien physique vers l'ancien
   garde l'ancien contenu. Que `--force` remplace aussi un fichier en
   lecture seule est décidé (Martin, 10 décembre 2026 : forcer, c'est
-  remplacer) et dit dans l'aide de l'option.
+  remplacer) et dit dans l'aide de l'option ; vrai sous Unix, pas encore
+  sous Windows (voir « `fyp … --force` ne remplace pas un fichier en
+  lecture seule sous Windows »).
 - [ ] **Le test des propositions WebAssembly désactivées ne prouve pas
   le retrait de `GC_TYPES`** (consigné le 6 décembre 2026, relecture de la
   session v0.5.1-C1). Retirer `.difference(WasmFeatures::GC_TYPES)` de
@@ -479,26 +455,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   régression future de Wasmtime, ils ne prouvent pas la configuration
   actuelle. Piste : un test qui compare les fonctions validées par le
   moteur à `ALLOWED_PROPOSALS`.
-- [ ] **Remplacer un fichier en lecture seule sous Windows peut laisser le
-  temporaire** (consigné le 6 décembre 2026, relecture de la session
-  v0.5.1-C1, non vérifié faute de Windows). `carried_permissions` recopie
-  l'attribut lecture seule de l'ancien fichier sur le temporaire avant le
-  renommage (`crates/fyp-cli/src/output.rs`). Sous Windows, le renommage
-  par-dessus une cible en lecture seule échoue, et la suppression d'un
-  temporaire en lecture seule peut échouer, ce qui laisserait
-  `.<nom>.<pid>-<n>.fyp-tmp`. Comme l'attribut est posé avant le premier
-  octet (tour 1 de la relecture), vérifier aussi que l'écriture par le
-  descripteur déjà ouvert et `sync_all` passent encore. À vérifier en
-  v0.5.1-C2 sur le PC, avant que la fenêtre reprenne la fonction.
-- [ ] **Les gardes d'écriture ignorent un `startxref` relocalisé**
-  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0 ; réduit le
-  6 décembre 2026, session v0.5.1-C1 : `write_result` et `fyp rewrite`
-  dans la CLI, `revalidate` de l'hôte refusent désormais un résultat dont
-  `Document::relocated_startxref` n'est pas `None`). Restent les gardes de
-  la fenêtre : `Session::save`, `Session::split`, `rotate` et la fusion ne
-  refusent qu'un résultat reconstruit (`reconstructed()`) ; un writer qui
-  décalerait `startxref` de moins de 512 octets y écrirait un fichier
-  « not sound » sans un mot. Session v0.5.1-C2.
 - [ ] **`fyp-host` demande toujours `wasmtime = "48.0.2"`** (consigné le
   3 octobre 2026, en montant Wasmtime à 48.0.5 pour cinq avis RustSec).
   Seul `Cargo.lock` écarte les versions touchées : `cargo update -p
@@ -878,3 +834,77 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   relecteur). `fuzz/fuzz_targets/navigation.rs` jette les résultats de
   `outline` et `links` ; ajouter un `assert!` sur chaque `Target::Uri`
   rendu ferait chercher l'invariant de la session v0.6.0-A2 par le fuzz.
+- [ ] **`fyp … --force` ne remplace pas un fichier en lecture seule sous
+  Windows** (consigné le 6 décembre 2026, relecture de la session
+  v0.5.1-C1 ; vérifié et précisé le 15 décembre 2026, session v0.5.1-C2,
+  sur le PC). `fyp merge … -o essai.pdf --force` vers un `essai.pdf` en
+  lecture seule répond « écriture impossible (Accès refusé. (os error 5)) ;
+  le fichier existant n'a pas été modifié » : le renommage ne passe pas
+  par-dessus un fichier en lecture seule sous Windows. Le fichier garde ses
+  octets et aucun `.essai.pdf.*.fyp-tmp` ne reste (la crainte de l'entrée
+  d'origine ne se vérifie pas), mais la décision du 10 décembre 2026
+  (forcer, c'est remplacer, même un fichier en lecture seule) ne tient pas
+  sous Windows. La fenêtre a la correction dans sa copie
+  (`settle_replacing`, `app/src/output.rs` : l'attribut ôté juste avant le
+  renommage, remis s'il échoue, posé sur le nouveau fichier ensuite) ;
+  `crates/fyp-cli/src/output.rs` doit la reprendre, avec le test
+  `a_read_only_file_is_replaced_once_confirmed_and_stays_read_only`, qui
+  tourne aussi sous Windows.
+- [ ] **Un alias UNC du même disque contourne la protection du fichier
+  ouvert et du dernier fichier enregistré** (consigné le 15 décembre 2026,
+  session v0.5.1-C2, par le testeur, D2). Une extraction vers
+  `\\localhost\C$\…\doc.pdf` quand le document est `C:\…\doc.pdf` est
+  écrite : `fs::canonicalize` rend `\\?\UNC\localhost\C$\…` d'un côté et
+  `\\?\C:\…` de l'autre, deux chemins canoniques différents. Windows
+  demande avant de remplacer, rien n'est donc silencieux. Même famille que
+  « Deux liens physiques vers le fichier ouvert », même remède :
+  l'identité du fichier (volume et index). Test le jour venu :
+  `extracting_never_replaces_the_file_open_through_a_unc_alias`.
+- [ ] **Un nom de sortie avec flux de données alternatif laisse un fichier
+  vide en disant le contraire** (consigné le 15 décembre 2026, session
+  v0.5.1-C2, par le testeur, D3). `fyp pages extract mixed12.pdf 1 -o
+  ads.pdf:s` répond « aucun fichier n'a été créé » mais laisse `.ads.pdf`
+  (0 octet) : le temporaire `.ads.pdf:s.<pid>-0.fyp-tmp` est compris comme
+  un flux d'un fichier `.ads.pdf`, et la suppression n'enlève que le flux.
+  Même défaut dans `app/src/output.rs`, mais inaccessible depuis la
+  fenêtre (le sélecteur refuse `:`). Piste : refuser sous Windows un nom
+  de cible qui contient `:`, dans les deux `output.rs`
+  (`a_target_name_with_a_stream_is_refused_and_leaves_nothing`).
+- [ ] **Un fichier caché remplacé devient visible, et le temporaire n'est
+  pas caché sous Windows** (consigné le 15 décembre 2026, session
+  v0.5.1-C2, par le testeur, D5). `settle_replacing`
+  (`app/src/output.rs`) ne reporte que la lecture seule ; l'attribut caché
+  est perdu, dans la fenêtre comme dans la CLI. Le point initial du
+  temporaire ne le cache que sous Unix : la décision 1 de v0.5.1-C
+  (« caché par son nom ») ne vaut pas sous Windows. Piste : reporter
+  `FILE_ATTRIBUTE_HIDDEN` et le poser sur le temporaire, sans `unsafe`
+  ni dépendance si possible (`a_hidden_file_replaced_stays_hidden`).
+- [ ] **Sous Windows, un fichier remplacé perd son ACL explicite, et son
+  temporaire suit celle du dossier** (consigné le 15 décembre 2026,
+  relecture de la session v0.5.1-C2, non vérifié). `open_temporary` et
+  `carried_permissions` (`app/src/output.rs`, `crates/fyp-cli/src/output.rs`)
+  ne reportent les droits que sous Unix. Sous Windows, le temporaire
+  hérite de l'ACL du dossier, et `std::fs::rename` garde la sienne : un
+  document restreint à son propriétaire dans un dossier partagé
+  deviendrait lisible par les autres comptes, pendant l'écriture puis
+  après. Pendant Windows du D3 de C1. Piste : recopier le descripteur de
+  sécurité (sans `unsafe` ni dépendance, reste à trouver) ou passer par
+  `ReplaceFileW`. Test : `replacing_a_file_keeps_its_explicit_acl`,
+  Windows seulement, ACL posée par `icacls`.
+- [ ] **Remplacer un fichier en lecture seule change la cible avant le
+  renommage** (consigné le 15 décembre 2026, relecture de la session
+  v0.5.1-C2). `settle_replacing` (`app/src/output.rs`) ôte l'attribut
+  lecture seule de l'ancien fichier juste avant le renommage et le remet
+  si celui-ci échoue : une fenêtre tuée entre les deux laisse l'ancien
+  fichier intact mais accessible en écriture, ce qui contredit à la marge
+  « le renommage final est le seul moment où la cible change »
+  (`docs/sessions/v0.5.1-C.md`, « Pour le relecteur »). Piste : poser
+  `FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE` quand un renommage le
+  permettra sans `unsafe`.
+- [ ] **La documentation de la CLI dit encore son temporaire « caché »**
+  (consigné le 15 décembre 2026, relecture de la session v0.5.1-C2,
+  tour 1). `docs/architecture.md`, section de la ligne de commande
+  (« fichier temporaire caché du même dossier »), est faux sous Windows,
+  où le point initial ne cache rien. Écrire « dont le nom commence par un
+  point (caché sous Unix seulement) », comme l'en-tête de
+  `app/src/output.rs`.

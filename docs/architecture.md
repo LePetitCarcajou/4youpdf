@@ -547,16 +547,31 @@ installeur et une archive portable. Répartition :
   noyau. `session.rs` ouvre le fichier par `Document::open_with_password`,
   liste les pages par `ops::pages` (taille et rotation pour une vignette
   vide au bon format, avant l'image) et enregistre par
-  `ops::extract_pages`, après relecture du résultat. Une extraction passe
-  par le même appel et la même relecture, mais refuse, avant de rien
-  construire, d'écrire sur le fichier du document ouvert : quand le fichier
-  choisi existe, les deux chemins sont comparés une fois rendus canoniques
-  par le système (`fs::canonicalize`). Un découpage reçoit une liste
-  d'indices de pages par partie, des tranches de l'ordre affiché, et les
-  écrit chacune par `ops::extract_pages` dans le dossier choisi ; il ne
-  remplace jamais un fichier : les noms sont confrontés au dossier, toutes
-  les parties construites et relues sans réparation avant la première
-  écriture, et chaque fichier créé par `create_new`. Une rotation passe
+  `ops::extract_pages`, après relecture du résultat, qui ne doit ni
+  reconstruire la table ni la chercher ailleurs qu'à l'adresse de
+  `startxref` (`unsound`). Chaque fichier choisi par l'utilisateur est
+  écrit par `output.rs`, copie de celui de la CLI : un temporaire du
+  même dossier, vidé sur le disque, qui prend le nom de la cible en une
+  étape ; un échec laisse l'ancien fichier octet pour octet et le message
+  le dit. Un fichier en lecture seule dont Windows a confirmé le
+  remplacement est remplacé et reste en lecture seule. Le chemin du
+  document est gardé absolu dès l'ouverture, et le dernier fichier écrit
+  par `Enregistrer sous…` est retenu. Une extraction passe par le même
+  appel et la même relecture, mais refuse, avant de rien construire,
+  d'écrire sur le fichier du document ouvert ou sur le dernier fichier
+  enregistré : quand le fichier choisi existe, les deux chemins sont
+  comparés une fois rendus canoniques par le système (`fs::canonicalize`),
+  sinon par leurs formes absolues, sans tenir compte de la casse sous
+  Windows ; si l'on ne peut pas conclure, l'écriture est refusée. Un
+  découpage reçoit une liste d'indices de pages par partie, des tranches
+  de l'ordre affiché, et les écrit chacune par `ops::extract_pages` dans le
+  dossier choisi ; il ne remplace jamais un fichier : les noms sont
+  confrontés au dossier et aux deux fichiers protégés, toutes les parties
+  construites et relues avant la première écriture, et chaque fichier
+  écrit par `output.rs` sous un nom encore libre (un lien physique, qui
+  refuse un fichier apparu entre-temps). Seuls le disque ou un tel
+  fichier peuvent alors l'arrêter au milieu : les parties déjà écrites
+  restent, complètes, et le message les compte. Une rotation passe
   par `ops::rotate` : le document gardé en mémoire est réécrit, relu sans
   réparation (et en clair s'il était chiffré), puis rendu et enregistré
   tel quel. Elle nomme l'ouverture qu'elle vise et n'est jamais appliquée

@@ -289,7 +289,8 @@ ici).
 | Fichier | Rôle |
 |---|---|
 | `src/main.rs` | commandes exposées à l'interface : ouvrir, fermer, état du rendu, fichier passé en ligne de commande, rendre une page, faire pivoter des pages, fusionner à la suite les pages choisies d'autres fichiers, enregistrer, découper en plusieurs fichiers, dialogues de fichiers et de dossier, modifications non enregistrées déclarées, fermeture de la fenêtre ; ouverture de la fenêtre (profil WebView2 d'une copie portable) ; fermeture refusée et portée à l'interface tant que le document est déclaré modifié ; message et arrêt si WebView2 manque ; script d'initialisation qui ferme le menu contextuel natif en release, variable de débogage de WebView2 retirée en release |
-| `src/session.rs` | le document ouvert vu par `fyp-core` : pages, réparation, chiffrement ; rotation par `ops::rotate` et fusion par `ops::merge_selected`, qui réécrivent le document gardé en mémoire, chaque fichier à fusionner compté dès qu'il est choisi, puis ouvert et vérifié de nouveau, ignoré et signalé s'il ne s'ouvre pas, ses pages prises telles que choisies ; enregistrement et extraction par `ops::extract_pages`, l'extraction jamais sur le fichier du document ouvert ; découpage par le même appel, une partie par fichier, nommées et écrites sans jamais en remplacer une qui existe |
+| `src/output.rs` | écriture d'un fichier choisi par l'utilisateur, entière ou pas du tout : temporaire du même dossier (`.<nom>.….fyp-tmp`), vidé sur le disque, puis renommé (copie de celle de la CLI, qui remplace aussi un fichier en lecture seule sous Windows) |
+| `src/session.rs` | le document ouvert vu par `fyp-core` : pages, réparation, chiffrement ; rotation par `ops::rotate` et fusion par `ops::merge_selected`, qui réécrivent le document gardé en mémoire, chaque fichier à fusionner compté dès qu'il est choisi, puis ouvert et vérifié de nouveau, ignoré et signalé s'il ne s'ouvre pas, ses pages prises telles que choisies ; enregistrement et extraction par `ops::extract_pages`, l'extraction jamais sur le fichier du document ouvert ni sur le dernier fichier enregistré ; découpage par le même appel, une partie par fichier, nommées et écrites sans jamais en remplacer une qui existe |
 | `src/lib.rs` | la cible bibliothèque de `fyp-app`, réduite au rendu (`render`), pour que les tests de `tests/` lancent le service contre le vrai exécutable |
 | `src/render.rs` | images des pages (vignettes, vue d'une page), côté fenêtre : lance le processus de rendu, lui envoie le document puis les demandes une à une, vérifie ses réponses, l'arrête et le relance quand il meurt, se tait ou ment, refuse la page qui le fait tomber deux fois, coupe le rendu après trop de relances, l'arrête à la fermeture ; sous Windows, le met dans un Job Object qui l'arrête avec la fenêtre ; le gardien, qui l'arrête au-delà de son plafond de mémoire ; où chercher la bibliothèque (voir « Processus de rendu », ADR 0008) |
 | `src/render/memory.rs` | ce que le processus de rendu occupe en mémoire, lu par le système : mémoire engagée sous Windows, `/proc/<pid>/status` sous Linux |
@@ -353,7 +354,20 @@ ici).
 - `Enregistrer sous…` (Ctrl+S) écrit le fichier choisi, relu avant d'être
   annoncé ; le nom proposé est celui du fichier d'origine suivi de
   `-modifié`. Le fichier d'origine n'est remplacé que si on le choisit comme
-  destination.
+  destination. Le fichier est écrit d'abord sous un nom temporaire du même
+  dossier (`.<nom>.<processus>-<n>.fyp-tmp`, que le point initial ne cache
+  pas sous Windows), vidé sur le disque, puis
+  prend son nom en une seule étape : une écriture qui échoue (disque plein,
+  fichier tenu ouvert par un autre programme) laisse l'ancien fichier tel
+  qu'il était, et le bandeau le dit (« … ; le fichier existant n'a pas été
+  modifié ») ; le temporaire est alors supprimé. Il peut rester dans de
+  rares cas : un arrêt brutal de l'application pendant l'écriture
+  (processus tué, coupure de courant), un support retiré, un dossier qui
+  permet de créer un fichier mais pas de le supprimer ; rien ne le
+  supprime ensuite (`docs/backlog-technique.md`). Le fichier visé, lui,
+  garde toujours ses anciens octets. Un fichier en lecture seule dont
+  Windows a confirmé le remplacement est remplacé, et reste en lecture
+  seule. Extraire et découper écrivent de la même façon.
 - Un document qui porte des modifications non enregistrées est marqué
   « — modifié » après son nom dans la barre d'outils, et rien ne les perd
   sans demander : fermer la fenêtre ou ouvrir un autre fichier pose la
@@ -805,7 +819,8 @@ enregistrement, avec son argument `extract` : la même liste d'indices de
 pages passée à `ops::extract_pages`, le même fichier relu avant d'être
 annoncé. Deux choses la distinguent d'un enregistrement : l'interface ne
 retient pas le fichier écrit comme point d'enregistrement (`history.ts`), et
-le côté Rust refuse d'écrire sur le fichier du document ouvert.
+le côté Rust refuse d'écrire sur le fichier du document ouvert, ou sur le
+dernier fichier écrit par `Enregistrer sous…`.
 
 - **Le fichier du document ouvert n'est jamais remplacé par une
   extraction.** Choisi dans le sélecteur, Windows demande s'il faut
@@ -818,8 +833,28 @@ le côté Rust refuse d'écrire sur le fichier du document ouvert.
   document pour intact. Le même fichier atteint par un autre chemin (autres
   majuscules, détour par `dossier\..`, lien symbolique) est reconnu : quand
   le fichier choisi existe, les deux chemins sont comparés une fois rendus
-  canoniques par le système (`fs::canonicalize`). Deux liens physiques vers
-  un même fichier restent deux chemins (`docs/backlog-technique.md`).
+  canoniques par le système (`fs::canonicalize`). Quand l'un des deux ne se
+  rend pas canonique (un disque virtuel où Windows ne donne pas le chemin
+  final d'un fichier), leurs formes absolues sont comparées sans tenir
+  compte de la casse ; si elles diffèrent, on ne peut pas conclure, et
+  l'extraction est refusée. C'est aussi le cas quand le fichier protégé
+  n'est plus là où il était (déplacé ou renommé, peut-être vers le nom
+  choisi) et que le fichier choisi existe ; un nouveau fichier, lui, est
+  toujours écrit. Le bandeau nomme alors le fichier choisi, puis le
+  document : « impossible de vérifier que « autre.pdf » n'est pas le
+  fichier du document ouvert (« rapport.pdf ») … ». Le chemin du document est
+  gardé absolu dès l'ouverture : un document ouvert par un chemin relatif
+  en ligne de commande reste le même fichier quand un sélecteur change
+  ensuite le dossier courant. Deux liens physiques vers un même fichier
+  restent deux chemins (`docs/backlog-technique.md`).
+- **Le dernier fichier enregistré n'est jamais remplacé par une
+  extraction**, pour la même raison : après `Enregistrer sous…` vers
+  `B.pdf`, la fenêtre tient le travail pour enregistré ; une extraction
+  vers `B.pdf` l'aurait réduit aux pages extraites sans que rien ne le
+  dise. Elle est refusée de même (« « B.pdf » est le fichier tout juste
+  enregistré, qu'une extraction ne remplace jamais … »). Un nouvel
+  `Enregistrer sous…` vers un autre fichier libère `B.pdf` ; une
+  extraction, elle, ne compte pas comme un enregistrement.
 - **Un autre fichier existant est remplacé**, comme par `Enregistrer
   sous…`, une fois accepté dans la question de Windows ; un fichier qui
   n'existe pas encore est créé. `Enregistrer sous…`, lui, peut toujours
@@ -856,11 +891,24 @@ aussi : le découpage est un geste de la grille.
   d'après les pages de chaque partie : `docs/backlog-ui.md`.)
 - **Aucun fichier existant n'est remplacé.** Les noms sont d'abord
   confrontés au dossier ; si l'un est pris, rien n'est écrit et le bandeau
-  nomme les fichiers en travers (trois au plus, le reste compté). Chaque
-  fichier est ensuite créé par `create_new`, qui refuse en une seule
-  opération un fichier apparu entre-temps. Toutes les parties sont
-  construites et relues sans réparation avant que la première ne soit
-  écrite : une partie que le noyau refuse laisse le dossier tel quel.
+  nomme les fichiers en travers (trois au plus, le reste compté). Une
+  partie qui porterait le nom du fichier du document ouvert ou du dernier
+  fichier enregistré est refusée avec les mots de l'extraction, qui
+  conseillent alors un autre dossier : le nom des parties vient du
+  document. Toutes les
+  parties sont construites et relues sans réparation avant que la première
+  ne soit écrite : une partie que le noyau refuse laisse le dossier tel
+  quel. Chaque fichier est ensuite écrit comme un enregistrement, et ne
+  prend son nom que s'il est encore libre (un lien physique, qui refuse en
+  une seule opération un fichier apparu entre-temps).
+- **Un découpage arrêté au milieu** ne peut plus l'être que par le disque
+  (plein, retiré) ou par un fichier apparu entre la vérification des noms
+  et l'écriture. Les parties déjà écrites restent, chacune complète ; la
+  partie en cours ne laisse rien, ni temporaire ; les suivantes ne sont pas
+  écrites. Le bandeau les compte : « découpage arrêté : 2 parties sur 6
+  déjà écrites, complètes, dans D:\\… ; « doc_partie-03.pdf » : écriture
+  impossible (…) ». Arrêté à la première partie, il dit qu'aucun fichier
+  n'a été écrit.
 - Un refus, quel qu'il soit — « 0 », un nombre qui n'en est pas un, plus de
   pages que le document n'en a, un nom déjà pris — s'affiche **dans le
   bandeau**, qui reste ouvert : c'est le dossier ou le nombre qui doit
