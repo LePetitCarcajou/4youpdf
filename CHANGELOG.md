@@ -6,6 +6,100 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
+## [0.5.1] — 15 décembre 2026
+
+Un palier : la dette de la rampe v0.5.0 soldée, le rendu isolé et les
+écritures sûres (`docs/paliers.md`). Il contient aussi la lecture des
+signets et des liens par le noyau et la ligne de commande, préparation de
+la rampe v0.6.0, sans effet dans la fenêtre.
+
+### Ajouts
+
+- **core :** le module `navigation` lit les signets (`outline`) et les
+  liens d'une page (`links`), avec leur cible : une page et sa vue, une
+  adresse http, https ou mailto, ou le nom de ce qui n'est pas suivi. Les
+  destinations nommées sont résolues ; la lecture est tolérante et bornée,
+  et n'ouvre jamais rien (ADR 0006).
+- **cli :** `fyp outline` et `fyp links` affichent les signets et les
+  liens, caractères de contrôle remplacés, sans jamais ouvrir une adresse.
+
+### Corrections
+
+- **app :** PDFium dessine les pages dans un processus à part, le
+  travailleur de rendu (ADR 0008) : un plantage, un débordement de pile ou
+  un dessin sans fin du moteur ne fait plus tomber la fenêtre ni le
+  travail non enregistré. La fenêtre ne fait pas confiance au travailleur :
+  chaque longueur annoncée est bornée avant toute allocation, et la
+  fenêtre encode elle-même le PNG. Sous Windows, le travailleur meurt avec
+  la fenêtre ; sa mémoire est surveillée et il est arrêté au-delà de 1 Gio
+  plus trois fois la taille du document. La barre d'état suit l'état du
+  rendu après chaque page qui échoue.
+- **app :** enregistrer, extraire et découper écrivent chaque fichier en
+  entier ou pas du tout, par un fichier temporaire du même dossier qui
+  prend ensuite le nom de la cible ; un échec laisse l'ancien fichier
+  intact. Un fichier en lecture seule dont Windows a confirmé le
+  remplacement est remplacé et reste en lecture seule. Une extraction ou
+  un découpage ne remplace jamais le dernier fichier enregistré, ni le
+  fichier ouvert, et refuse quand il ne peut pas vérifier qu'il ne s'agit
+  pas de l'un d'eux.
+- **app :** un build compilé depuis le dépôt cherche PDFium dans
+  `app/pdfium/` avant le dossier de l'exécutable ; un build empaqueté ne
+  cherche qu'à côté de lui.
+- **cli :** chaque fichier écrit par `fyp` l'est en entier ou pas du
+  tout, et un fichier existant n'est remplacé qu'avec `--force`, refusé
+  sinon avant tout calcul. Avec `--force`, un fichier en lecture seule est
+  remplacé aussi, sous Windows comme sous Unix, et le reste.
+- **core :** une page citée deux fois à une extraction, une suppression
+  ou une rotation est refusée en la comptant à partir de 1
+  (`Error::DuplicatePage`, variante nouvelle : changement cassant pour un
+  `match` exhaustif).
+- **core :** la reconstruction d'un fichier hostile reste proportionnelle
+  à sa taille : chaque objet d'un flux d'objets n'est essayé qu'une fois
+  comme catalogue, un flux d'objets est relu sur la tranche que le
+  balayage a acceptée, et la recherche d'un mot-clé `stream` reste dans
+  son objet. Trois fichiers de 1 à 3 Mo prenaient de 37 s à plus de
+  5 minutes.
+- **core :** une adresse de lien n'est rendue qu'en ASCII visible, le
+  reste encodé en pourcentage (ISO 32000-2, 12.6.4.8) : l'adresse montrée
+  est celle qui serait suivie.
+- **host :** le bac à sable des modules refuse les propositions
+  WebAssembly dont aucun module n'a besoin (GC, appels terminaux, mémoires
+  multiples…), et la revalidation refuse une réécriture dont le
+  `startxref` manque sa table. `fyp-host` passe en 0.3.0 : il refuse des
+  modules qu'il acceptait.
+
+### Sécurité
+
+- **deps :** Wasmtime passe de 48.0.5 à 48.0.10 puis 48.0.11, pour
+  trente-huit avis RustSec, dont quelques-uns atteignaient le bac à sable des
+  modules ; `cookie` 0.18.3, `url` 2.5.9, `serde_json` 1.0.157 et
+  `pin-project-lite` 0.2.19 suivent chacun un avis ou un retrait.
+- **build :** `cargo deny` refuse les clients HTTP, TLS et WebSocket dans
+  le produit, et clippy les sockets de la bibliothèque standard
+  (ADR 0006). L'avis « non maintenu » de chrono, qui n'arrive que par
+  pdfium-render, est ignoré avec sa raison.
+- **ci :** les avis de sécurité sont vérifiés chaque nuit sur main
+  (`advisories.yml`), et plus seulement au push suivant.
+
+### Documentation
+
+- ADR 0008 : le rendu dans un processus à part, son protocole, ses bornes
+  et ses mesures.
+- `docs/charte.md` : ce qui garantit chaque promesse du projet.
+- `docs/paliers.md` : le tag d'un palier nomme exactement la version du
+  workspace, comme celui d'une rampe ; `tools/check_version.py` l'exige.
+- `docs/feuille-de-route.md`, `docs/architecture.md`, `app/README.md` et
+  `README.md` : l'état à 0.5.1.
+
+### Tests
+
+- Des scripts pilotent la vraie fenêtre par son port de débogage et
+  restent dans `tools/ui_smoke/` : le travailleur de rendu, l'écriture des
+  fichiers, l'extraction et le découpage ; `tools/release_smoke.ps1` lit le
+  titre et la version d'un build release.
+- La table `tests/fixtures/page-ranges-once.tsv` est lue par la fenêtre
+  comme par la ligne de commande ; une cible de fuzz `navigation`.
+
 ## [0.5.0] — 3 octobre 2026
 
 Une rampe : les outils de pages complets depuis la fenêtre, à savoir choisir
