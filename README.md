@@ -75,7 +75,7 @@ signed.
 
 ## State
 
-Version 0.5.0. What exists:
+Version 0.5.1. What exists:
 
 - **Core** (`fyp-core`, `fyp-crypto`): reading of cross-reference tables
   (classic, in streams, hybrid, `/Prev` chain), of object streams and of the
@@ -102,9 +102,11 @@ Version 0.5.0. What exists:
   thumbnails or one at a time in full size, reorder them, rotate them, delete
   them, add pages chosen from other files, at the end or before a page,
   undo and redo, save the result; extract the selected pages to a new
-  file, and split the document into several files. The pages are drawn
-  by PDFium (ADR 0005, in French), in a separate, bounded process: a crash
-  on a hostile file does not close the window (ADR 0008, in French).
+  file, and split the document into several files. Every file is written
+  whole or not at all, and an extraction or a split never replaces the
+  file open or the file just saved. The pages are drawn by PDFium
+  (ADR 0005, in French), in a separate, bounded process: a crash on a
+  hostile file does not close the window (ADR 0008, in French).
 - **Windows packaging**: an NSIS installer and a portable archive, unsigned,
   built by `tools/package_app.py`.
 

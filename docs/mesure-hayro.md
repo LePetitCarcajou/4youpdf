@@ -77,12 +77,12 @@ Conditions à lever avant de basculer :
      PDFium dessine en 0,53 s, et 80 s pour `pdfjs/issue16263.pdf`, contre
      2,2 s.
 
-   Dans l'application, le fil de rendu vit dans le processus de la fenêtre. Il
-   faut au moins trois choses : donner à hayro la réécriture du noyau pour tout
-   fichier réparé, borner le temps d'un dessin, et pouvoir l'abandonner. Au
-   mieux, isoler le rendu dans un processus à part ou dans la sandbox
-   WebAssembly, où hayro compile. Chaque cas devient une fixture et un test
-   (CLAUDE.md).
+   Dans l'application, le rendu tourne depuis le palier v0.5.1 dans un
+   processus à part, qui borne le temps d'un dessin, l'abandonne et se
+   relance après une panne (ADR 0008) : hayro y aurait sa place. Il faut
+   encore donner à hayro la réécriture du noyau pour tout fichier réparé ;
+   la sandbox WebAssembly, où hayro compile, resterait une isolation plus
+   forte. Chaque cas devient une fixture et un test (CLAUDE.md).
 3. **Une garde de non-régression active.** hayro est en version 0.x, avec un
    seul auteur déclaré dans ses manifestes. Chaque montée de version doit donc
    passer le banc, avec des seuils par page mesurés contre hayro sur le runner

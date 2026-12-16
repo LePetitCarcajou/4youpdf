@@ -17,28 +17,24 @@ minimum Rust:
   it builds with, for the authors of modules.
 
 Without argument, checks the versions and prints the version of the
-workspace. With --tag, also checks that the tag is a release tag of that
-workspace, under the two kinds of release of docs/paliers.md:
+workspace. With --tag, also checks that the tag names that version exactly,
+for both kinds of release of docs/paliers.md:
 
-- a rampe adds features and takes the next minor version. Its tag ends in
-  .0, and it must name the version of the workspace exactly: v0.4.0 on a
-  workspace at 0.4.0, and nothing else.
+- a rampe adds features and takes the next minor version, v0.4.0;
 - a palier adds nothing: it settles the debt of the rampe it follows and
-  takes the next patch. The version of the workspace may stay where that
-  rampe left it, so the tag has only to share its major and its minor, with
-  a patch that does not go back below that of the workspace: v0.3.4 passes
-  on a workspace at 0.3.3 as on one at 0.3.4, v0.3.1 and v0.5.1 do not.
+  takes the next patch, v0.4.1. Its workspace advances to that patch too
+  (decision of 20 September 2026, made a rule of this tool at the palier
+  v0.5.1): v0.5.1 passes on a workspace at 0.5.1, and on no other.
 
-The tags up to v0.3.3 came before this method (docs/paliers.md): their
-patches above 0 are not paliers.
+The tags up to v0.3.3 came before this method (docs/paliers.md), and the
+Release v0.3.4 is the only one whose files do not carry its number.
 
-Either way the value printed is the version of the workspace, never that of
-the tag, because that is the version the build carries: a package names its
-files with it (tools/package_app.py) and tauri-build writes it into the
-properties of the executable. A palier tag above the workspace therefore
-ships files that do not carry its number. The release workflow runs the
-check before building anything (job version-check); tools/package_app.py
-imports it and applies the same check before packaging.
+The value printed is the version of the workspace, which the tag then
+equals: a package names its files with it (tools/package_app.py) and
+tauri-build writes it into the properties of the executable. The release
+workflow runs the check before building anything (job version-check);
+tools/package_app.py imports it and applies the same check before
+packaging.
 
 With --rust-version, checks the rule of the rust-versions and prints the
 minimum Rust of the product, or that of CRATE: the CI jobs msrv-product and
@@ -74,9 +70,9 @@ RUST_VERSION = re.compile(r"\d+\.\d+(\.\d+)?")
 
 # A version, and the tag that names a release of it: three plain numbers,
 # no pre-release suffix and no leading zero. The workflow triggers on every
-# `v*` tag, so this is the only gate: a tag the rule of check_tag cannot
-# classify (v0.4, v0.4.0-rc1, v0.3.04) is refused rather than guessed at,
-# that rule turning on the patch alone.
+# `v*` tag, so this is the only gate: a tag of another form (v0.4,
+# v0.4.0-rc1, v0.3.04) is refused rather than guessed at, the tag having to
+# name the version of the workspace exactly.
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
 
@@ -128,56 +124,27 @@ def _numbers(version, what):
 
 
 def check_tag(tag, root=ROOT):
-    """The version of the workspace, if `tag` names a release of it.
+    """The version of the workspace, if `tag` names it exactly.
 
-    Which rule applies is read off the patch of the tag (docs/paliers.md):
-    a patch of 0 is the tag of a rampe, which adds features, so the
-    workspace carries the version its tag names and the two must be equal;
-    any other patch is the tag of a palier, which adds nothing, so the
-    workspace may still carry the version of the rampe that palier follows
-    and the tag has only to share its major and minor without going back
-    below its patch.
-
-    Returns the version of the workspace, not that of the tag: see the
-    module docstring on what a package names its files with.
+    A rampe (patch 0) and a palier (patch above 0) follow the same rule
+    (docs/paliers.md, "Nommage"): the workspace carries the version its tag
+    names, so that the files of the release carry it too.
     """
     version = workspace_version(root)
     workspace = _numbers(version, "Cargo.toml: [workspace.package] version")
     if not tag.startswith("v") or VERSION.fullmatch(tag[1:]) is None:
         raise VersionError(
             f"tag {tag} is not of the form vMAJOR.MINOR.PATCH, with three plain numbers: "
-            "the rule of docs/paliers.md reads the patch of the tag, and this project "
-            "gives a release no other kind of tag"
+            "this project gives a release no other kind of tag"
         )
     named = _numbers(tag[1:], "tag")
-    if named[2] == 0:
-        # A rampe: it added the features of this version, so the workspace
-        # carries it and the tag names it, both parts of the same bump.
-        if named != workspace:
-            raise VersionError(
-                f"tag {tag} ends in .0, so it is the tag of a rampe (docs/paliers.md), "
-                f"which adds features: the workspace must carry the version such a tag "
-                f"names, and [workspace.package] version is {version}, whose tag is "
-                f"v{version}"
-            )
-    else:
-        # A palier: it added nothing, so the workspace may still carry the
-        # version of the rampe it follows. Same series, and no going back.
-        if named[:2] != workspace[:2]:
-            raise VersionError(
-                f"tag {tag} has a patch above 0, so it is the tag of a palier "
-                f"(docs/paliers.md), which settles the debt of the rampe "
-                f"v{named[0]}.{named[1]}.0: its major and its minor must be those of "
-                f"the workspace, {workspace[0]}.{workspace[1]}, not "
-                f"{named[0]}.{named[1]} ([workspace.package] version is {version})"
-            )
-        if named[2] < workspace[2]:
-            raise VersionError(
-                f"tag {tag} has a patch above 0, so it is the tag of a palier "
-                f"(docs/paliers.md): its patch may stay ahead of the workspace, which "
-                f"a palier does not have to advance, but never go back below it, and "
-                f"[workspace.package] version is {version}"
-            )
+    if named != workspace:
+        kind = "a rampe" if named[2] == 0 else "a palier"
+        raise VersionError(
+            f"tag {tag} is the tag of {kind} (docs/paliers.md), and a release tag must "
+            f"name the version of the workspace exactly: [workspace.package] version is "
+            f"{version}, whose tag is v{version}"
+        )
     return version
 
 
@@ -214,8 +181,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--tag",
-        help="Git tag of the release: vX.Y.0 names the version of the workspace exactly, "
-        "vX.Y.Z above it shares its major and minor without going back (docs/paliers.md)",
+        help="Git tag of the release, which must name the version of the workspace exactly "
+        "(docs/paliers.md)",
     )
     mode.add_argument(
         "--rust-version",
