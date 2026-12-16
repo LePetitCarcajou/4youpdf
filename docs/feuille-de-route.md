@@ -76,28 +76,38 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.3.4 | palier | Release publiant de vrais binaires, CI épinglée, actionlint, fuzz étendu (0 crash / ~1,3 M exécutions), signalement privé de vulnérabilités — plus palette ambre, icône du carcajou, panneau F4, zoom, raccourcis navigateur neutralisés, avertissement avant perte |
 | v0.4.0 | rampe | Fusion multi-documents depuis l'interface, vignettes alignées quelle que soit l'orientation, marqueur « — DEV » dans le titre, README/CONTRIBUTING en anglais |
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
-| **v0.5.0** | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
-| v0.5.1 | palier, en cours | Fait : reconstruction d'un fichier hostile en temps linéaire, PDFium dans un processus de rendu à part et borné, écriture atomique dans la CLI (avec refus de remplacer un fichier sans `--force`), puis dans la fenêtre (C2). Reste : la clôture et le tag |
-| v0.6.0 | rampe, en cours | Fait : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Reste : la fenêtre (B, sur le PC) |
+| v0.5.0 | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
+| **v0.5.1** | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
+| v0.6.0 | rampe, en cours | Fait, et publié avec v0.5.1 : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Reste : la fenêtre (B, sur le PC) |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
 18 septembre 2026, portent le numéro de leur release. `release.yml` appelle
 désormais `tools/check_version.py --tag`, et depuis v0.4.1 la version du
-workspace avance au patch du palier (`docs/paliers.md`, « Nommage ») : la
-récidive est empêchée des deux côtés.
+workspace avance au patch du palier ; depuis le palier v0.5.1, l'outil
+refuse tout tag qui ne nomme pas exactement cette version
+(`docs/paliers.md`, « Nommage ») : la récidive est empêchée des deux
+côtés.
 
 ### Dettes connues, par ordre de gravité
 
 1. **Dette WASM** : compilation de module non bornée, modules non signés.
    Acceptable tant qu'aucun module tiers n'est installable depuis un
    fichier. → palier obligatoire avant le bloc C.
+2. **Processus de rendu aux droits de l'utilisateur : isolé, pas encore
+   sandboxé.** Un défaut de PDFium exploité ne fait plus tomber la fenêtre
+   et ne donne la main que sur ce processus, mais celui-ci lit et écrit
+   encore les fichiers de l'utilisateur. → à faire avant d'annoncer un
+   rendu sandboxé, ou sur un rapport de vulnérabilité de PDFium
+   exploitable (`docs/backlog-technique.md`, « Restreindre les droits du
+   processus de rendu ») ; voir § 7.
 
 Soldées au palier v0.4.1 : la WebView non durcie, qui avait une CSP mais
 trop permissive (ADR 0007), et la documentation fausse. Soldée au palier
 v0.5.1 (sessions A et B, 3 et 4 octobre 2026) : PDFium dans le processus
 principal, où un crash sur un fichier hostile tuait l'application ; il
-tourne désormais dans un processus de rendu à part (ADR 0008).
+tourne désormais dans un processus de rendu à part (ADR 0008), ce qui
+laisse la dette n° 2.
 
 ## 4. Ce que promet la 1.0 (critères de sortie)
 
@@ -124,7 +134,8 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 **Sécurité — aucune dette connue à la sortie**
 - [x] WebView durcie (CSP, capabilities minimales, DevTools absents en
       release) : fait au palier v0.4.1, ADR 0007.
-- [ ] Rendu isolé dans un processus séparé.
+- [x] Rendu isolé dans un processus séparé : fait au palier v0.5.1,
+      ADR 0008 (ses droits restent ceux de l'utilisateur : § 3, dette n° 2).
 - [ ] Compilation des modules bornée, modules signés et vérifiés hors ligne.
 - [ ] Fuzzing continu en CI ; politique de sécurité publiée (versions suivies).
 
@@ -183,31 +194,17 @@ Session A (19 septembre 2026) : WebView durcie, ADR 0007. Session B
   le relit sans réparation ; checklist manuelle des trois gestes
   (`docs/sessions/v0.5.0-cloture-rapport.md`).
 
-### v0.5.1 — Palier « rendu isolé et écritures sûres » (3 sessions)
-- Session A, faite le 3 octobre 2026 : PDFium dans un processus enfant (le même exécutable, en mode
-  travailleur), protocole à trames bornées, bitmap brut encodé en PNG par
-  le processus de la fenêtre, relance après un plantage ou un délai
-  dépassé ; ADR 0008.
-- Session B, faite le 4 octobre 2026 : bornes du processus de rendu (mémoire, arrêt avec la
-  fenêtre), chargement de la bibliothèque PDFium durci, temps de rendu
-  mesurés avant et après.
-- Session C : les dettes de la rampe v0.5.0 qui perdent des données ou
-  trompent l'utilisateur : écriture atomique (fenêtre et CLI), refus
-  d'écrire sur le dernier fichier enregistré, refus robuste du fichier
-  ouvert, pages citées à partir de 1 dans les messages.
-  Découpée le 6 décembre 2026 : C1 (CLI, noyau, hôte, dans le cloud),
-  C2 (la fenêtre, sur le PC de Martin). C1 faite le 6 décembre 2026 :
-  la CLI écrit ses fichiers de façon atomique et refuse d'en remplacer un
-  sans `--force`, les messages citent les pages à partir de 1, l'hôte
-  refuse les propositions WebAssembly inutilisées. C2 faite le
-  15 décembre 2026 : la fenêtre écrit de même chaque fichier, protège le
-  dernier fichier enregistré comme le fichier ouvert, garde le chemin du
-  document absolu, et ses gardes refusent un `startxref` relocalisé.
-- Fin : tuer le processus de rendu depuis le Gestionnaire des tâches ne
-  ferme pas la fenêtre et le rendu reprend ; temps de rendu médians au
-  plus 15 % au-dessus de ceux de v0.5.0 là où le dessin dépasse 100 ms par
-  page, au plus 10 ms au-dessus ailleurs (critère revu le 3 octobre 2026,
-  ADR 0008, « Mesures ») ; grille de sortie de palier cochée.
+### v0.5.1 — Palier « rendu isolé et écritures sûres » : fait
+Sessions recover, A et B (octobre 2026) : reconstruction d'un fichier
+hostile en temps linéaire, PDFium dans un processus de rendu à part,
+borné en mémoire et arrêté avec la fenêtre (ADR 0008). Sessions C1
+(6 décembre 2026) et C2 (15 décembre 2026) : écriture atomique dans la
+CLI et dans la fenêtre, dernier fichier enregistré protégé, pages citées
+à partir de 1, propositions WebAssembly inutilisées refusées. Clôture
+(15 décembre 2026) : grille de sortie (`docs/sessions/v0.5.1-cloture-rapport.md`),
+tag égal à la version du workspace exigé par l'outil, avis de sécurité
+vérifiés chaque nuit, `fyp-host` 0.3.0 ; le palier porte aussi la lecture
+des signets et des liens de v0.6.0-A et A2.
 
 ### v0.6.0 — Rampe « navigation » (2 sessions)
 - Noyau : lire les signets (`/Outlines`) et les annotations de lien
@@ -335,6 +332,7 @@ le processus de rendu.
 | OCR en 1.0 ou 1.x ? | Proposé : 1.x (dépend du bloc A et des modules natifs) | Après le bloc A |
 | PAdES : signer en 1.0 ? | Proposé : valider seulement en 1.0, signer en 1.x | Avant le bloc D |
 | Impression | Rendu PDFium vers l'impression du système, ou autre | ADR au début du bloc B |
+| Restreindre les droits du processus de rendu pour la 1.0 ? | Bac à sable du système (jeton restreint sous Windows, espaces de noms sous Linux) ou 1.x | Avant le bloc E |
 
 Tranché au palier v0.4.1 : un ADR garde le numéro de jalon qu'il citait,
 daté et suivi du bloc de ce document qui le remplace.

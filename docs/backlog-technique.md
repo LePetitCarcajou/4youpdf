@@ -398,20 +398,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `app/ui/src/split.ts` (rampe v0.5.0, session B) sont en français, alors
   que `CLAUDE.md` veut les commentaires en anglais ; le reste de ces deux
   fichiers l'est.
-- [ ] **Aucun script de `tools/ui_smoke/` ne couvre l'extraction de la
-  sélection ni le découpage** (consigné le 3 octobre 2026, à la clôture de
-  la rampe v0.5.0). Le seul script, `merge_pages.py` (session C), pilote la
-  fusion par pages ; de l'extraction, il ne vérifie que le refus d'écrire
-  sur le fichier ouvert et le remplacement d'un autre fichier, et du
-  découpage, que son bandeau cède la place à celui de la fusion. Les
-  dix-sept vérifications CDP de l'extraction et du découpage (session B,
-  `docs/sessions/v0.5.0-B-rapport.md`, § 6) ont été faites par un script
-  que le dépôt ne garde pas : ces deux gestes ne se revérifient qu'à la
-  main, par la checklist de la clôture. Réduit le 15 décembre 2026
-  (session v0.5.1-C2) : `save_extract_split.py` vérifie comment
-  enregistrer, extraire et découper écrivent (fichiers protégés, lecture
-  seule, cible verrouillée) ; restent les bandeaux et l'aperçu du
-  découpage, et la sélection qu'extrait une extraction.
 - [ ] **`tools/bench_host` retient Wasmtime en 48.0.2** (consigné le
   3 octobre 2026, en montant Wasmtime à 48.0.5 pour cinq avis RustSec).
   Son `Cargo.toml` épingle `wasmparser = "=0.254.0"`, « Wasmtime's
@@ -441,9 +427,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   sticky), pas son propriétaire, et un autre lien physique vers l'ancien
   garde l'ancien contenu. Que `--force` remplace aussi un fichier en
   lecture seule est décidé (Martin, 10 décembre 2026 : forcer, c'est
-  remplacer) et dit dans l'aide de l'option ; vrai sous Unix, pas encore
-  sous Windows (voir « `fyp … --force` ne remplace pas un fichier en
-  lecture seule sous Windows »).
+  remplacer) et dit dans l'aide de l'option ; vrai sous Unix, et sous
+  Windows depuis la clôture du palier v0.5.1.
 - [ ] **Le test des propositions WebAssembly désactivées ne prouve pas
   le retrait de `GC_TYPES`** (consigné le 6 décembre 2026, relecture de la
   session v0.5.1-C1). Retirer `.difference(WasmFeatures::GC_TYPES)` de
@@ -470,19 +455,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `fix(deps): update wasmtime…` sous « Corrections ». Ajouter un groupe
   `Sécurité` à `cliff.toml` (par exemple sur `^fix\(deps\)`) ou
   reformuler l'en-tête.
-- [ ] **Le brief v0.5.1-cloture, décision 5, oublie la grille de sortie**
-  (consigné le 3 octobre 2026, à la clôture de la rampe v0.5.0). Quand
-  `check_tag` exigera un tag égal au workspace, la case « Versions
-  cohérentes » de la grille de sortie de `docs/paliers.md`, qui prévoit un
-  workspace resté sous le patch du tag (« le dire dans la PR »), deviendra
-  sans objet : à réécrire avec « Nommage ». Par ailleurs l'en-tête du brief
-  admet `tools/check_version.py` et `.github/workflows/`, tandis que son
-  « Hors périmètre » garde « Tout changement de code de production » sans
-  exception.
-  Brief corrigé le 10 décembre 2026 (fil « Préparer la reprise sur PC ») :
-  sa décision 5 réécrit la case, et son en-tête comme son « Hors
-  périmètre » nomment leurs exceptions. L'entrée se ferme quand la session
-  de clôture l'aura fait.
 - [ ] **La recherche d'une ligne de commentaire coûte jusqu'à 1 024 octets
   par candidat de la reconstruction, hors budget** (consigné le 3 octobre
   2026, session v0.5.1-recover). `recover::on_comment_line` relit
@@ -555,14 +527,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   compile `app/src/render/pdfium.rs` et `app/src/render/png.rs` ; la
   session ne touchait au banc que pour qu'il compile et que ses tests
   passent.
-- [ ] **`docs/mesure-hayro.md` et `docs/feuille-de-route.md` décrivent
-  encore le rendu dans le processus de la fenêtre** (consigné le 3 octobre
-  2026, session v0.5.1-A). La mesure dit, sous sa deuxième condition de
-  bascule, « Dans l'application, le fil de rendu vit dans le processus de
-  la fenêtre » ; la feuille de route garde en tête de ses dettes connues
-  « PDFium dans le processus principal […] un crash tue l'application ».
-  Faux depuis l'ADR 0008 ; le brief de la session ne nommait pas ces deux
-  documents. À reprendre à la clôture du palier v0.5.1.
 - [ ] **Des démarrages ratés lents relancent le travailleur sans fin**
   (consigné le 3 octobre 2026, session v0.5.1-A, testeur D3). Une poignée
   de main muette coûte 10 s : six relances par minute au plus, sous la
@@ -765,6 +729,15 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   noms), cas courant d'un document LaTeX/hyperref. Non mesuré : le temps
   de « Les plus lents » du rapport corpus mêle navigation et round-trip ;
   chronométrer `links` à part avant d'ajouter une lecture par lot.
+  Mesuré le 15 décembre 2026 (clôture du palier v0.5.1) : `fyp links` sur
+  `isartor-6-1-12-t01-fail-a.pdf` (verapdf, 10 000 pages, 4 Mo) prend
+  3 min 18 s en release, contre 0,25 s pour `fyp info`, et le test du
+  corpus le compte en délai dépassé (60 s), le premier depuis la session
+  v0.5.1-recover. Rien de faux, rien ne plante ; la fenêtre de la session
+  v0.6.0-B, qui demandera les liens d'une page à la fois, paierait la
+  liste des pages à chaque page affichée. Test le jour venu : un document
+  synthétique de 10 000 pages dont les liens se lisent sous une borne de
+  travail, comme les tests de la reconstruction.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
   2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
   `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
@@ -796,6 +769,17 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   rapport avant de décider s'il faut la suivre), et
   vérifier qu'aucun fichier ne passe en délai dépassé (`TimedOut`) depuis
   que la navigation est lue.
+  Mesuré le 15 décembre 2026 (clôture du palier v0.5.1, 4 529 fichiers,
+  bornes inchangées) : 4 484 fichiers lus, 3 108 avec des signets, 140
+  avec des liens ; au plus 58 signets dans un fichier
+  (`pdfjs/freeculture.pdf`, borne 100 000), 4 niveaux d'imbrication
+  (`qpdf/xref-compressed-in-compressed.pdf`, borne 64), 32 768 liens dans
+  un fichier (`pdfjs/bug1978317.pdf`, sans borne). Cibles non suivies :
+  `no target` 14 595, `missing page` 94, `unknown named destination` 89,
+  `/GoToE` 39, `/JavaScript` 22, `/Named` 21, `/SetOCGState` 10, les
+  autres actions au plus 5 chacune. Un fichier passe en délai dépassé : voir
+  « `navigation::links` relit l'arbre des pages et l'arbre de noms à
+  chaque appel ».
 - [ ] **Dépendances déclarées sans usage** (consigné le 10 décembre 2026,
   fil « Nettoyer le dépôt »). Cargo 1.100 signale que `fyp-conformance`
   déclare `fyp-core` sans l'utiliser, et que la dépendance de workspace
@@ -834,22 +818,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   relecteur). `fuzz/fuzz_targets/navigation.rs` jette les résultats de
   `outline` et `links` ; ajouter un `assert!` sur chaque `Target::Uri`
   rendu ferait chercher l'invariant de la session v0.6.0-A2 par le fuzz.
-- [ ] **`fyp … --force` ne remplace pas un fichier en lecture seule sous
-  Windows** (consigné le 6 décembre 2026, relecture de la session
-  v0.5.1-C1 ; vérifié et précisé le 15 décembre 2026, session v0.5.1-C2,
-  sur le PC). `fyp merge … -o essai.pdf --force` vers un `essai.pdf` en
-  lecture seule répond « écriture impossible (Accès refusé. (os error 5)) ;
-  le fichier existant n'a pas été modifié » : le renommage ne passe pas
-  par-dessus un fichier en lecture seule sous Windows. Le fichier garde ses
-  octets et aucun `.essai.pdf.*.fyp-tmp` ne reste (la crainte de l'entrée
-  d'origine ne se vérifie pas), mais la décision du 10 décembre 2026
-  (forcer, c'est remplacer, même un fichier en lecture seule) ne tient pas
-  sous Windows. La fenêtre a la correction dans sa copie
-  (`settle_replacing`, `app/src/output.rs` : l'attribut ôté juste avant le
-  renommage, remis s'il échoue, posé sur le nouveau fichier ensuite) ;
-  `crates/fyp-cli/src/output.rs` doit la reprendre, avec le test
-  `a_read_only_file_is_replaced_once_confirmed_and_stays_read_only`, qui
-  tourne aussi sous Windows.
 - [ ] **Un alias UNC du même disque contourne la protection du fichier
   ouvert et du dernier fichier enregistré** (consigné le 15 décembre 2026,
   session v0.5.1-C2, par le testeur, D2). Une extraction vers
@@ -893,7 +861,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   Windows seulement, ACL posée par `icacls`.
 - [ ] **Remplacer un fichier en lecture seule change la cible avant le
   renommage** (consigné le 15 décembre 2026, relecture de la session
-  v0.5.1-C2). `settle_replacing` (`app/src/output.rs`) ôte l'attribut
+  v0.5.1-C2). `settle_replacing` (`app/src/output.rs`, et
+  `crates/fyp-cli/src/output.rs` depuis la clôture du palier) ôte l'attribut
   lecture seule de l'ancien fichier juste avant le renommage et le remet
   si celui-ci échoue : une fenêtre tuée entre les deux laisse l'ancien
   fichier intact mais accessible en écriture, ce qui contredit à la marge
@@ -901,10 +870,69 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   (`docs/sessions/v0.5.1-C.md`, « Pour le relecteur »). Piste : poser
   `FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE` quand un renommage le
   permettra sans `unsafe`.
-- [ ] **La documentation de la CLI dit encore son temporaire « caché »**
-  (consigné le 15 décembre 2026, relecture de la session v0.5.1-C2,
-  tour 1). `docs/architecture.md`, section de la ligne de commande
-  (« fichier temporaire caché du même dossier »), est faux sous Windows,
-  où le point initial ne cache rien. Écrire « dont le nom commence par un
-  point (caché sous Unix seulement) », comme l'en-tête de
-  `app/src/output.rs`.
+- [ ] **Passer les sélecteurs de fichiers natifs dans le build de
+  développement** (consigné le 15 décembre 2026, clôture du palier
+  v0.5.1). Les scripts de `tools/ui_smoke/` remplacent `pick_save_file`,
+  `pick_folder` et, sauf un scénario de `merge_pages.py`, `pick_merge_files`
+  par un enrobage de `window.__TAURI__.core.invoke` : la boîte de dialogue
+  de Windows elle-même, sa question avant de remplacer un fichier compris,
+  ne se vérifie qu'à la main. Un moyen de les passer (variable
+  d'environnement lue par un build de développement seulement, par
+  exemple) toucherait au code de production : c'est une décision
+  d'architecture, à cadrer par un ADR quand la checklist d'une session ne
+  contient plus que des sélecteurs natifs.
+- [ ] **Un clic gauche puis un clic droit synthétiques sur une vignette
+  ont déplacé une page** (consigné le 15 décembre 2026, clôture du palier
+  v0.5.1, une exécution sur quatre). Dans `tools/ui_smoke/extract_split.py`,
+  `page.click` puis `page.click(…, button="right")` sur la même vignette,
+  puis un clic sur `Extraire la sélection…` du menu contextuel : la page a
+  été déposée ailleurs dans la grille, comme si le `pointerup` du clic
+  gauche n'avait pas terminé le glisser (`endDrag`, `app/ui/src/main.ts`),
+  et le document s'est retrouvé modifié. Le script fait désormais le clic
+  droit seul. Non reproduit à la main ; à vérifier : un `pointerup` perdu
+  sous CDP seulement, ou un glisser qui peut rester ouvert pour de vrai.
+- [ ] **`tools/ui_smoke/extract_split.py` n'extrait ni ne découpe après
+  un déplacement ou une suppression** (consigné le 15 décembre 2026,
+  clôture du palier v0.5.1, testeur, D3). Le script extrait une sélection
+  dans l'ordre d'origine, sans page tournée, et ne découpe qu'après une
+  rotation : une extraction qui suivrait l'ordre du fichier plutôt que
+  celui de la grille, ou perdrait `/Rotate`, passerait. Le code est juste
+  (sondes du testeur : `[("P5",0),("P3",90),("P6",0)]` après un
+  déplacement et une rotation ; `[["P5","P1"],["P3","P4"],["P6"]]` après
+  un déplacement et une suppression). Ajouter les scénarios « extraction
+  after a move and a rotation » et « cut after a move and a deletion ».
+- [ ] **Le critère de fin du palier v0.5.1 se rejoue à la main en
+  release** (consigné le 15 décembre 2026, clôture du palier v0.5.1,
+  testeur, D4). `tools/release_smoke.ps1` ne vérifie que le titre et la
+  version. Tuer le travailleur pendant qu'il dessine (le processus
+  `fyp-app.exe` lancé avec `--fyp-render-worker`, trouvé par
+  `Get-CimInstance Win32_Process`), constater la fenêtre vivante et un
+  nouveau travailleur, puis tuer la fenêtre et constater la mort du
+  travailleur se scriptent sans port de débogage, avec un PDF lourd
+  fabriqué par le script : les ajouter retirerait ces gestes de la
+  checklist des paliers suivants.
+- [ ] **Le contrôle nocturne des avis peut s'éteindre sans bruit**
+  (consigné le 15 décembre 2026, clôture du palier v0.5.1, testeur).
+  GitHub désactive un workflow planifié après 60 jours sans activité sur
+  le dépôt, et n'envoie l'échec d'une exécution planifiée qu'à la personne
+  qui a modifié le cron en dernier : « signalé le jour même »
+  (`.github/workflows/advisories.yml`) suppose que Martin regarde l'onglet
+  Actions ou reçoit ces courriels. Piste : vérifier à chaque palier que la
+  dernière exécution date de moins d'un jour (grille de sortie), ou ouvrir
+  une issue en cas d'échec.
+- [ ] **Un changement cassant de `fyp-core` voyage dans un patch**
+  (consigné le 15 décembre 2026, clôture du palier v0.5.1, relecteur).
+  `Error::DuplicatePage` (commit `c6d6adc`, `fix(core)!`) entre en 0.5.1,
+  alors que Cargo tient 0.5.0 → 0.5.1 pour compatible : un module qui
+  embarque `fyp-core = "0.5"` et fait un `match` exhaustif cesserait de
+  compiler sur une simple mise à jour. Sans effet tant que `fyp-core` n'est
+  pas publié ; à trancher dans `docs/paliers.md`, « Nommage », avant qu'un
+  auteur de module ne dépende de `fyp-core` (`#[non_exhaustive]` sur
+  `Error`, ou un palier qui interdit les changements cassants).
+- [ ] **`tools/release_smoke.ps1` lit `target/release/fyp-app.exe`, pas le
+  `4YouPDF.exe` livré** (consigné le 15 décembre 2026, clôture du palier
+  v0.5.1, relecteur). La grille de sortie (`docs/paliers.md`, « Versions
+  cohérentes ») nomme les propriétés de `4YouPDF.exe` ; le script vérifie
+  l'exécutable d'avant l'empaquetage. Piste : un `-Exe` pointé sur
+  l'archive portable dépaquetée par `tools/package_app.py`, ou une étape
+  qui la dépaquette.

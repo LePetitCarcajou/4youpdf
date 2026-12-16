@@ -11,7 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 10 décembre 2026, version 0.5.0 du workspace.
+État au 15 décembre 2026, version 0.5.1 du workspace (clôture du palier
+v0.5.1).
 
 ## 1. Libre et gratuit, pour toujours
 
@@ -89,8 +90,9 @@ fermée qui ne voit que ce que l'hôte lui donne.
   à part du logiciel (ADR 0002, ADR 0003) : un auteur n'a pas à suivre
   chaque version de 4YouPDF.
 - L'hôte (`fyp-host`) exécute chaque module dans le bac à sable Wasmtime,
-  avec des limites de temps, de mémoire et de taille de sortie. Un module
-  tiers n'est jamais du code natif.
+  avec des limites de temps, de mémoire et de taille de sortie. Il refuse
+  les propositions WebAssembly dont aucun module n'a besoin (depuis
+  `fyp-host` 0.3.0). Un module tiers n'est jamais du code natif.
 - Permissions déclarées dans le `manifest.toml` du module
   (`docs/plugin-manifest.md`) ; une permission que l'hôte ne sait pas
   encore accorder fait refuser le module plutôt que de le lancer à moitié.

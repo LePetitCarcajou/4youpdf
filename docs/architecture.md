@@ -237,7 +237,8 @@ depuis le palier v0.5.1). Chaque commande qui écrit (`rewrite`, `merge`,
 `pages`, chaque partie de `split`, `run … -o`) refuse un fichier qui
 existe déjà, sauf avec `--force` ; le refus nomme le fichier et l'option,
 et arrive avant tout calcul. Les octets vont dans un fichier temporaire
-caché du même dossier (`.<nom>.<processus>-<compteur>.fyp-tmp`), vidé sur
+du même dossier dont le nom commence par un point (caché sous Unix
+seulement, `.<nom>.<processus>-<compteur>.fyp-tmp`), vidé sur
 le disque (`sync_all`), qui prend ensuite le nom de la cible en une seule
 étape : un renommage avec `--force`, un lien physique sans (il échoue si
 le nom vient d'apparaître ; sur un système de fichiers sans liens, le nom
@@ -245,7 +246,9 @@ est revérifié puis renommé). Jusque-là, la cible garde ses octets ; un
 échec supprime le fichier temporaire et le message dit que le fichier
 existant n'a pas été modifié, ou qu'aucun fichier n'a été créé. Le fichier
 remplacé passe ses droits au nouveau (sauf setuid, setgid et sticky), dès sa
-création sous Unix ; un lien symbolique donné comme cible est suivi (avec
+création sous Unix ; sous Windows, un fichier en lecture seule remplacé
+avec `--force` l'est aussi, et le nouveau reste en lecture seule (depuis la
+clôture du palier v0.5.1) ; un lien symbolique donné comme cible est suivi (avec
 `--force`, le fichier vers lequel il mène est remplacé et le lien reste), et
 un lien sans cible est refusé. Deux plages de `fyp split` qui donneraient la
 même partie sont refusées avant toute écriture.
@@ -509,7 +512,13 @@ qpdf 639, veraPDF 2908), build release : 4472 round-trips complets (4394
 sans reconstruction, 78 après reconstruction), 44 refus à l'ouverture,
 13 round-trips en échec, aucune panique ni délai. Chaque fichier restant a
 été classé, Poppler (`pdftotext`) servant d'arbitre : il n'extrait rien
-d'aucun d'eux sans mot de passe.
+d'aucun d'eux sans mot de passe. Relevé du 15 décembre 2026 (clôture du
+palier v0.5.1), avec la lecture des signets et des liens : 4471
+round-trips complets, 44 refus, 13 échecs, aucune panique, et un délai
+dépassé, `isartor-6-1-12-t01-fail-a.pdf` (10 000 pages), dont les liens
+lus page par page coûtent le carré du nombre de pages
+(`docs/backlog-technique.md`, « `navigation::links` relit l'arbre des
+pages et l'arbre de noms à chaque appel »).
 
 | Limite | Fichiers | Nature |
 |---|---:|---|
@@ -535,13 +544,15 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.5.0 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.5.1 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait
 aussi la sélection vers un nouveau fichier et découpe le document en
-plusieurs fichiers, sans toucher au document affiché ; pour Windows, un
-installeur et une archive portable. Répartition :
+plusieurs fichiers, sans toucher au document affiché, chaque fichier écrit
+en entier ou pas du tout ; PDFium dessine les pages dans un processus à
+part (ADR 0008) ; pour Windows, un installeur et une archive portable.
+Répartition :
 
 - **Côté Rust (`app/src/`)**, la seule partie qui touche au disque et au
   noyau. `session.rs` ouvre le fichier par `Document::open_with_password`,
