@@ -1,7 +1,8 @@
 //! Writing a file the user named: never half written, never replaced
 //! without `--force`.
 //!
-//! The bytes go to a hidden temporary file of the same directory, are
+//! The bytes go to a temporary file of the same directory, its name
+//! starting with a dot (which hides it on Unix, not under Windows), are
 //! flushed to the disk (`sync_all`), then take the name of the target in a
 //! single step. Until that step the target keeps its old bytes; after it,
 //! it holds the new ones whole. A failure on the way removes the
@@ -70,7 +71,10 @@ fn write_with(
         let mut file = open_temporary(&temporary, previous.as_ref())?;
         // The replaced file's permissions carry over exactly (a file
         // readable by its owner only stays so), before the first byte:
-        // the umask may have narrowed them at creation.
+        // the umask may have narrowed them at creation. Under Windows they
+        // are only the read-only attribute, set once the new file has its
+        // name (`settle_replacing`).
+        #[cfg(unix)]
         if let Some(previous) = &previous {
             file.set_permissions(carried_permissions(previous))?;
         }
@@ -78,7 +82,7 @@ fn write_with(
         file.sync_all()?;
         drop(file);
         if force {
-            std::fs::rename(&temporary, path)?;
+            settle_replacing(&temporary, path, previous.as_ref())?;
         } else {
             settle_without_replacing(&temporary, path)?;
         }
@@ -109,17 +113,13 @@ fn write_with(
     }
 }
 
-/// The permissions of a replaced file that its replacement takes: all of
-/// them, except, on Unix, the set-user-ID, set-group-ID and sticky bits,
-/// which a document has no use for.
+/// The permissions of a replaced file that its replacement takes, on
+/// Unix: all of them, except the set-user-ID, set-group-ID and sticky
+/// bits, which a document has no use for.
+#[cfg(unix)]
 fn carried_permissions(previous: &std::fs::Metadata) -> std::fs::Permissions {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::Permissions::from_mode(previous.permissions().mode() & 0o777)
-    }
-    #[cfg(not(unix))]
-    previous.permissions()
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::Permissions::from_mode(previous.permissions().mode() & 0o777)
 }
 
 /// Create the temporary file, new. On Unix, when it replaces a file, it
@@ -153,6 +153,40 @@ impl From<io::Error> for Failure {
     }
 }
 
+/// Give `temporary` the name `path`, replacing the file there, which was
+/// `previous`. Under Windows a rename does not go over a read-only file:
+/// the attribute is taken off the old file just before, put back if the
+/// rename fails, and set on the new file after it, so that the file stays
+/// read-only as the user left it (the same as app/src/output.rs).
+fn settle_replacing(
+    temporary: &Path,
+    path: &Path,
+    previous: Option<&std::fs::Metadata>,
+) -> io::Result<()> {
+    let read_only = cfg!(windows) && previous.is_some_and(|p| p.permissions().readonly());
+    if !read_only {
+        return std::fs::rename(temporary, path);
+    }
+    set_read_only(path, false)?;
+    if let Err(e) = std::fs::rename(temporary, path) {
+        let _ = set_read_only(path, true);
+        return Err(e);
+    }
+    // The new bytes are in place whatever happens now: a file left
+    // writable is not worth an error that would say nothing was written.
+    let _ = set_read_only(path, true);
+    Ok(())
+}
+
+/// Set or clear the read-only attribute of `path`, the other permissions
+/// as they are.
+fn set_read_only(path: &Path, read_only: bool) -> io::Result<()> {
+    let mut permissions = std::fs::metadata(path)?.permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(read_only);
+    std::fs::set_permissions(path, permissions)
+}
+
 /// Give `temporary` the name `path` unless `path` exists. A hard link is
 /// made in one step and fails on an existing name; on a file system
 /// without hard links (FAT, some network shares), the name is checked
@@ -175,8 +209,8 @@ fn settle_without_replacing(temporary: &Path, path: &Path) -> Result<(), Failure
 const NAME_KEPT: usize = 32;
 
 /// `.<name>.<process>-<counter>.fyp-tmp`, beside `path`, `<name>` cut to
-/// [`NAME_KEPT`] characters: hidden by its
-/// leading dot, unique to this process and this write, and in the same
+/// [`NAME_KEPT`] characters: hidden by its leading dot where the system
+/// hides such names, unique to this process and this write, and in the same
 /// directory, so that renaming it does not cross a file system.
 fn temporary_path(path: &Path) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -358,6 +392,50 @@ mod tests {
         let mode = std::fs::metadata(&target).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o444);
         assert_eq!(names(&dir), ["locked.pdf"]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The same under every system, through the read-only attribute: under
+    /// Windows a rename does not go over a read-only file, which `--force`
+    /// replaced only once `settle_replacing` took the attribute off.
+    #[test]
+    fn force_replaces_a_file_with_the_read_only_attribute_which_it_keeps() {
+        let dir = scratch("read-only-attribute");
+        let target = dir.join("locked.pdf");
+        std::fs::write(&target, b"old bytes").unwrap();
+        set_read_only(&target, true).unwrap();
+        assert!(write_atomic(&target, b"new bytes", false).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old bytes");
+        write_atomic(&target, b"new bytes", true).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new bytes");
+        assert!(std::fs::metadata(&target).unwrap().permissions().readonly());
+        assert_eq!(names(&dir), ["locked.pdf"]);
+        set_read_only(&target, false).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A read-only file held open by another program: the rename fails,
+    /// and the file is back as it was, bytes and read-only attribute.
+    #[cfg(windows)]
+    #[test]
+    fn a_read_only_file_that_cannot_be_replaced_stays_read_only() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = scratch("read-only-held");
+        let target = dir.join("locked.pdf");
+        std::fs::write(&target, b"old bytes").unwrap();
+        set_read_only(&target, true).unwrap();
+        let held = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&target)
+            .unwrap();
+        let result = write_atomic(&target, b"new bytes", true);
+        drop(held);
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"old bytes");
+        assert!(std::fs::metadata(&target).unwrap().permissions().readonly());
+        assert_eq!(names(&dir), ["locked.pdf"]);
+        set_read_only(&target, false).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

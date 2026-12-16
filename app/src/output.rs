@@ -10,11 +10,13 @@
 //! ones whole. A failure on the way removes the temporary file and leaves
 //! the target as it was.
 //!
-//! Two differences with the command line. The window has no `--force`:
+//! One difference with the command line: the window has no `--force`.
 //! Windows asks before a file chosen in « Enregistrer sous… » is replaced,
-//! and that answer is `replace`; a cut replaces nothing. And a read-only
-//! file that the user agreed to replace is replaced under Windows too,
-//! where a rename cannot go over a read-only file (see [`write_atomic`]).
+//! and that answer is `replace`; a cut replaces nothing. A read-only file
+//! that the user agreed to replace is replaced under Windows too, where a
+//! rename cannot go over a read-only file (see [`write_atomic`]): written
+//! here first, at session v0.5.1-C2, then taken back into the command line
+//! when the palier v0.5.1 closed.
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
