@@ -15,8 +15,8 @@ permissions:
 # `toolchain` input.
 jobs:
   # Nothing is built unless the tag is a release tag of this workspace: the
-  # tag of a rampe names its version exactly, the tag of a palier shares its
-  # major and minor without going back (docs/paliers.md), and the product
+  # tag of a rampe or of a palier names its version exactly
+  # (docs/paliers.md), and the product
   # crates take that version (tools/check_version.py, the check that
   # tools/package_app.py --tag applies again before packaging).
   version-check:

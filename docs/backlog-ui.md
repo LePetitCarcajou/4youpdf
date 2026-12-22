@@ -407,3 +407,11 @@ la liste une fois fait.
   encore comme une autre adresse. Mettre l'hôte en évidence dans le
   bandeau de la session v0.6.0-B (ADR 0004 : aperçu de l'effet avant
   application).
+- [ ] **Le bandeau du découpage n'annonce rien quand le nombre de pages
+  par fichier dépasse le document** (consigné le 15 décembre 2026, clôture
+  du palier v0.5.1, par `tools/ui_smoke/extract_split.py`). Sur un document
+  de six pages, le champ vaut 10 par défaut : l'aperçu reste vide, et le
+  refus (« Le document n'a que 6 pages… ») n'apparaît qu'en cliquant
+  `Découper…`. ADR 0004 veut l'aperçu de l'effet avant application : dire
+  le refus en place de l'aperçu, ou proposer par défaut un nombre que le
+  document permet.
