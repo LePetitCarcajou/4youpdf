@@ -23,6 +23,9 @@ import {
   onRenderFailure,
   onFileDrop,
   openDocument,
+  openLink,
+  outline,
+  pageLinks,
   pickFolder,
   pickMergeFiles,
   pickOpenFile,
@@ -32,7 +35,9 @@ import {
   saveDocument,
   setWindowTitle,
   splitDocument,
+  type Bookmark,
   type Candidate,
+  type Destination,
   type DocumentInfo,
   type SourceReport,
 } from "./api.js";
@@ -50,6 +55,7 @@ import {
   type MergeRefusal,
   type Row,
 } from "./merge.js";
+import { follow, indent, type Follow } from "./navigation.js";
 import { attemptOpen, choices, NoticeBoard, type Leaving, type Notice, type NoticeKind } from "./notices.js";
 import { browserShortcut, stopsHere } from "./shortcuts.js";
 import { cutPoints, describeParts, parseEvery, splitAt, splitDone, splitEvery } from "./split.js";
@@ -106,6 +112,10 @@ const ui = {
   viewerZoomOut: element<HTMLButtonElement>("viewer-zoom-out"),
   viewerZoomLevel: element<HTMLButtonElement>("viewer-zoom-level"),
   viewerZoomIn: element<HTMLButtonElement>("viewer-zoom-in"),
+  outlineToggle: element<HTMLButtonElement>("outline-toggle"),
+  outline: element<HTMLElement>("outline"),
+  outlineList: element<HTMLElement>("outline-list"),
+  linkBar: element<HTMLElement>("link-bar"),
 };
 
 interface State {
@@ -118,6 +128,12 @@ interface State {
   /// document (ADR 0004): it stays as it is from one page to the next, from
   /// one opening of the view to the next, and for another document.
   panel: boolean;
+  /// The bookmarks of the document on screen; empty when it has none, or
+  /// while they are read.
+  bookmarks: readonly Bookmark[];
+  /// Whether the panel of bookmarks is shown when there are some (F6,
+  /// button `Signets`): a state of the window, like `panel`.
+  outlineShown: boolean;
 }
 
 const state: State = {
@@ -126,6 +142,8 @@ const state: State = {
   selection: new Set(),
   rendererAvailable: false,
   panel: true,
+  bookmarks: [],
+  outlineShown: true,
 };
 
 const thumbnails = new ThumbnailLoader(ui.gridRoot, THUMB_WIDTH, false, () =>
@@ -159,8 +177,198 @@ const viewer = new PageViewer(
     turning: (page) => state.history?.isTurning(page) === true,
     shown: markShown,
     idle: () => thumbnails.wake(),
+    links: (page) => {
+      const info = state.info;
+      return info === null ? Promise.resolve([]) : pageLinks(info.document, page);
+    },
+    followed: (destination) => followDestination(destination),
   },
 );
+
+// ---------------------------------------------------------------------------
+// Bookmarks: a panel at the left of the window, folded by its button or F6,
+// absent when the document has none (ADR 0004)
+// ---------------------------------------------------------------------------
+
+/// Read the bookmarks of the document `info` opened, and show them.
+async function loadOutline(info: DocumentInfo): Promise<void> {
+  let bookmarks: Bookmark[] = [];
+  let failure: unknown = null;
+  try {
+    bookmarks = await outline(info.document);
+  } catch (e: unknown) {
+    failure = e;
+  }
+  if (state.info !== info) {
+    return;
+  }
+  if (failure !== null) {
+    // A document whose bookmarks cannot be read is shown without them.
+    setStatus(`Signets illisibles : ${errorText(failure)}`);
+  }
+  state.bookmarks = bookmarks;
+  renderOutline();
+}
+
+function errorText(e: unknown): string {
+  const error = asAppError(e);
+  return error.kind === "other" ? error.message : "mot de passe requis";
+}
+
+/// Draw the panel: one line per bookmark, indented by its level; a
+/// bookmark that leads nowhere the window follows is greyed, its reason in
+/// its tooltip.
+function renderOutline(): void {
+  const lines = state.bookmarks.map((bookmark) => {
+    const line = document.createElement("button");
+    line.type = "button";
+    line.setAttribute("role", "listitem");
+    // A title of control characters alone arrives as spaces.
+    line.textContent = bookmark.title.trim() === "" ? "(sans titre)" : bookmark.title;
+    line.style.paddingLeft = `${12 + indent(bookmark.level)}px`;
+    const destination = bookmark.destination;
+    if (destination.kind === "unsupported") {
+      line.classList.add("unsupported");
+      line.setAttribute("aria-disabled", "true");
+      line.title = `${bookmark.title} — non suivi : ${destination.reason}`;
+    } else {
+      line.title =
+        destination.kind === "page"
+          ? `${bookmark.title} — page ${destination.page + 1} du document`
+          : `${bookmark.title} — ${destination.address}`;
+    }
+    line.addEventListener("click", () => followDestination(destination));
+    return line;
+  });
+  ui.outlineList.replaceChildren(...lines);
+  showOutline();
+}
+
+/// Show or hide the panel as `state` says, without drawing its lines again.
+function showOutline(): void {
+  const some = state.bookmarks.length > 0;
+  ui.outlineToggle.hidden = !some;
+  ui.outlineToggle.setAttribute("aria-pressed", String(state.outlineShown));
+  ui.outline.hidden = !some || !state.outlineShown;
+}
+
+/// Show or hide the panel of bookmarks (F6, button `Signets`).
+function toggleOutline(): void {
+  if (state.bookmarks.length === 0) {
+    return;
+  }
+  state.outlineShown = !state.outlineShown;
+  if (!state.outlineShown && ui.outline.contains(document.activeElement)) {
+    (viewer.isOpen ? viewer : ui.grid).focus();
+  }
+  showOutline();
+}
+
+ui.outlineToggle.addEventListener("click", toggleOutline);
+
+// ---------------------------------------------------------------------------
+// Links: a page goes to its place in the order; a web address shows in its
+// banner, which alone opens it, in the browser of the system (ADR 0006)
+// ---------------------------------------------------------------------------
+
+/// Follow a bookmark or a link to `destination`.
+function followDestination(destination: Destination): void {
+  const history = state.history;
+  if (history === null) {
+    return;
+  }
+  const where = follow(destination, history.order);
+  switch (where.kind) {
+    case "go":
+      hideLink();
+      if (viewer.isOpen) {
+        viewer.go(where.position);
+        viewer.focus();
+      } else {
+        openViewer(where.position);
+      }
+      break;
+    case "deleted":
+      setStatus(`La page ${where.page} du document a été supprimée : ce lien ne mène plus nulle part.`);
+      break;
+    case "web":
+      showLink(where);
+      break;
+    case "unsupported":
+      setStatus(`Lien non suivi : ${where.reason}.`);
+      break;
+  }
+}
+
+/// The banner of a web address: the site apart, the whole address, and the
+/// button that alone opens it.
+function showLink(where: Extract<Follow, { kind: "web" }>): void {
+  const box = document.createElement("div");
+  box.className = "notice info";
+  const text = document.createElement("span");
+  const lead = document.createElement("span");
+  lead.textContent = where.site.kind === "mail" ? "Écrire à " : "Ce lien mène à ";
+  const site = document.createElement("span");
+  site.className = "site";
+  site.textContent = where.site.name;
+  text.append(lead, site, document.createTextNode(" : "));
+  const address = document.createElement("span");
+  address.className = "address";
+  address.textContent = where.address;
+  const choices = document.createElement("span");
+  choices.className = "choices";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "primary";
+  open.textContent = where.site.kind === "mail" ? "Ouvrir dans la messagerie" : "Ouvrir dans le navigateur";
+  open.title = `Ouvrir ${where.address} hors de 4YouPDF`;
+  open.addEventListener("click", () => {
+    open.disabled = true;
+    openLink(where.address).then(
+      () => {
+        hideLink(true);
+        setStatus(`${where.site.name} ouvert hors de 4YouPDF.`);
+      },
+      (e: unknown) => {
+        open.disabled = false;
+        notice("error", `Lien non ouvert : ${errorText(e)}`);
+      },
+    );
+  });
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Fermer";
+  close.title = "Fermer sans ouvrir le lien (Échap)";
+  close.addEventListener("click", () => hideLink(true));
+  choices.append(open, close);
+  box.append(text, address, choices);
+  ui.linkBar.replaceChildren(box);
+  if (ui.linkBar.hidden || linkReturn === null) {
+    linkReturn = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  ui.linkBar.hidden = false;
+  close.focus();
+}
+
+/// What had the focus when the banner of a link came: it gets it back.
+let linkReturn: HTMLElement | null = null;
+
+/// Close the banner of a link; with `refocus`, give the focus back to what
+/// had it before (the page shown, a tile, a bookmark).
+function hideLink(refocus = false): void {
+  const back = linkReturn;
+  linkReturn = null;
+  ui.linkBar.hidden = true;
+  ui.linkBar.replaceChildren();
+  if (!refocus) {
+    return;
+  }
+  if (back !== null && back.isConnected && !back.closest("[hidden]")) {
+    back.focus();
+  } else if (viewer.isOpen) {
+    viewer.focus();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Notices and status
@@ -396,6 +604,11 @@ function loaded(info: DocumentInfo): void {
   mergeRequest = null;
   thumbnails.reset(state.rendererAvailable);
   resetViewer();
+  hideLink();
+  // The bookmarks of the document before lead into another file.
+  state.bookmarks = [];
+  renderOutline();
+  void loadOutline(info);
   ui.docName.textContent = info.name;
   void setWindowTitle(`${info.name} — 4YouPDF`);
   ui.empty.hidden = true;
@@ -1148,6 +1361,8 @@ async function runMerge(): Promise<void> {
   }
   renderNotices();
   setStatus(mergeStatus(report.sources));
+  // The outlines of the files merged follow that of the document.
+  void loadOutline(info);
   edited(outcome);
 }
 
@@ -1718,6 +1933,12 @@ window.addEventListener(
 
 document.addEventListener("keydown", (event) => {
   const inField = event.target instanceof HTMLInputElement;
+  // Échap closes the banner of a link first, without opening it.
+  if (event.key === "Escape" && !ui.linkBar.hidden) {
+    event.preventDefault();
+    hideLink(true);
+    return;
+  }
   if (!inField && viewer.handleKey(event)) {
     return;
   }
@@ -1743,6 +1964,11 @@ document.addEventListener("keydown", (event) => {
   } else if (ctrl && event.key.toLowerCase() === "s") {
     event.preventDefault();
     void save();
+  } else if (event.key === "F6" && !ctrl && !event.altKey && !event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) {
+      toggleOutline();
+    }
   } else if (viewer.isOpen) {
     // The keys below edit the grid, which the page view covers or reduces
     // to a panel. There, F4 shows or hides the panel, and Enter on a tile

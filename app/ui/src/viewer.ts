@@ -29,11 +29,19 @@
 // The view tells it which page it shows, and when it has nothing left to
 // draw: the thumbnails of the panel take their turn only then.
 //
+// The links of the page shown lie over its image, invisible until hovered
+// (`app/src/links.rs` gives their areas as fractions of the page shown, so
+// that they follow the zoom by themselves). A click hands the destination
+// to `main.ts`: a page of the order, the banner of a web address, or why it
+// leads nowhere. The view asks for the links of the page on screen only,
+// once, and keeps them while the document stays the same.
+//
 // The number in the caption is the position of the page in the order.
 // Typed over, or typed anywhere in the view, it goes to another page
 // (`pagenumber.ts`).
 
-import { asAppError, renderPage, type PageInfo } from "./api.js";
+import { asAppError, renderPage, type Destination, type PageInfo, type PageLink } from "./api.js";
+import { describe, stayedPut } from "./navigation.js";
 import { pageCaption, pageNumberHelp, pageNumberRefusal, readPageNumber } from "./pagenumber.js";
 import {
   arriveAt,
@@ -84,7 +92,7 @@ const PAGE_OVERLAP = 40;
 /// The keys of the view, in its bar: with the page fitted to the window,
 /// and with a page larger than it.
 const HINT_FITTED =
-  "← → ou molette : page précédente ou suivante · Ctrl+molette : zoom · un numéro puis Entrée : aller à la page · F4 : vignettes · R, Maj+R : pivoter · Échap : retour à la grille";
+  "← → ou molette : page précédente ou suivante · Ctrl+molette : zoom · un numéro puis Entrée : aller à la page · F4 : vignettes · F6 : signets · R, Maj+R : pivoter · Échap : retour à la grille";
 const HINT_ZOOMED =
   "glisser, molette ou flèches : se déplacer dans la page · au bord, page précédente ou suivante · Ctrl+molette : zoom · Ctrl+0 : page entière · Échap : retour à la grille";
 
@@ -132,6 +140,10 @@ export interface ViewerOptions {
   shown(): void;
   /// The view has nothing left to draw for now.
   idle(): void;
+  /// The links of source page `page`, the topmost last.
+  links(page: number): Promise<readonly PageLink[]>;
+  /// A link of the page shown was clicked.
+  followed(destination: Destination): void;
 }
 
 interface Drawn {
@@ -154,11 +166,13 @@ interface Gesture {
 }
 
 /// A drag of the page: the pointer, where it went down, and where the page
-/// was then.
+/// was then. The stage captures the pointer only once it has moved past a
+/// click (`stayedPut`): before, a release on a link is a click on it.
 interface Drag {
   pointerId: number;
   from: Point;
   offset: Point;
+  captured: boolean;
 }
 
 /// Height over width of a page as displayed, `/Rotate` applied; Letter
@@ -196,10 +210,19 @@ export class PageViewer {
   private wheel: Gesture = { last: Number.NEGATIVE_INFINITY, travel: 0, turned: false, turning: true, applied: 0 };
   private zoomWheel: Gesture = { last: Number.NEGATIVE_INFINITY, travel: 0, turned: false, turning: true, applied: 0 };
   private drag: Drag | null = null;
+  /// Whether the last press moved the page: the release that ends it is
+  /// not a click on the link it started on.
+  private dragged = false;
+  /// The links over the page shown, and those of each source page asked
+  /// for so far; `undefined` while being asked for.
+  private readonly linkLayer: HTMLElement;
+  private linksOf = new Map<number, readonly PageLink[] | undefined>();
 
   constructor(elements: ViewerElements, options: ViewerOptions) {
     this.el = elements;
     this.options = options;
+    this.linkLayer = document.createElement("div");
+    this.linkLayer.className = "viewer-links";
     this.resizeObserver = new ResizeObserver(() => this.resized());
     elements.prev.addEventListener("click", () => this.go(this.current - 1));
     elements.next.addEventListener("click", () => this.go(this.current + 1));
@@ -309,6 +332,8 @@ export class PageViewer {
     this.drawn.clear();
     this.failed.clear();
     this.versions.clear();
+    this.linksOf.clear();
+    this.linkLayer.replaceChildren();
     this.el.page.replaceChildren();
   }
 
@@ -320,6 +345,8 @@ export class PageViewer {
     for (const page of turned) {
       this.drawn.delete(page);
       this.failed.delete(page);
+      // Turned, the page puts its links elsewhere.
+      this.linksOf.delete(page);
       this.versions.set(page, this.version(page) + 1);
     }
     const page = this.order[this.current];
@@ -527,8 +554,56 @@ export class PageViewer {
     }
     this.layout();
     this.refreshTurning();
+    this.showLinks(page);
     this.options.shown();
     this.pump();
+  }
+
+  /// The links of source page `page` over it, once known; asked for the
+  /// first time it is shown.
+  private showLinks(page: number): void {
+    this.linkLayer.replaceChildren();
+    if (!this.linksOf.has(page)) {
+      this.linksOf.set(page, undefined);
+      const generation = this.generation;
+      const version = this.version(page);
+      this.options.links(page).then(
+        (links) => {
+          if (generation !== this.generation || version !== this.version(page)) {
+            return;
+          }
+          this.linksOf.set(page, links);
+          if (this.opened && this.order[this.current] === page) {
+            this.showLinks(page);
+          }
+        },
+        // A page whose links cannot be read shows none: it stays readable.
+        () => {
+          if (generation === this.generation && version === this.version(page)) {
+            this.linksOf.set(page, []);
+          }
+        },
+      );
+      return;
+    }
+    for (const link of this.linksOf.get(page) ?? []) {
+      const area = document.createElement("button");
+      area.type = "button";
+      area.className = link.destination.kind === "unsupported" ? "unsupported" : "";
+      const said = describe(link.destination, this.order);
+      area.title = said;
+      area.setAttribute("aria-label", said);
+      area.style.left = `${link.left * 100}%`;
+      area.style.top = `${link.top * 100}%`;
+      area.style.width = `${link.width * 100}%`;
+      area.style.height = `${link.height * 100}%`;
+      area.addEventListener("click", () => {
+        if (!this.dragged) {
+          this.options.followed(link.destination);
+        }
+      });
+      this.linkLayer.append(area);
+    }
   }
 
   /// Size the page: fitted to the stage and enlarged by the zoom, which the
@@ -767,7 +842,7 @@ export class PageViewer {
 
   private display(img: HTMLImageElement): void {
     this.el.page.classList.remove("failed");
-    this.el.page.replaceChildren(img);
+    this.el.page.replaceChildren(img, this.linkLayer);
   }
 
   private message(text: string, failed: boolean): void {
@@ -775,7 +850,7 @@ export class PageViewer {
     span.className = "placeholder";
     span.textContent = text;
     this.el.page.classList.toggle("failed", failed);
-    this.el.page.replaceChildren(span);
+    this.el.page.replaceChildren(span, this.linkLayer);
   }
 
   private resized(): void {
@@ -867,16 +942,26 @@ export class PageViewer {
     if (!this.opened || event.button !== 0 || this.drag !== null) {
       return;
     }
-    if (event.target instanceof Element && event.target.closest("button") !== null) {
+    this.dragged = false;
+    // A link takes hold of the page like the page itself: only a press
+    // that stays put follows it (`dragEnd`).
+    if (
+      event.target instanceof Element &&
+      event.target.closest("button") !== null &&
+      event.target.closest(".viewer-links") === null
+    ) {
       return;
     }
     const over = overflows(this.size, this.room);
     if (!over.x && !over.y) {
       return;
     }
-    this.drag = { pointerId: event.pointerId, from: { x: event.clientX, y: event.clientY }, offset: this.offset };
-    this.el.stage.setPointerCapture(event.pointerId);
-    this.el.stage.classList.add("panning");
+    this.drag = {
+      pointerId: event.pointerId,
+      from: { x: event.clientX, y: event.clientY },
+      offset: this.offset,
+      captured: false,
+    };
   }
 
   /// The page follows the pointer, within bounds, from where it was taken
@@ -886,7 +971,17 @@ export class PageViewer {
     if (drag === null || event.pointerId !== drag.pointerId) {
       return;
     }
-    this.place({ x: drag.offset.x + event.clientX - drag.from.x, y: drag.offset.y + event.clientY - drag.from.y });
+    const dx = event.clientX - drag.from.x;
+    const dy = event.clientY - drag.from.y;
+    if (!drag.captured) {
+      if (stayedPut(dx, dy)) {
+        return;
+      }
+      drag.captured = true;
+      this.el.stage.setPointerCapture(event.pointerId);
+      this.el.stage.classList.add("panning");
+    }
+    this.place({ x: drag.offset.x + dx, y: drag.offset.y + dy });
   }
 
   private dragEnd(event: PointerEvent): void {
@@ -895,6 +990,7 @@ export class PageViewer {
       return;
     }
     this.drag = null;
+    this.dragged = drag.captured;
     this.el.stage.classList.remove("panning");
     if (this.el.stage.hasPointerCapture(event.pointerId)) {
       this.el.stage.releasePointerCapture(event.pointerId);

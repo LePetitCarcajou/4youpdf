@@ -209,6 +209,50 @@ export function splitDocument(parts: number[][], dir: string): Promise<SplitRepo
   return invoke<SplitReport>("split_document", { parts, dir });
 }
 
+/// Where a bookmark or a link leads (`app/src/links.rs`).
+export type Destination =
+  /// A page of the document, 0-based, as the document holds it.
+  | { kind: "page"; page: number }
+  /// A web address, `http`, `https` or `mailto`, which only `openLink`
+  /// opens.
+  | { kind: "web"; address: string }
+  /// Not followed, and why, in French.
+  | { kind: "unsupported"; reason: string };
+
+export interface Bookmark {
+  title: string;
+  /// 0 at the top, 1 for its children...
+  level: number;
+  destination: Destination;
+}
+
+/// A link of a page: its area as fractions of the page as shown, from the
+/// top left, `/Rotate` applied.
+export interface PageLink {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  destination: Destination;
+}
+
+/// The bookmarks of the opening `document`, in reading order.
+export function outline(document: number): Promise<Bookmark[]> {
+  return invoke<Bookmark[]>("outline", { document });
+}
+
+/// The links of `page` (0-based, as the document holds it), the topmost
+/// last.
+export function pageLinks(document: number, page: number): Promise<PageLink[]> {
+  return invoke<PageLink[]>("page_links", { document, page });
+}
+
+/// Open `address` in the browser of the system: the Rust side checks it
+/// again and refuses anything but `http`, `https` and `mailto`.
+export function openLink(address: string): Promise<void> {
+  return invoke<void>("open_link", { address });
+}
+
 export function initialFile(): Promise<string | null> {
   return invoke<string | null>("initial_file");
 }
