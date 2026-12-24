@@ -898,19 +898,27 @@ aussi : le découpage est un geste de la grille.
   document. Toutes les
   parties sont construites et relues sans réparation avant que la première
   ne soit écrite : une partie que le noyau refuse laisse le dossier tel
-  quel. Chaque fichier est ensuite écrit comme un enregistrement, et ne
-  prend son nom que s'il est encore libre (un lien physique, qui refuse en
+  quel. Des parties qui pèseraient ensemble bien plus que le document ne
+  le justifie (huit fois sa taille par partie, plus 2 Gio, comme
+  `fyp split`) sont refusées de même : « les fichiers du découpage
+  pèseraient plus de 2432 Mio au total, bien plus que ce document ne le
+  justifie ; rien n'a été écrit ». Seules les premières parties tenant dans
+  1 Gio attendent en mémoire ; les autres sont reconstruites à leur tour
+  d'écriture, et relues de nouveau. Chaque fichier est ensuite écrit comme
+  un enregistrement, et ne prend son nom que s'il est encore libre (un lien physique, qui refuse en
   une seule opération un fichier apparu entre-temps).
 - **Un découpage arrêté au milieu** ne peut plus l'être que par le disque
-  (plein, retiré) ou par un fichier apparu entre la vérification des noms
-  et l'écriture. Les parties déjà écrites restent, chacune complète ; la
+  (plein, retiré), par un fichier apparu entre la vérification des noms
+  et l'écriture, ou par une partie reconstruite qui ne se relirait plus
+  (le noyau la construit à l'identique : cela n'arrive pas). Les parties déjà écrites restent, chacune complète ; la
   partie en cours ne laisse rien, ni temporaire ; les suivantes ne sont pas
   écrites. Le bandeau les compte : « découpage arrêté : 2 parties sur 6
   déjà écrites, complètes, dans D:\\… ; « doc_partie-03.pdf » : écriture
   impossible (…) ». Arrêté à la première partie, il dit qu'aucun fichier
   n'a été écrit.
 - Un refus, quel qu'il soit — « 0 », un nombre qui n'en est pas un, plus de
-  pages que le document n'en a, un nom déjà pris — s'affiche **dans le
+  pages que le document n'en a, un nom déjà pris, des parties trop
+  lourdes — s'affiche **dans le
   bandeau**, qui reste ouvert : c'est le dossier ou le nombre qui doit
   changer. Rien n'est écrit dans ces cas.
 - À la fin, un bandeau et la barre d'état disent combien de fichiers ont été
@@ -1203,7 +1211,8 @@ fichier par partie, tranches de l'ordre affiché ; parties nommées d'après
 le document et numérotées ; aucun fichier existant remplacé, et rien
 d'écrit dans ce cas ; découpage refusé sans rien écrire : partie vide,
 plus de parties que de pages, page inexistante ou donnée deux fois,
-dossier qui n'en est pas un), rotation (relative à la
+dossier qui n'en est pas un, parties trop lourdes ; parties au-delà de
+1 Gio reconstruites à l'identique), rotation (relative à la
 rotation de chaque page, héritée ou non, ramenée dans 0..360, enregistrée ;
 document chiffré tourné en clair ; rotation refusée sans effet ; rotation
 appliquée seulement au document qu'elle vise, jamais à un fichier ouvert

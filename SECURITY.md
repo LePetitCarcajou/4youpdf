@@ -25,11 +25,8 @@ coordonnée avec vous.
   mémoire, par document ouvert, qu'un multiple borné de sa taille plus une
   constante de quelques gigaoctets au pire : un petit fichier qui se déploie
   sans fin est refusé par une erreur, ou lu dans la borne. La lecture des
-  signets et des liens, la fusion et `fyp split` suivent la même règle. Deux
-  chemins n'ont pas encore de plafond dans la fenêtre, et des fichiers
-  construits pour cela peuvent y épuiser la mémoire et arrêter le
-  programme : le découpage en très nombreuses parties, et la fusion d'un
-  grand nombre de fichiers (`docs/backlog-technique.md`).
+  signets et des liens, la fusion et le découpage suivent la même règle ;
+  pour ces deux derniers, dans la fenêtre comme dans la ligne de commande.
 - Un module tiers s'exécute en WebAssembly sans accès au disque, au réseau
   ni aux autres modules, sauf permission déclarée dans son manifeste et
   accordée par l'utilisateur.
