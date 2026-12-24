@@ -47,13 +47,17 @@ v0.5.1).
   sockets de Tokio dans les dépendances des plateformes de bureau
   (`deny.toml`, `bans`), et `cargo clippy` refuse tout usage des sockets
   de la bibliothèque standard (`clippy.toml`).
+- Depuis le 24 décembre 2026 (session v0.6.0-B), la fenêtre ne navigue
+  jamais hors de l'interface et n'ouvre aucune autre fenêtre : le côté
+  Rust refuse toute autre adresse (`on_navigation`, `on_new_window`), et
+  `tools/ui_smoke/navigation.py` le vérifie dans la fenêtre réelle.
+- Depuis la même session, le lien web d'un PDF est montré, son site mis à
+  part, dans un bandeau ; seul le bouton « Ouvrir dans le navigateur » le
+  confie au navigateur du système, par un seul appel au système, après une
+  nouvelle vérification côté Rust (`http`, `https` et `mailto` seulement).
 
 **Manque**
-- Empêcher la fenêtre de naviguer vers une adresse extérieure : à
-  confirmer puis à imposer côté Rust (`docs/backlog-technique.md`,
-  « Faire tenir l'ADR 0006 par l'outillage »). Touche `app/` : sur le PC.
-- Les liens web d'un PDF : montrés, puis ouverts par le navigateur du
-  système sur un clic explicite seulement (session v0.6.0-B, sur le PC).
+- Rien sur la navigation de la fenêtre.
 
 **Hors du logiciel livré** : les scripts de développement
 `tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de

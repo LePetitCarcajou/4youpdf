@@ -5,42 +5,6 @@ tenir les décisions des ADR, et la dette de l'outillage et du dépôt.
 Consignés à partir du 12 septembre 2026, chacun avec sa date quand elle
 diffère, et la date de sa réduction quand une session en a soldé une part.
 
-- [ ] **Faire tenir l'ADR 0006 par l'outillage** (réduit le 10 décembre
-  2026). L'ADR 0006 réserve le
-  réseau au relais de l'hôte qui sert un module autorisé, mais seules la CSP
-  de la fenêtre et l'absence actuelle de code réseau le garantissent, sans
-  qu'aucun contrôle de la CI n'empêche que cela change.
-  - [x] **Bannir les clients HTTP, TLS et WebSocket dans `deny.toml`, hors
-    du crate qui implémente le relais.** Fait le 10 décembre 2026 :
-    `bans.deny` liste dix-sept clients HTTP, TLS et WebSocket, et
-    `bans.features` refuse la fonction `net` de Tokio, que Tauri tire pour
-    son exécution asynchrone et ses fichiers. La section `bans` n'interdit encore
-    aucun crate et aucun client de ce genre n'est dans l'arbre des cibles que
-    vérifie `cargo deny` (Tauri 2 ne tire `reqwest` et `hyper` que pour
-    Android et iOS), donc l'interdiction peut entrer tout de suite ; le
-    relais, qui n'existe pas encore, gagnera à vivre dans un crate à lui
-    plutôt que dans tout `fyp-host`, car l'exception (`wrappers`) ne tolère
-    que des dépendants directs nommés, et sa liste exacte dépendra du client
-    qu'il choisira.
-  - [x] **Refuser `std::net` hors de ce même crate.** Fait le 10 décembre
-    2026 : `clippy.toml` refuse `TcpStream`, `TcpListener` et `UdpSocket`
-    (`disallowed-types`), ce qui couvre aussi leurs méthodes. Aucun code du produit
-    ne l'utilise ; un `clippy.toml`, absent du dépôt, qui liste ses types et
-    fonctions dans `disallowed-types` et `disallowed-methods` en ferait une
-    erreur dans la CI, qui passe déjà clippy avec `-D warnings`, seul le
-    crate du relais portant l'autorisation, ce qui résiste mieux qu'une
-    recherche textuelle aux alias d'import.
-  - [ ] **Vérifier que la fenêtre ne peut pas naviguer vers une adresse
-    extérieure, et sinon l'imposer côté Rust.** La CSP (`default-src 'none'`
-    depuis le 19 septembre 2026, ADR 0007) ne régit que les ressources et les
-    connexions, pas la navigation de la page elle-même, et Tauri 2.11 n'en
-    bloque aucune tant qu'aucun `on_navigation` n'est fourni : à confirmer
-    dans la fenêtre réelle, puis à imposer par un `on_navigation` (celui d'un
-    plugin couvre aussi la fenêtre déclarée dans `tauri.conf.json`) qui
-    n'accepte que l'origine de l'application, `tauri://localhost` sous Linux
-    et macOS mais `http://tauri.localhost` sous Windows, si bien que
-    l'exemple de la documentation de Tauri, qui ne teste que le schéma
-    `tauri`, bloquerait l'application sous Windows.
 - [ ] **Tenir les workflows figés et vérifiés** (consigné le 13 septembre
   2026, réduit le 16). Fait le 16 septembre 2026 : actionlint 1.7.12, avec
   shellcheck 0.11.0 pour les scripts `run`, ne signale plus rien sur
@@ -744,6 +708,11 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   liste des pages à chaque page affichée. Test le jour venu : un document
   synthétique de 10 000 pages dont les liens se lisent sous une borne de
   travail, comme les tests de la reconstruction.
+  Mesuré le 24 décembre 2026 (session v0.6.0-B) sur ce même fichier, en
+  release : la commande `page_links` de la fenêtre, qui rouvre le document
+  à chaque page affichée, prend 62 ms (ouverture 10 ms, liste des pages
+  25 ms, liens 27 ms), sous la borne de 100 ms par page du brief ; la vue
+  ne la demande qu'une fois par page. 360 ms dans le build de dev.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
   2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
   `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
@@ -801,14 +770,43 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   les dépendances directes du workspace. La CI épingle une version
   antérieure de l'action ; au prochain passage de l'action, vérifier
   lesquelles restent utiles et retirer les autres.
-- [ ] **Une adresse rendue peut contenir `%`, `"`, `&`, `|`, `^`, `<`,
-  `>`** (consigné le 10 décembre 2026, session v0.6.0-A2, relecteur).
-  `Target::Uri` ne garantit que l'ASCII visible : les caractères
-  qu'interdit RFC 3986 (2.2, 2.3) mais qui sont visibles passent tels
-  quels, et un `%` déjà présent est gardé. La session v0.6.0-B doit ouvrir
-  l'adresse sans passer par un interpréteur de commandes (`cmd /c start`
-  développerait `%VAR%` et interpréterait `&` et `|`), et un test doit le
-  montrer avec une adresse de ce genre.
+- [ ] **Un lien `mailto:` peut demander de joindre un fichier local**
+  (consigné le 24 décembre 2026, session v0.6.0-B, relecteur). `open_link`
+  transmet `mailto:a@b?attach=C:/…` tel quel ; certains clients de
+  messagerie ont honoré `attach=`/`attachment=` (classe de failles
+  « mailto attach », 2020), ce qui ferait sortir un fichier de la machine
+  sur un clic (ADR 0006). Refuser ou retirer ces paramètres dans
+  `web_address`, avec un test.
+- [ ] **La page peut écrire dans Téléchargements par `<a download>`**
+  (consigné le 24 décembre 2026, session v0.6.0-B, testeur). `on_navigation`
+  ne voit pas les téléchargements : un lien `data:` avec `download`, cliqué
+  par un script de la page, écrit le fichier sans rien demander. Pas
+  atteignable depuis un PDF (il faut du script dans la page). Remède :
+  `on_download(|_, _| false)` sur la WebView, et dans
+  `tools/ui_smoke/navigation.py` un clic `a[download]` qui n'écrit rien.
+- [ ] **L'ouverture d'une adresse sans interpréteur tient à une fonction
+  de `open`** (consigné le 24 décembre 2026, session v0.6.0-B, testeur).
+  `tauri-plugin-opener` 2.5.3 active `shellexecute-on-windows` d'`open` :
+  un seul `ShellExecuteExW`. Sans elle, `open` passe par PowerShell
+  `Start-Process`, puis par `explorer.exe <adresse>`, qui relit sa ligne de
+  commande ; le test du piège remplace l'appel système par un double et ne
+  le voit pas. À vérifier à chaque montée de version, par exemple par un
+  contrôle CI : `cargo tree -p fyp-app -e features -i open --target
+  x86_64-pc-windows-msvc` doit montrer `shellexecute-on-windows`.
+- [ ] **`session.rs` lit `/Rotate` autrement que PDFium** (consigné le
+  24 décembre 2026, session v0.6.0-B, testeur). `page_info` ne lit que les
+  entiers et ramène `-45` à 270 ; PDFium tronque un réel et compte des
+  quarts de tour entiers (`-45` : aucun, `90.0` : un). La taille annoncée
+  d'une telle page peut donc différer de l'image rendue ; `links.rs` lit
+  déjà comme PDFium (`quarter_turns`, fixture `rotate-odd.pdf`) : partager
+  cette lecture.
+- [ ] **`merge_pages.launch` peut laisser la fenêtre ouverte** (consigné le
+  24 décembre 2026, session v0.6.0-B, testeur). Un `Runtime.evaluate`
+  tombe parfois sur `Execution context was destroyed` pendant le
+  chargement ; l'exception survient hors du `try/finally` des scripts de
+  `tools/ui_smoke/`, l'application garde le port 9333 et le lancement
+  suivant échoue. Remède : réessayer l'évaluation et arrêter le processus
+  en cas d'échec.
 - [ ] **La cible de fuzz `navigation` ne vérifie pas que `Target::Uri` est
   de l'ASCII visible** (consigné le 10 décembre 2026, session v0.6.0-A2,
   relecteur). `fuzz/fuzz_targets/navigation.rs` jette les résultats de
