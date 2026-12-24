@@ -134,20 +134,38 @@ fait tourner des flux trop gros pour tenir ensemble les décode de nouveau,
 jusqu'à 16 fois `max_retained` au total, puis reçoit une erreur : sans cette
 borne, le plafond changerait une saturation de mémoire en attente sans fin.
 Un objet compressé s'étend sur 8 Mio au plus (2 Mo pour le plus gros du
-corpus), car une fois lu il occupe jusqu'à 150 fois son texte. Le writer
-et les opérations de pages rendent ces erreurs de limite au lieu de laisser
-l'objet de côté comme un objet cassé.
+corpus), et une fois lu ne pèse pas plus que la moitié de `max_retained`
+(256 Mio) : `<<//>>` répété occupe 150 fois son texte, et une opération en
+tient plusieurs copies de travail. Le writer, les opérations de pages et la
+lecture des signets et des liens rendent ces erreurs de limite au lieu de
+laisser l'objet de côté comme un objet cassé.
 
 Une fois lus, les objets ont leur propre plafond : plusieurs numéros peuvent
 désigner le même objet compressé, et les pages partagent ce dont elles
-héritent. Ce qu'une opération garde ou écrit (`ops::pages`, les copies des
-opérations de pages, la sortie de `Writer::write`), chacune comptée à part
-et chaque partie d'un découpage aussi, ne dépasse pas la moitié
-de `max_retained` plus 128 fois la taille du fichier
-(`Document::expansion_cap`), somme sur les documents d'une fusion. Au-delà,
-`Error::LimitExceeded`. Le facteur est large pour ne pas refuser un document
-sain fait surtout de petits dictionnaires compressés, comme l'arbre de
-structure d'un PDF balisé.
+héritent. Ce qu'une opération garde ou écrit ne dépasse pas la moitié de
+`max_retained` plus 128 fois la taille du fichier
+(`Document::expansion_cap`) ; au-delà, `Error::LimitExceeded`. Chacun de ces
+ensembles est compté à part : les pages lues (`ops::pages`), les copies des
+opérations de pages (objets, numéros attribués, champs de formulaire,
+destinations nommées), le fichier écrit, et ce que rend une lecture de
+`navigation` (titres, adresses, arbre des noms). Le facteur est large pour ne
+pas refuser un document sain fait surtout de petits dictionnaires compressés,
+comme l'arbre de structure d'un PDF balisé.
+
+Une fusion additionne la part proportionnelle de ses documents, mais ne
+compte la part fixe qu'une fois. Elle copie les documents l'un après l'autre
+et réduit le cache de ceux qui attendent, pour que tous tiennent ensemble
+dans un `max_retained`, en plus du document en cours. `ops::split` borne
+aussi la somme de ses parties, à 2 Gio de plus que `expansion_cap` : chaque
+partie d'un document sain peut porter les mêmes polices et images. La CLI,
+qui écrit les parties une à une, n'en garde que 1 Gio entre la vérification et
+l'écriture, et reconstruit les autres (`Parts`). Elle refuse avant toute
+écriture un découpage dont les parties dépasseraient ensemble 8 fois la
+source par partie, plus 2 Gio : cela arrête un petit fichier qui se déploie
+dans des milliers de parties, pas un fichier de quelques mégaoctets fait pour
+remplir le disque. Un appelant qui garde
+plusieurs documents ouverts peut rendre leurs flux décodés par
+`Document::release_decoded`.
 
 Deux règles de la norme sont vérifiées et donnent
 `Error::BadObjectStream` : un object stream ne contient pas de stream, et

@@ -153,11 +153,22 @@ impl Writer {
         objects: &BTreeMap<u32, Object>,
         trailer: &Dict,
     ) -> Result<Vec<u8>> {
+        self.write_objects_within(objects, trailer, None)
+    }
+
+    /// [`Writer::write_objects`], an [`Error::LimitExceeded`] when the
+    /// objects take more than `cap` bytes.
+    pub(crate) fn write_objects_within(
+        &self,
+        objects: &BTreeMap<u32, Object>,
+        trailer: &Dict,
+        cap: Option<usize>,
+    ) -> Result<Vec<u8>> {
         let free = BTreeMap::new();
         let objects = objects
             .iter()
             .map(|(&num, obj)| Ok((ObjRef { num, gen: 0 }, obj)));
-        self.emit(objects, &free, trailer, None)
+        self.emit(objects, &free, trailer, cap)
     }
 
     /// Header, every object of `objects` in the order given, the
