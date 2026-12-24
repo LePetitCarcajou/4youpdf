@@ -38,9 +38,10 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::Range;
+use std::rc::Rc;
 
 use crate::document::Document;
-use crate::object::{Dict, Name, ObjRef, Object};
+use crate::object::{dict_footprint, Dict, Name, ObjRef, Object};
 use crate::version::PdfVersion;
 use crate::writer::Writer;
 use crate::{Error, Result};
@@ -80,9 +81,10 @@ fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
     let mut nodes = Vec::new();
     let mut visited = HashSet::new();
     // Explicit stack: a deep or degenerate tree must not overflow ours.
-    let mut stack = vec![(root, Dict::new())];
+    let mut stack = vec![(root, Inherited::new())];
+    let mut budget = Budget::new(doc.expansion_cap());
     while let Some((node, inherited)) = stack.pop() {
-        let (reference, dict) = match node {
+        let (reference, mut dict) = match node {
             Object::Reference(r) => {
                 if !visited.insert(r) {
                     continue;
@@ -98,15 +100,24 @@ fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
         let mut attrs = inherited;
         for key in INHERITABLE {
             if let Some(value) = dict.get(&Name::new(key)) {
-                attrs.insert(Name::new(key), value.clone());
+                budget.spend(value.footprint())?;
+                attrs.insert(key, Rc::new(value.clone()));
             }
         }
-        match dict.get(&Name::new("Kids")) {
+        match dict.remove(&Name::new("Kids")) {
             Some(kids) => {
                 if let Some(r) = reference {
                     nodes.push(r);
                 }
-                if let Object::Array(kids) = doc.resolve(kids)? {
+                let kids = match kids {
+                    Object::Reference(_) => doc.resolve(&kids)?,
+                    direct => direct,
+                };
+                if let Object::Array(kids) = kids {
+                    // They all wait on the stack while the first is explored.
+                    for kid in &kids {
+                        budget.spend(INHERITED_SIZE.saturating_add(kid.footprint()))?;
+                    }
                     for kid in kids.into_iter().rev() {
                         stack.push((kid, attrs.clone()));
                     }
@@ -115,8 +126,12 @@ fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
             None => {
                 let mut page = dict;
                 page.remove(&Name::new("Parent"));
+                budget.spend(dict_footprint(&page))?;
                 for (key, value) in attrs {
-                    page.entry(key).or_insert(value);
+                    if let Entry::Vacant(slot) = page.entry(Name::new(key)) {
+                        budget.spend(value.footprint())?;
+                        slot.insert(Object::clone(&value));
+                    }
                 }
                 pages.push(Page {
                     reference,
@@ -129,6 +144,34 @@ fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
         return Err(structure("the page tree holds no page"));
     }
     Ok((pages, nodes))
+}
+
+/// What a page-tree node hands down (7.7.3.4). Values are shared by every
+/// node below, and copied only into pages.
+type Inherited = BTreeMap<&'static str, Rc<Object>>;
+
+/// Most memory an [`Inherited`] takes, values apart: one tree node.
+const INHERITED_SIZE: usize = 512;
+
+/// Memory one operation may still spend on objects it keeps, see
+/// [`Document::expansion_cap`].
+struct Budget {
+    cap: usize,
+    left: usize,
+}
+
+impl Budget {
+    fn new(cap: usize) -> Budget {
+        Budget { cap, left: cap }
+    }
+
+    fn spend(&mut self, bytes: usize) -> Result<()> {
+        self.left = self.left.checked_sub(bytes).ok_or(Error::LimitExceeded {
+            limit: self.cap,
+            what: "the objects this operation keeps in memory",
+        })?;
+        Ok(())
+    }
 }
 
 /// Which pages of a source document a merge takes (see
@@ -332,6 +375,8 @@ struct Builder<'d, 'a> {
     /// Objects given a number but not copied yet.
     queue: VecDeque<(usize, ObjRef, u32)>,
     out: BTreeMap<u32, Object>,
+    /// For what `out` holds.
+    budget: Budget,
     next: u32,
 }
 
@@ -359,6 +404,11 @@ impl<'d, 'a> Builder<'d, 'a> {
             dropped,
             queue: VecDeque::new(),
             out: BTreeMap::new(),
+            budget: Budget::new(
+                documents
+                    .iter()
+                    .fold(0, |sum: usize, doc| sum.saturating_add(doc.expansion_cap())),
+            ),
             next: 1,
         })
     }
@@ -428,11 +478,17 @@ impl<'d, 'a> Builder<'d, 'a> {
     }
 
     /// Copy every queued object. A source object that cannot be read
-    /// becomes `null`: the references to it stay valid.
+    /// becomes `null`: the references to it stay valid. One that a limit of
+    /// the document keeps from being read is an error instead, as in
+    /// [`Writer::write`]: the file holds it.
     fn drain(&mut self) -> Result<()> {
         while let Some((i, r, num)) = self.queue.pop_front() {
             let copied = match self.sources[i].doc.get(r) {
-                Ok(Some(obj)) => self.copy(i, &obj)?,
+                Ok(Some(obj)) => {
+                    self.budget.spend(obj.footprint())?;
+                    self.copy(i, &obj)?
+                }
+                Err(e @ Error::LimitExceeded { .. }) => return Err(e),
                 _ => Object::Null,
             };
             self.out.insert(num, copied);
@@ -478,6 +534,7 @@ impl<'d, 'a> Builder<'d, 'a> {
             dict.insert(Name::new("Type"), Object::Name(Name::new("Page")));
             dict.insert(Name::new("Parent"), root_ref.clone());
             modify(position, &mut dict);
+            self.budget.spend(dict_footprint(&dict))?;
             self.out.insert(num, Object::Dict(dict));
             kids.push(Object::Reference(ObjRef { num, gen: 0 }));
         }

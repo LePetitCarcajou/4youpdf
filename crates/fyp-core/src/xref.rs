@@ -73,13 +73,103 @@ pub struct Xref {
 /// is a hostile or broken file.
 const MAX_FIELD_WIDTH: usize = 8;
 
+/// Entries any file may have, whatever its size: 16 times the largest table
+/// of the corpus (65 564 entries, pdf.js `bug1978317.pdf`), about 46 MiB of
+/// memory.
+const MIN_ENTRY_CAP: usize = 1 << 20;
+
+/// Past [`MIN_ENTRY_CAP`], one more entry is allowed per this many bytes of
+/// file. The densest file of the corpus spends 23 bytes per entry. An entry
+/// of a classic table takes at least 6 (`0 0 f `) and an object of its own
+/// at least 8 (`1 0 obj `), so only compressed data can hit the cap.
+const BYTES_PER_ENTRY: usize = 4;
+
+/// Rows that may be read over a whole `/Prev` chain, as a multiple of the
+/// entries that may be kept: incremental updates may list the same objects
+/// again and again (ISO 32000-2, 7.5.6), but not without end.
+const ROWS_PER_ENTRY: usize = 8;
+
+/// Most entries the table of a file of `input_len` bytes may hold, all
+/// sections together. A row of a cross-reference stream can cost a
+/// thousandth of a byte of file once deflated, and an entry takes some 44
+/// bytes of memory: without this cap, 255 KB of file asked for gigabytes.
+pub(crate) fn max_entries(input_len: usize) -> usize {
+    MIN_ENTRY_CAP.saturating_add(input_len / BYTES_PER_ENTRY)
+}
+
+/// What the sections of one `/Prev` chain may still cost, `/XRefStm`
+/// streams included. Shared: ten sections do not get ten times the cap.
+struct Budget {
+    max_entries: usize,
+    max_rows: usize,
+    rows_left: usize,
+}
+
+impl Budget {
+    fn new(input_len: usize) -> Budget {
+        let max_entries = max_entries(input_len);
+        let max_rows = max_entries.saturating_mul(ROWS_PER_ENTRY);
+        Budget {
+            max_entries,
+            max_rows,
+            rows_left: max_rows,
+        }
+    }
+
+    /// Account for one row read in the section at `offset`.
+    fn row(&mut self, offset: usize) -> Result<()> {
+        count_row();
+        self.spend(1, offset)
+    }
+
+    /// Account for `rows` rows decoded in the section at `offset`.
+    fn spend(&mut self, rows: usize, offset: usize) -> Result<()> {
+        self.rows_left = self.rows_left.checked_sub(rows).ok_or_else(|| {
+            bad(
+                offset,
+                &format!(
+                    "the sections hold more than {} rows, the limit for a file of this size",
+                    self.max_rows
+                ),
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Check a table that has just grown.
+    fn check(&self, entries: &BTreeMap<u32, XrefEntry>, offset: usize) -> Result<()> {
+        if entries.len() > self.max_entries {
+            return Err(bad(
+                offset,
+                &format!(
+                    "the table holds more than {} entries, the limit for a file of this size",
+                    self.max_entries
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Count the rows read. Tests read the total to check that the work is
+/// bounded, the same way on every machine.
+#[cfg(test)]
+fn count_row() {
+    tests::ROWS.with(|total| total.set(total.get().saturating_add(1)));
+}
+
+#[cfg(not(test))]
+fn count_row() {}
+
 impl Xref {
     /// Read the section at `startxref`, then each older section reached
     /// through `/Prev`. For every object number the newest entry wins
     /// (ISO 32000-2, 7.5.6).
     ///
     /// Nothing is sized from values found in the file (`/Size`, subsection
-    /// counts, `/Index`): only entries actually present are stored.
+    /// counts, `/Index`): only entries actually present are stored, and no
+    /// more than a cap set by the size of the file. Past it the table is an
+    /// [`Error::BadXref`] that names the limit.
     pub fn parse(input: &[u8], startxref: usize) -> Result<Xref> {
         Xref::parse_with_limits(input, startxref, DecodeLimits::default())
     }
@@ -88,14 +178,16 @@ impl Xref {
     /// cross-reference streams.
     pub fn parse_with_limits(input: &[u8], startxref: usize, limits: DecodeLimits) -> Result<Xref> {
         let mut visited = BTreeSet::new();
-        let (newest, kind) = load_section(input, startxref, limits, &mut visited)?;
+        let mut budget = Budget::new(input.len());
+        let (newest, kind) = load_section(input, startxref, limits, &mut visited, &mut budget)?;
         let mut next = prev_offset(&newest.trailer, startxref)?;
         let mut entries = newest.entries;
         while let Some(offset) = next {
-            let (older, _) = load_section(input, offset, limits, &mut visited)?;
+            let (older, _) = load_section(input, offset, limits, &mut visited, &mut budget)?;
             for (num, entry) in older.entries {
                 // Sections are read newest first: keep what is already there.
                 entries.entry(num).or_insert(entry);
+                budget.check(&entries, offset)?;
             }
             next = prev_offset(&older.trailer, offset)?;
         }
@@ -166,20 +258,22 @@ fn load_section(
     offset: usize,
     limits: DecodeLimits,
     visited: &mut BTreeSet<usize>,
+    budget: &mut Budget,
 ) -> Result<(Section, SectionKind)> {
     if !visited.insert(offset) {
         return Err(Error::XrefLoop { offset });
     }
-    let (mut section, kind) = parse_section(input, offset, limits)?;
+    let (mut section, kind) = parse_section(input, offset, limits, budget)?;
     if let Some(stm) = section.xref_stm {
         if !visited.insert(stm) {
             return Err(Error::XrefLoop { offset: stm });
         }
-        let hybrid = parse_stream_section(input, stm, limits)?;
+        let hybrid = parse_stream_section(input, stm, limits, budget)?;
         for (num, entry) in hybrid.entries {
             match section.entries.get(&num) {
                 None | Some(XrefEntry::Free { .. }) => {
                     section.entries.insert(num, entry);
+                    budget.check(&section.entries, stm)?;
                 }
                 Some(_) => {}
             }
@@ -194,6 +288,7 @@ fn parse_section(
     input: &[u8],
     offset: usize,
     limits: DecodeLimits,
+    budget: &mut Budget,
 ) -> Result<(Section, SectionKind)> {
     if offset >= input.len() {
         return Err(bad(offset, "offset beyond end of file"));
@@ -210,7 +305,7 @@ fn parse_section(
             Ok((section, kind))
         }
         (Token::Integer(_), _) => Ok((
-            parse_stream_section(input, offset, limits)?,
+            parse_stream_section(input, offset, limits, budget)?,
             SectionKind::Stream,
         )),
         (_, at) => Err(bad(at, "expected `xref` or a cross-reference stream")),
@@ -301,7 +396,12 @@ fn parse_entry(lexer: &mut Lexer<'_>) -> Result<XrefEntry> {
 
 /// Parse a cross-reference stream, `n g obj << /Type /XRef ... >> stream`,
 /// at `offset` (ISO 32000-2, 7.5.8.2 and 7.5.8.3).
-fn parse_stream_section(input: &[u8], offset: usize, limits: DecodeLimits) -> Result<Section> {
+fn parse_stream_section(
+    input: &[u8],
+    offset: usize,
+    limits: DecodeLimits,
+    budget: &mut Budget,
+) -> Result<Section> {
     if offset >= input.len() {
         return Err(bad(offset, "offset beyond end of file"));
     }
@@ -328,13 +428,18 @@ fn parse_stream_section(input: &[u8], offset: usize, limits: DecodeLimits) -> Re
             let Some(row) = rows.next() else {
                 break 'subsections;
             };
+            budget.row(offset)?;
             let num = u32::try_from(u64::from(first) + i)
                 .map_err(|_| bad(offset, "object number out of range"))?;
             if let Some(entry) = decode_row(row, widths, offset)? {
                 entries.insert(num, entry);
+                budget.check(&entries, offset)?;
             }
         }
     }
+    // Rows no subsection claims were decoded all the same. What the filters
+    // decoded on the way to them is not counted.
+    budget.spend(rows.len(), offset)?;
     Ok(Section {
         entries,
         trailer: dict,
@@ -485,6 +590,194 @@ fn bad(offset: usize, message: &str) -> Error {
 #[allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use std::io::Write;
+
+    thread_local! {
+        /// Rows read on this thread, see [`count_row`].
+        pub(super) static ROWS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Run [`Xref::parse`] on `input`; also return the rows it read.
+    fn parse_counted(input: &[u8], startxref: usize) -> (Result<Xref>, usize) {
+        ROWS.with(|total| total.set(0));
+        let xref = Xref::parse(input, startxref);
+        (xref, ROWS.with(Cell::get))
+    }
+
+    /// A deflated cross-reference stream as object 9.
+    fn deflated_xref_stream(entries: &str, rows: &[u8]) -> Vec<u8> {
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+        enc.write_all(rows).unwrap();
+        let data = enc.finish().unwrap();
+        let mut out = format!(
+            "9 0 obj\n<< /Type /XRef {entries} /Filter /FlateDecode /Length {} >>\nstream\n",
+            data.len()
+        )
+        .into_bytes();
+        out.extend_from_slice(&data);
+        out.extend_from_slice(b"\nendstream\nendobj\n");
+        out
+    }
+
+    /// Sections chained by `/Prev`, the newest last: `entries(i)` gives the
+    /// dictionary entries of the `i`-th. Returns the file and `startxref`.
+    fn chain(count: usize, rows: &[u8], entries: impl Fn(usize) -> String) -> (Vec<u8>, usize) {
+        let mut file = Vec::new();
+        let mut at = 0;
+        for i in 0..count {
+            let prev = if i == 0 {
+                String::new()
+            } else {
+                format!("/Prev {at}")
+            };
+            at = file.len();
+            file.extend_from_slice(&deflated_xref_stream(
+                &format!("{} {prev}", entries(i)),
+                rows,
+            ));
+        }
+        (file, at)
+    }
+
+    fn assert_names_limit(result: Result<Xref>, limit: usize) {
+        match result {
+            Err(Error::BadXref { message, .. }) => {
+                assert!(message.contains(&limit.to_string()), "{message}");
+            }
+            other => panic!("{:?}", other.map(|x| x.entries().count())),
+        }
+    }
+
+    /// The audit of 23 December 2026: 16 KB of file inflating to 16 Mi rows
+    /// of one byte used to become 16 Mi free entries, 712 MiB of memory.
+    /// Same with rows of the other types, and with `/Index` ranges.
+    #[test]
+    fn inflated_rows_stop_at_the_entry_cap() {
+        let forms: [(&str, usize, u8, usize); 5] = [
+            ("/Size 4000000000 /W [1 0 0]", 1, 0, 16 << 20),
+            ("/Size 4000000000 /W [0 1 0]", 1, 0, 2 << 20),
+            ("/Size 4000000000 /W [1 1 1]", 3, 1, 2 << 20),
+            ("/Size 4000000000 /W [1 1 1]", 3, 2, 2 << 20),
+            (
+                "/Index [0 900000 5000000 900000 9000000 90000000] /W [1 0 0]",
+                1,
+                0,
+                2 << 20,
+            ),
+        ];
+        for (entries, width, fill, count) in forms {
+            let file = deflated_xref_stream(entries, &vec![fill; count * width]);
+            assert!(file.len() < 100_000, "{entries}: {}", file.len());
+            let cap = max_entries(file.len());
+            let (xref, rows) = parse_counted(&file, 0);
+            assert_names_limit(xref, cap);
+            assert_eq!(rows, cap + 1, "{entries}");
+        }
+    }
+
+    #[test]
+    fn chained_sections_share_the_entry_cap() {
+        // Ten sections of disjoint numbers, each well under the cap.
+        let rows = vec![0u8; MIN_ENTRY_CAP / 4];
+        let (file, start) = chain(10, &rows, |i| {
+            format!("/W [1 0 0] /Index [{} {}]", i * rows.len(), rows.len())
+        });
+        let cap = max_entries(file.len());
+        let (xref, read) = parse_counted(&file, start);
+        assert_names_limit(xref, cap);
+        assert!(read <= cap + rows.len(), "{read} rows");
+    }
+
+    #[test]
+    fn a_hybrid_stream_shares_the_entry_cap() {
+        let rows = vec![0u8; MIN_ENTRY_CAP / 4 * 3];
+        let entries = |first: usize| format!("/W [1 0 0] /Index [{first} {}]", rows.len());
+        let mut file = deflated_xref_stream(&entries(0), &rows);
+        let table = file.len();
+        file.extend_from_slice(b"xref\n0 0\ntrailer\n<< /XRefStm 0 ");
+        let prev = file.len() + 40;
+        file.extend_from_slice(format!("/Prev {prev} >>").as_bytes());
+        file.resize(prev, b' ');
+        file.extend_from_slice(&deflated_xref_stream(&entries(rows.len()), &rows));
+        let cap = max_entries(file.len());
+        assert_names_limit(Xref::parse(&file, table), cap);
+    }
+
+    /// The table of a hybrid section and its stream, no `/Prev`: neither
+    /// exceeds the cap alone.
+    #[test]
+    fn a_table_and_its_hybrid_stream_are_capped_together() {
+        const IN_TABLE: usize = 1000;
+        // The table costs file bytes, and so raises the cap: leave room.
+        let rows = vec![0u8; MIN_ENTRY_CAP + IN_TABLE * 5];
+        let table = format!(
+            "xref\n0 {IN_TABLE}\n{}trailer\n<< /XRefStm ",
+            "0 0 f ".repeat(IN_TABLE)
+        );
+        let mut file = table.into_bytes();
+        let stm = file.len() + 20;
+        file.extend_from_slice(format!("{stm} >>").as_bytes());
+        file.resize(stm, b' ');
+        let stream = |count: usize| {
+            let mut file = file.clone();
+            file.extend_from_slice(&deflated_xref_stream(
+                &format!("/W [1 0 0] /Index [{IN_TABLE} {count}]"),
+                &rows,
+            ));
+            file
+        };
+        let cap = max_entries(stream(rows.len()).len());
+        assert!(cap <= rows.len(), "{cap}");
+        let xref = Xref::parse(&stream(cap - IN_TABLE), 0).expect("exactly the cap");
+        assert_eq!(xref.entries().count(), cap);
+        assert_names_limit(Xref::parse(&stream(cap - IN_TABLE + 1), 0), cap);
+    }
+
+    #[test]
+    fn rows_no_subsection_claims_are_bounded_too() {
+        let rows = vec![0u8; MIN_ENTRY_CAP];
+        let (file, start) = chain(10, &rows, |_| "/W [1 0 0] /Index [0 0]".into());
+        let max_rows = max_entries(file.len()) * ROWS_PER_ENTRY;
+        assert_names_limit(Xref::parse(&file, start), max_rows);
+    }
+
+    #[test]
+    fn rows_listing_the_same_objects_again_are_bounded_too() {
+        // Incremental updates that repeat the whole table are sound: they
+        // cost work, not memory...
+        let rows = vec![0u8; MIN_ENTRY_CAP / 2];
+        let entries = |_| "/Size 4000000000 /W [1 0 0]".to_string();
+        let (file, start) = chain(10, &rows, entries);
+        let xref = Xref::parse(&file, start).expect("sound chain");
+        assert_eq!(xref.entries().count(), rows.len());
+        // ...but not without end.
+        let (file, start) = chain(40, &rows, entries);
+        let max_rows = max_entries(file.len()) * ROWS_PER_ENTRY;
+        let (xref, read) = parse_counted(&file, start);
+        assert_names_limit(xref, max_rows);
+        assert_eq!(read, max_rows + 1);
+    }
+
+    #[test]
+    fn a_free_entry_hides_the_object_of_an_older_section() {
+        let old = b"xref\n0 3\n0000000000 65535 f \n0000000100 00000 n \n0000000200 00000 n \ntrailer\n<< /Size 3 >>\n";
+        let mut file = old.to_vec();
+        let start = file.len();
+        file.extend_from_slice(&deflated_xref_stream(
+            "/W [1 0 1] /Index [1 1] /Prev 0",
+            &[0, 1],
+        ));
+        let xref = Xref::parse(&file, start).expect("xref");
+        assert_eq!(xref.get(1), Some(XrefEntry::Free { gen: 1 }));
+        assert_eq!(
+            xref.get(2),
+            Some(XrefEntry::InUse {
+                offset: 200,
+                gen: 0
+            })
+        );
+    }
 
     const SIMPLE: &[u8] = b"xref\n0 1\n0000000000 65535 f \n3 2\n0000000017 00000 n \n0000000081 00002 n \ntrailer\n<< /Size 5 >>\n";
 
@@ -852,7 +1145,10 @@ mod tests {
         .into_bytes();
         out.extend_from_slice(&bomb);
         out.extend_from_slice(b"\nendstream\nendobj\n");
-        let limits = DecodeLimits { max_output: 4096 };
+        let limits = DecodeLimits {
+            max_output: 4096,
+            ..DecodeLimits::default()
+        };
         assert!(matches!(
             Xref::parse_with_limits(&out, 0, limits),
             Err(Error::LimitExceeded { limit: 4096, .. })

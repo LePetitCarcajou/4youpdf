@@ -26,17 +26,30 @@ use crate::{Error, Result};
 /// Default ceiling on decoded data: 256 MiB.
 pub const DEFAULT_MAX_OUTPUT: usize = 256 * 1024 * 1024;
 
+/// Default ceiling on the decoded data a document keeps: 512 MiB, some 40
+/// times the largest need of the corpus (13 MB decoded, pdf.js
+/// `bug1978317.pdf`). Twice [`DEFAULT_MAX_OUTPUT`], so that two streams of
+/// the largest size allowed can be read in turn without being decoded again
+/// each time.
+pub const DEFAULT_MAX_RETAINED: usize = 512 * 1024 * 1024;
+
 /// Bounds applied while decoding (protection against hostile files).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeLimits {
     /// Maximum size, in bytes, of the output of any single filter stage.
     pub max_output: usize,
+    /// Maximum size, in bytes, of the decoded object streams (ISO 32000-2,
+    /// 7.5.7) one [`crate::document::Document`] keeps at any time, their
+    /// index included. The least recently used ones leave first; a stream
+    /// that does not fit alone is an [`Error::LimitExceeded`].
+    pub max_retained: usize,
 }
 
 impl Default for DecodeLimits {
     fn default() -> Self {
         DecodeLimits {
             max_output: DEFAULT_MAX_OUTPUT,
+            max_retained: DEFAULT_MAX_RETAINED,
         }
     }
 }
@@ -632,6 +645,7 @@ mod tests {
 
     const NO_LIMIT: DecodeLimits = DecodeLimits {
         max_output: usize::MAX,
+        max_retained: usize::MAX,
     };
 
     // --- ASCIIHexDecode ---
@@ -713,7 +727,10 @@ mod tests {
 
     #[test]
     fn run_length_respects_limit() {
-        let limits = DecodeLimits { max_output: 200 };
+        let limits = DecodeLimits {
+            max_output: 200,
+            ..DecodeLimits::default()
+        };
         // 128 + 49 = 177 bytes: under the limit.
         assert!(run_length_decode(b"\x81x\xd0y", limits).is_ok());
         assert_eq!(
@@ -758,7 +775,10 @@ mod tests {
         let zeros = vec![0u8; 1 << 20];
         let bomb = zlib(&zeros);
         assert!(bomb.len() < 2048, "compressed size {}", bomb.len());
-        let limits = DecodeLimits { max_output: 4096 };
+        let limits = DecodeLimits {
+            max_output: 4096,
+            ..DecodeLimits::default()
+        };
         assert_eq!(
             flate_decode(&bomb, limits),
             Err(Error::LimitExceeded {
@@ -768,6 +788,7 @@ mod tests {
         );
         let exact = DecodeLimits {
             max_output: zeros.len(),
+            ..DecodeLimits::default()
         };
         assert_eq!(flate_decode(&bomb, exact).unwrap().len(), zeros.len());
         assert_eq!(DecodeLimits::default().max_output, 256 * 1024 * 1024);
@@ -1018,7 +1039,10 @@ mod tests {
     fn decode_stream_limit() {
         let d = dict("<< /Filter /FlateDecode >>");
         let bomb = zlib(&vec![0u8; 1 << 20]);
-        let limits = DecodeLimits { max_output: 1000 };
+        let limits = DecodeLimits {
+            max_output: 1000,
+            ..DecodeLimits::default()
+        };
         assert!(matches!(
             decode_stream_with(&d, &bomb, direct, limits),
             Err(Error::LimitExceeded { limit: 1000, .. })

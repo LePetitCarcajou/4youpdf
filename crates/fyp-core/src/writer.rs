@@ -105,7 +105,10 @@ impl Writer {
     }
 
     /// Serialise `doc`, a document opened from any file, sound or repaired.
-    /// Every object the document can read is written at top level.
+    /// Every object the document can read is written at top level. One that
+    /// is broken is left out, but one that a limit of the document
+    /// ([`crate::filters::DecodeLimits`]) keeps from being read is an
+    /// error: the file holds it, and it would be lost without a word.
     pub fn write(&self, doc: &Document<'_>) -> Result<Vec<u8>> {
         let source_trailer = doc.trailer();
         // The security handler's dictionary describes the source file's
@@ -129,13 +132,17 @@ impl Writer {
                 // Compressed objects always have generation 0 (7.5.8.3).
                 XrefEntry::InStream { .. } => ObjRef { num, gen: 0 },
             };
-            let obj = doc.get(r).ok().flatten()?;
+            let obj = match doc.get(r) {
+                Ok(obj) => obj?,
+                Err(e @ Error::LimitExceeded { .. }) => return Some(Err(e)),
+                Err(_) => return None,
+            };
             if describes_file_layout(&obj) || Some(r) == encrypt_ref {
                 return None;
             }
-            Some((r, obj))
+            Some(Ok((r, obj)))
         });
-        self.emit(objects, &free, source_trailer)
+        self.emit(objects, &free, source_trailer, Some(doc.expansion_cap()))
     }
 
     /// Serialise objects built by the caller (see [`crate::ops`]): each
@@ -149,30 +156,39 @@ impl Writer {
         let free = BTreeMap::new();
         let objects = objects
             .iter()
-            .map(|(&num, obj)| (ObjRef { num, gen: 0 }, obj));
-        self.emit(objects, &free, trailer)
+            .map(|(&num, obj)| Ok((ObjRef { num, gen: 0 }, obj)));
+        self.emit(objects, &free, trailer, None)
     }
 
     /// Header, every object of `objects` in the order given, the
     /// cross-reference section and the trailer. Object 0 is the head of
-    /// the free list, never a stored object: it is skipped.
+    /// the free list, never a stored object: it is skipped. Objects that
+    /// take more than `cap` bytes together are an [`Error::LimitExceeded`].
     fn emit<B: Borrow<Object>>(
         &self,
-        objects: impl IntoIterator<Item = (ObjRef, B)>,
+        objects: impl IntoIterator<Item = Result<(ObjRef, B)>>,
         free: &BTreeMap<u32, u16>,
         source_trailer: &Dict,
+        cap: Option<usize>,
     ) -> Result<Vec<u8>> {
         let mut out = Vec::new();
         let _ = writeln!(out, "%PDF-{}", self.version());
         out.extend_from_slice(BINARY_COMMENT);
 
         let mut written: BTreeMap<u32, (usize, u16)> = BTreeMap::new();
-        for (r, obj) in objects {
+        for object in objects {
+            let (r, obj) = object?;
             if r.num == 0 {
                 continue;
             }
             written.insert(r.num, (out.len(), r.gen));
             write_indirect(&mut out, r, obj.borrow())?;
+            if let Some(limit) = cap.filter(|&cap| out.len() > cap) {
+                return Err(Error::LimitExceeded {
+                    limit,
+                    what: "the objects of the rewritten file",
+                });
+            }
         }
 
         // A catalog written directly in the trailer (tolerated on reading)

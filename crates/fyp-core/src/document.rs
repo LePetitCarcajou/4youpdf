@@ -15,7 +15,7 @@
 //! clear. [`Document::encryption`] says whether that happened and how the
 //! file was protected.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::encryption::{Crypt, Encryption};
@@ -45,9 +45,133 @@ pub struct Document<'a> {
     relocated_startxref: Option<usize>,
     /// The security handler, when the file is encrypted.
     crypt: Option<Crypt>,
-    /// Object streams already decoded, by object number. Decoding one is
-    /// the expensive part; parsing an object out of it is cheap.
-    object_streams: Mutex<BTreeMap<u32, Arc<ObjectStream>>>,
+    /// Object streams already decoded. Decoding one is the expensive part;
+    /// parsing an object out of it is cheap.
+    object_streams: Mutex<StreamCache>,
+}
+
+/// Bytes of decoded object streams that may be decoded a second time after
+/// leaving the cache, as a multiple of [`DecodeLimits::max_retained`]. A
+/// document whose object streams fit in the cache never decodes one twice,
+/// and one that is read in full a dozen times stays under this; a page
+/// tree going round streams that do not fit together would decode hundreds
+/// of megabytes per page.
+const RELOAD_FACTOR: usize = 16;
+
+/// Most bytes of an object stream one object may span: 4 times the largest
+/// of the corpus (2 MB, qpdf `many-nulls.pdf`). Once parsed, an object takes
+/// up to some 150 times its text (`[<<//>><<//>>...]`), and the text of a
+/// compressed one costs next to nothing in the file.
+const MAX_COMPRESSED_OBJECT: usize = 8 << 20;
+
+/// See [`Document::expansion_cap`]. In a sound file made of nothing but
+/// small compressed dictionaries, such as the structure tree of a tagged
+/// document, objects take some 20 times their text and the text deflates
+/// some 6 times.
+const EXPANSION_FACTOR: usize = 128;
+
+/// The object streams a document keeps decoded, and the reason why the
+/// others could not be: a stream that fails is not decoded again for the
+/// next object it should hold. Bounded in bytes; the least recently used
+/// leaves first.
+#[derive(Debug, Clone)]
+struct StreamCache {
+    slots: BTreeMap<u32, Slot>,
+    /// Object numbers of `slots` by [`Slot::used`], oldest first.
+    order: BTreeMap<u64, u32>,
+    clock: u64,
+    /// Sum of [`Slot::weight`], never above `max_retained`.
+    retained: usize,
+    max_retained: usize,
+    /// Streams that left the cache, and what may still be spent on decoding
+    /// such streams again.
+    evicted: BTreeSet<u32>,
+    reloads_left: usize,
+}
+
+#[derive(Debug, Clone)]
+struct Slot {
+    stream: Result<Arc<ObjectStream>>,
+    weight: usize,
+    used: u64,
+}
+
+impl StreamCache {
+    fn new(max_retained: usize) -> StreamCache {
+        StreamCache {
+            slots: BTreeMap::new(),
+            order: BTreeMap::new(),
+            clock: 0,
+            retained: 0,
+            max_retained,
+            evicted: BTreeSet::new(),
+            reloads_left: max_retained.saturating_mul(RELOAD_FACTOR),
+        }
+    }
+
+    /// The outcome of loading `num`, if it is still known. An error when it
+    /// is not and too much has been decoded again already.
+    fn get(&mut self, num: u32) -> Option<Result<Arc<ObjectStream>>> {
+        if let Some(slot) = self.slots.get_mut(&num) {
+            self.order.remove(&slot.used);
+            self.clock += 1;
+            slot.used = self.clock;
+            self.order.insert(self.clock, num);
+            return Some(slot.stream.clone());
+        }
+        (self.reloads_left == 0 && self.evicted.contains(&num)).then(|| {
+            Err(Error::LimitExceeded {
+                limit: self.max_retained.saturating_mul(RELOAD_FACTOR),
+                what: "object streams decoded again after leaving the cache",
+            })
+        })
+    }
+
+    /// Remember the outcome of loading `num`, making room for it first.
+    fn insert(&mut self, num: u32, stream: Result<Arc<ObjectStream>>) {
+        let weight = match &stream {
+            Ok(stream) => stream.weight(),
+            Err(error) => error_weight(error),
+        };
+        if self.evicted.contains(&num) {
+            self.reloads_left = self.reloads_left.saturating_sub(weight);
+        }
+        // Two threads may have loaded the same stream.
+        self.remove(num);
+        while self.retained.saturating_add(weight) > self.max_retained {
+            let Some((_, &oldest)) = self.order.first_key_value() else {
+                // Heavier than the whole cache: only an error can be
+                // (`ObjectStream::from_decoded` checks), under a tiny limit.
+                return;
+            };
+            self.remove(oldest);
+            self.evicted.insert(oldest);
+        }
+        self.clock += 1;
+        self.order.insert(self.clock, num);
+        self.retained += weight;
+        self.slots.insert(
+            num,
+            Slot {
+                stream,
+                weight,
+                used: self.clock,
+            },
+        );
+    }
+
+    fn remove(&mut self, num: u32) {
+        if let Some(slot) = self.slots.remove(&num) {
+            self.order.remove(&slot.used);
+            self.retained = self.retained.saturating_sub(slot.weight);
+        }
+    }
+}
+
+/// What a remembered error costs: its texts may quote the file (a filter
+/// name, for one).
+fn error_weight(error: &Error) -> usize {
+    size_of::<Slot>().saturating_add(error.to_string().len())
 }
 
 /// A decoded object stream (ISO 32000-2, 7.5.7): its data and, for each
@@ -62,14 +186,28 @@ pub(crate) struct ObjectStream {
     pub(crate) by_number: BTreeMap<u32, usize>,
 }
 
+/// Memory taken by one pair `objnum offset` of an object stream's header:
+/// 16 bytes in `objects`, and up to some 30 in `by_number`.
+const PAIR_WEIGHT: usize = 48;
+
 impl ObjectStream {
+    /// Bytes this stream keeps in memory, its index included.
+    fn weight(&self) -> usize {
+        self.data
+            .len()
+            .saturating_add(self.objects.len().saturating_mul(PAIR_WEIGHT))
+    }
+
     /// Read the header of decoded object-stream data: `count` pairs
     /// `objnum offset`, offsets relative to `first` (ISO 32000-2, 7.5.7).
+    /// A stream that would weigh more than `max_weight` bytes, index
+    /// included, is an [`Error::LimitExceeded`].
     pub(crate) fn from_decoded(
         stream_num: u32,
-        decoded: Vec<u8>,
+        mut decoded: Vec<u8>,
         count: usize,
         first: usize,
+        max_weight: usize,
     ) -> Result<ObjectStream> {
         let bad = |message: &str| Error::BadObjectStream {
             stream_num,
@@ -81,6 +219,16 @@ impl ObjectStream {
         // `count` comes from the file: never allocate from it. Each pair
         // consumes input, and the loop stops at the first token that is not
         // a pair, so it is bounded by the header's size.
+        // A pair takes four bytes of header at least but far more in memory:
+        // the index counts in the weight of the stream.
+        let too_heavy = || Error::LimitExceeded {
+            limit: max_weight,
+            what: "a decoded object stream and its index",
+        };
+        let max_pairs = max_weight
+            .checked_sub(decoded.len())
+            .ok_or_else(too_heavy)?
+            / PAIR_WEIGHT;
         let mut lexer = Lexer::new(decoded.get(..first).unwrap_or_default());
         let mut objects = Vec::new();
         for _ in 0..count {
@@ -98,12 +246,18 @@ impl ObjectStream {
                 .and_then(|rel| first.checked_add(rel))
                 .filter(|&o| o <= decoded.len())
                 .ok_or_else(|| bad(&format!("offset of object {num} lies beyond the data")))?;
+            if objects.len() >= max_pairs {
+                return Err(too_heavy());
+            }
             objects.push((num, offset));
         }
         let mut by_number = BTreeMap::new();
         for &(num, offset) in &objects {
             by_number.entry(num).or_insert(offset);
         }
+        // Vectors grow by doubling: give back what the weight ignores.
+        decoded.shrink_to_fit();
+        objects.shrink_to_fit();
         Ok(ObjectStream {
             data: decoded,
             objects,
@@ -198,7 +352,7 @@ impl<'a> Document<'a> {
             reconstructed,
             relocated_startxref,
             crypt: None,
-            object_streams: Mutex::new(BTreeMap::new()),
+            object_streams: Mutex::new(StreamCache::new(limits.max_retained)),
         };
         // With `crypt` still unset, `resolve` returns the `/Encrypt`
         // dictionary as stored, which is what the handler needs (7.6.3).
@@ -240,6 +394,17 @@ impl<'a> Document<'a> {
     /// Limits applied when decoding streams for this document.
     pub fn limits(&self) -> DecodeLimits {
         self.limits
+    }
+
+    /// Most memory one operation may spend on the objects of this document
+    /// that it keeps or writes. Compressed objects cost next to nothing in
+    /// the file, any number of table entries may lead to the same one, and
+    /// pages share what they inherit: a few kilobytes can stand for
+    /// gigabytes. A sound file, whose objects are all counted once or a few
+    /// times, stays far below.
+    pub(crate) fn expansion_cap(&self) -> usize {
+        (self.limits.max_retained / 2)
+            .saturating_add(self.input.len().saturating_mul(EXPANSION_FACTOR))
     }
 
     /// Trailer of the newest cross-reference section (ISO 32000-2, 7.5.5).
@@ -382,9 +547,29 @@ impl<'a> Document<'a> {
             .map(|&(_, offset)| offset)
             .or_else(|| stream.by_number.get(&num).copied())
             .ok_or_else(|| bad(format!("does not hold object {num}")))?;
-        let obj = Parser::at(&stream.data, offset)
-            .parse_object()
-            .map_err(|e| bad(format!("object {num} at offset {offset}: {e}")))?;
+        let end = offset.saturating_add(MAX_COMPRESSED_OBJECT);
+        let cut = stream.data.get(..end);
+        let mut parser = Parser::at(cut.unwrap_or(&stream.data), offset);
+        let mut parsed = parser.parse_object();
+        if cut.is_some_and(|cut| stopped_by_the_cut(&parsed, &parser, cut, offset)) {
+            // The parser looks past the object, and may have stopped in a
+            // neighbour that is too long itself: an object ends where the
+            // next one starts (7.5.7). Without a neighbour before the cut,
+            // the object is the one that is too long.
+            let next = stream
+                .objects
+                .iter()
+                .map(|&(_, start)| start)
+                .filter(|&start| start > offset && start < end)
+                .min()
+                .and_then(|next| stream.data.get(..next))
+                .ok_or(Error::LimitExceeded {
+                    limit: MAX_COMPRESSED_OBJECT,
+                    what: "an object stored in an object stream",
+                })?;
+            parsed = Parser::at(next, offset).parse_object();
+        }
+        let obj = parsed.map_err(|e| bad(format!("object {num} at offset {offset}: {e}")))?;
         if matches!(obj, Object::Stream { .. }) {
             return Err(bad(format!(
                 "object {num} is a stream; streams cannot be inside an object stream"
@@ -395,17 +580,16 @@ impl<'a> Document<'a> {
 
     /// Object stream `stream_num`, decoded and cached.
     fn object_stream(&self, stream_num: u32) -> Result<Arc<ObjectStream>> {
-        if let Some(cached) = self.cache().get(&stream_num) {
-            return Ok(Arc::clone(cached));
+        if let Some(known) = self.cache().get(stream_num) {
+            return known;
         }
-        let stream = Arc::new(self.load_object_stream(stream_num)?);
-        self.cache().insert(stream_num, Arc::clone(&stream));
-        Ok(stream)
+        let stream = self.load_object_stream(stream_num).map(Arc::new);
+        self.cache().insert(stream_num, stream.clone());
+        stream
     }
 
-    fn cache(&self) -> std::sync::MutexGuard<'_, BTreeMap<u32, Arc<ObjectStream>>> {
-        // A panic while the lock was held cannot happen in this crate;
-        // if a caller's thread died anyway the map is still consistent.
+    fn cache(&self) -> std::sync::MutexGuard<'_, StreamCache> {
+        // A panic while the lock was held cannot happen in this crate.
         self.object_streams
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -415,6 +599,7 @@ impl<'a> Document<'a> {
     /// stream whose data starts with `/N` pairs `objnum offset`, offsets
     /// relative to `/First`.
     fn load_object_stream(&self, stream_num: u32) -> Result<ObjectStream> {
+        count_load();
         let bad = |message: &str| Error::BadObjectStream {
             stream_num,
             message: message.into(),
@@ -450,9 +635,50 @@ impl<'a> Document<'a> {
         let first = int("First")?.ok_or_else(|| bad("no /First"))?;
         let decoded =
             filters::decode_stream_with(&dict, &data, |o| self.resolve_top_level(o), self.limits)?;
-        ObjectStream::from_decoded(stream_num, decoded, count, first)
+        ObjectStream::from_decoded(stream_num, decoded, count, first, self.limits.max_retained)
     }
 }
+
+/// Did parsing the object at `offset` of `cut` end because the data was cut
+/// there, not because the object did? The parser looks one token past an
+/// object, so reaching the cut proves nothing by itself: a short object may
+/// be followed by megabytes of white space.
+fn stopped_by_the_cut(
+    parsed: &Result<Object>,
+    parser: &Parser<'_>,
+    cut: &[u8],
+    offset: usize,
+) -> bool {
+    match parsed {
+        // These end with a delimiter of their own.
+        Ok(Object::Array(_) | Object::Dict(_) | Object::Stream { .. } | Object::String(_)) => false,
+        // A number, a name or a keyword ends where the next token starts:
+        // without anything after it, its end may lie beyond the cut.
+        Ok(_) => is_within_last_token(cut, offset),
+        Err(Error::UnexpectedEof) => true,
+        // Half a token, such as one `>` of two, reads as a syntax error.
+        Err(_) => is_within_last_token(cut, parser.pos()),
+    }
+}
+
+/// Does `cut` hold no token boundary after the one that starts at `pos`?
+fn is_within_last_token(cut: &[u8], pos: usize) -> bool {
+    cut.get(pos..)
+        .unwrap_or_default()
+        .iter()
+        .skip_while(|&&b| is_whitespace(b))
+        .skip(1)
+        .all(|&b| !is_whitespace(b) && !is_delimiter(b))
+}
+
+/// Count the object streams loaded, for the tests of the cache.
+#[cfg(test)]
+fn count_load() {
+    tests::LOADS.with(|total| total.set(total.get().saturating_add(1)));
+}
+
+#[cfg(not(test))]
+fn count_load() {}
 
 /// How far from the declared `startxref` a section is looked for.
 const RELOCATION_WINDOW: usize = 512;
@@ -586,7 +812,20 @@ fn structure(message: impl Into<String>) -> Error {
 #[allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
     use std::io::Write;
+
+    thread_local! {
+        /// Object streams loaded on this thread, see [`count_load`].
+        pub(super) static LOADS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// Run `f`; also return how many object streams it loaded.
+    fn loads<T>(f: impl FnOnce() -> T) -> (T, usize) {
+        LOADS.with(|total| total.set(0));
+        let result = f();
+        (result, LOADS.with(Cell::get))
+    }
 
     const CATALOG: &str = "<< /Type /Catalog /Pages 2 0 R >>";
 
@@ -829,7 +1068,10 @@ mod tests {
             doc.decoded(&Object::Integer(1)),
             Err(Error::BadStructure { .. })
         ));
-        let tight = DecodeLimits { max_output: 3 };
+        let tight = DecodeLimits {
+            max_output: 3,
+            ..DecodeLimits::default()
+        };
         let doc = Document::open_with_limits(&file, tight).expect("open");
         assert_eq!(doc.limits(), tight);
         assert!(matches!(
@@ -865,11 +1107,11 @@ mod tests {
         // Generation 1 of a compressed object does not exist.
         assert_eq!(doc.get(ObjRef { num: 1, gen: 1 }), Ok(None));
         // The stream is decoded once: the cache holds it after the first read.
-        assert_eq!(doc.cache().len(), 1);
+        assert_eq!(doc.cache().slots.len(), 1);
         let _ = doc.get(ObjRef { num: 2, gen: 0 }).unwrap();
-        assert_eq!(doc.cache().len(), 1);
+        assert_eq!(doc.cache().slots.len(), 1);
         // A clone carries the cache along.
-        assert_eq!(doc.clone().cache().len(), 1);
+        assert_eq!(doc.clone().cache().slots.len(), 1);
         // The xref stream itself is a readable stream object.
         assert!(matches!(
             doc.get(ObjRef { num: 5, gen: 0 }),
@@ -1039,7 +1281,10 @@ mod tests {
             &[Some((2, 4, 0)), None, None, None],
             6,
         );
-        let limits = DecodeLimits { max_output: 4096 };
+        let limits = DecodeLimits {
+            max_output: 4096,
+            ..DecodeLimits::default()
+        };
         let doc = Document::open_with_limits(&file, limits).expect("open");
         assert!(matches!(
             doc.get(ObjRef { num: 1, gen: 0 }),
@@ -1050,5 +1295,469 @@ mod tests {
             doc.get(ObjRef { num: 1, gen: 0 }),
             Ok(Some(Object::Dict(_)))
         ));
+    }
+
+    // --- Memory kept by a document (audit of 23 December 2026) ---
+
+    const MIB: usize = 1 << 20;
+
+    /// `count` pages, each alone in an object stream that inflates to `mib`
+    /// MiB: page `10 + i` lies in stream `10 + count + i`.
+    fn pages_in_padded_streams(count: u32, mib: usize) -> Vec<u8> {
+        let kids: String = (0..count).map(|i| format!("{} 0 R ", 10 + i)).collect();
+        let mut objects = vec![
+            (1, CATALOG.as_bytes().to_vec()),
+            (
+                2,
+                format!("<< /Type /Pages /Kids [{kids}] /Count {count} >>").into_bytes(),
+            ),
+        ];
+        let mut rows: Vec<Option<(u8, u64, u64)>> = vec![None; 9];
+        for i in 0..count {
+            let header = format!("{} 0 ", 10 + i);
+            let mut content = format!("{header}{PAGE}").into_bytes();
+            content.resize(mib * MIB, b' ');
+            objects.push((
+                10 + count + i,
+                stream(
+                    &format!(
+                        "/Type /ObjStm /N 1 /First {} /Filter /FlateDecode",
+                        header.len()
+                    ),
+                    &zlib(&content),
+                ),
+            ));
+            rows.push(Some((2, u64::from(10 + count + i), 0)));
+        }
+        rows.extend((0..count).map(|_| None));
+        build_with_xref_stream(&objects, &rows, 11 + 2 * count)
+    }
+
+    fn page(num: u32) -> ObjRef {
+        ObjRef { num, gen: 0 }
+    }
+
+    fn retained(doc: &Document<'_>) -> usize {
+        let cache = doc.cache();
+        let real: usize = cache
+            .slots
+            .values()
+            .filter_map(|slot| slot.stream.as_ref().ok())
+            .map(|stream| stream.data.capacity())
+            .sum();
+        assert!(real <= cache.retained, "{real} > {}", cache.retained);
+        cache.retained
+    }
+
+    fn keeping(max_retained: usize) -> DecodeLimits {
+        DecodeLimits {
+            max_retained,
+            ..DecodeLimits::default()
+        }
+    }
+
+    #[test]
+    fn decoded_object_streams_stay_under_the_retained_cap() {
+        let file = pages_in_padded_streams(8, 4);
+        assert!(file.len() < 100_000, "{}", file.len());
+        // Without a tight cap everything is kept: 32 MiB for 8 pages.
+        let doc = Document::open(&file).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        assert_eq!(crate::ops::pages(&doc).expect("pages").len(), 8);
+        assert!(retained(&doc) >= 32 * MIB);
+        // With one, the pages are the same and the oldest streams leave.
+        let doc = Document::open_with_limits(&file, keeping(10 * MIB)).expect("open");
+        for i in 0..8 {
+            assert!(matches!(doc.get(page(10 + i)), Ok(Some(Object::Dict(_)))));
+            assert!(retained(&doc) <= 10 * MIB);
+        }
+        let kept: Vec<u32> = doc.cache().slots.keys().copied().collect();
+        assert_eq!(kept, [24, 25]);
+        let out = crate::writer::Writer::new(doc.version())
+            .write(&doc)
+            .expect("write");
+        assert_eq!(Document::open(&out).expect("reopen").page_count(), Ok(8));
+        assert!(retained(&doc) <= 10 * MIB);
+    }
+
+    #[test]
+    fn the_least_recently_used_stream_leaves_first() {
+        let file = pages_in_padded_streams(3, 1);
+        let doc = Document::open_with_limits(&file, keeping(5 * MIB / 2)).expect("open");
+        let read = |num| {
+            let (got, loads) = loads(|| doc.get(page(num)));
+            assert!(matches!(got, Ok(Some(_))), "{got:?}");
+            loads
+        };
+        assert_eq!([read(10), read(11), read(10)], [1, 1, 0]);
+        // 11 is now the oldest: it makes room for 12.
+        assert_eq!([read(12), read(10), read(11)], [1, 0, 1]);
+    }
+
+    #[test]
+    fn a_stream_that_does_not_fit_alone_is_an_error_naming_the_limit() {
+        let file = pages_in_padded_streams(1, 2);
+        let doc = Document::open_with_limits(&file, keeping(MIB)).expect("open");
+        let refused = Err(Error::LimitExceeded {
+            limit: MIB,
+            what: "a decoded object stream and its index",
+        });
+        assert_eq!(doc.get(page(10)), refused);
+        // The index counts too: 1000 pairs weigh far more than their text.
+        let decoded = b"7 0 ".repeat(1000);
+        let load = |max| ObjectStream::from_decoded(1, decoded.clone(), 1000, decoded.len(), max);
+        assert!(matches!(load(10_000), Err(Error::LimitExceeded { .. })));
+        assert_eq!(load(100_000).expect("fits").weight(), 4000 + 48_000);
+    }
+
+    #[test]
+    fn a_compressed_object_that_spans_too_much_is_an_error_naming_the_limit() {
+        let refused = Err(Error::LimitExceeded {
+            limit: MAX_COMPRESSED_OBJECT,
+            what: "an object stored in an object stream",
+        });
+        let file_with = |object: &str| {
+            let objects = [
+                (1, CATALOG.as_bytes().to_vec()),
+                (2, PAGES.as_bytes().to_vec()),
+                (5, object_stream(&[(3, object), (4, "42")], true)),
+            ];
+            let rows = [None, None, Some((2, 5, 0)), Some((2, 5, 1)), None];
+            build_with_xref_stream(&objects, &rows, 7)
+        };
+        // An array, and a number cut in two that would read as another.
+        let padding = MAX_COMPRESSED_OBJECT - 2;
+        for object in [
+            format!("[{}]", "0 ".repeat(padding / 2 + 1)),
+            format!("{}1234", " ".repeat(padding)),
+        ] {
+            let file = file_with(&object);
+            assert!(file.len() < 100_000, "{}", file.len());
+            let doc = Document::open(&file).expect("open");
+            assert_eq!(doc.reconstructed(), None);
+            assert_eq!(doc.get(page(3)), refused);
+            // A rewrite does not drop it without a word.
+            let written = crate::writer::Writer::new(doc.version()).write(&doc);
+            assert_eq!(written.err(), refused.clone().err());
+            // Its neighbour is untouched.
+            assert_eq!(doc.get(page(4)), Ok(Some(Object::Integer(42))));
+        }
+        // Wherever the cut falls in a token, it is not a syntax error.
+        let unit = "<</A true/B<00>/C(x)>>";
+        for shift in 0..=unit.len() {
+            let blanks = " ".repeat(MAX_COMPRESSED_OBJECT - 2 * unit.len() + shift);
+            let file = file_with(&format!("[{blanks}{}]", unit.repeat(3)));
+            let doc = Document::open(&file).expect("open");
+            assert_eq!(doc.get(page(3)), refused, "cut {shift} bytes earlier");
+        }
+        // A syntax error far from the cut is still reported as such.
+        let file = file_with("[1 2 >>");
+        let doc = Document::open(&file).expect("open");
+        assert!(matches!(
+            doc.get(page(3)),
+            Err(Error::BadObjectStream { .. })
+        ));
+    }
+
+    #[test]
+    fn a_short_object_before_megabytes_of_white_space_is_read() {
+        let blanks = " ".repeat(MAX_COMPRESSED_OBJECT + 10);
+        for (object, expected) in [
+            ("<< /A 1 >>", None),
+            ("42", Some(Object::Integer(42))),
+            ("/Name", Some(Object::Name(Name::new("Name")))),
+            ("null", Some(Object::Null)),
+        ] {
+            let data = format!("3 0 {object}{blanks}");
+            let objects = [
+                (1, CATALOG.as_bytes().to_vec()),
+                (2, PAGES.as_bytes().to_vec()),
+                (
+                    4,
+                    stream(
+                        "/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode",
+                        &zlib(data.as_bytes()),
+                    ),
+                ),
+            ];
+            let file = build_with_xref_stream(&objects, &[None, None, Some((2, 4, 0)), None], 6);
+            let doc = Document::open(&file).expect("open");
+            assert_eq!(doc.reconstructed(), None);
+            let got = doc.get(page(3)).expect(object).expect("listed");
+            match expected {
+                Some(expected) => assert_eq!(got, expected),
+                None => assert!(got.as_dict().is_some(), "{got:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_syntax_error_in_a_large_object_stream_is_not_a_limit() {
+        // Object 3 is broken, at once or by never ending; object 4
+        // follows, then megabytes.
+        let filler = format!("({})", "x".repeat(MAX_COMPRESSED_OBJECT));
+        for broken in ["<< /A [1 2 >>", "[1 2"] {
+            let objects = [
+                (1, CATALOG.as_bytes().to_vec()),
+                (2, PAGES.as_bytes().to_vec()),
+                (
+                    5,
+                    object_stream(&[(3, broken), (4, "42"), (6, &filler)], true),
+                ),
+            ];
+            let rows = [None, None, Some((2, 5, 0)), Some((2, 5, 1)), None];
+            let file = build_with_xref_stream(&objects, &rows, 7);
+            let doc = Document::open(&file).expect("open");
+            assert_eq!(doc.reconstructed(), None);
+            assert!(matches!(
+                doc.get(page(3)),
+                Err(Error::BadObjectStream { stream_num: 5, .. })
+            ));
+            assert_eq!(doc.get(page(4)), Ok(Some(Object::Integer(42))));
+            // As before, a rewrite leaves the broken object out.
+            assert!(crate::writer::Writer::new(doc.version())
+                .write(&doc)
+                .is_ok());
+        }
+    }
+
+    /// Twenty pages whose numbers all lead to one compressed object, `body`:
+    /// 1 KB of file for each megabyte of `body` an operation would keep or
+    /// write.
+    fn twenty_numbers_for(body: &str) -> Vec<u8> {
+        let kids = twenty_kids();
+        let header: String = (10..30).map(|num| format!("{num} 0 ")).collect();
+        let objects = [
+            (1, CATALOG.as_bytes().to_vec()),
+            (
+                2,
+                format!("<< /Type /Pages /Kids [{kids}] /Count 20 >>").into_bytes(),
+            ),
+            (
+                30,
+                stream(
+                    &format!(
+                        "/Type /ObjStm /N 20 /First {} /Filter /FlateDecode",
+                        header.len()
+                    ),
+                    &zlib(format!("{header}{body}").as_bytes()),
+                ),
+            ),
+        ];
+        let mut rows: Vec<Option<(u8, u64, u64)>> = vec![None; 9];
+        rows.extend((0..20).map(|i| Some((2, 30, i))));
+        rows.push(None);
+        let file = build_with_xref_stream(&objects, &rows, 32);
+        assert!(file.len() < 10_000, "{}", file.len());
+        file
+    }
+
+    fn twenty_kids() -> String {
+        (10..30).map(|num| format!("{num} 0 R ")).collect()
+    }
+
+    fn assert_capped<T: std::fmt::Debug>(result: Result<T>, cap: usize) {
+        assert!(
+            matches!(result, Err(Error::LimitExceeded { limit, .. }) if limit == cap),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn many_numbers_for_one_compressed_page_stop_at_the_expansion_cap() {
+        let file = twenty_numbers_for(&format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /X ({}) >>",
+            "x".repeat(MIB)
+        ));
+        // Enough room for one copy after another, not for all together.
+        let doc = Document::open_with_limits(&file, keeping(20 * MIB)).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        let cap = doc.expansion_cap();
+        assert!(cap < 11 * MIB, "{cap}");
+        assert_capped(crate::ops::pages(&doc), cap);
+        assert_capped(crate::ops::extract_pages(&doc, &[0]), cap);
+        assert_capped(crate::writer::Writer::new(doc.version()).write(&doc), cap);
+        // With room for all, every page is there.
+        let doc = Document::open(&file).expect("open");
+        assert_eq!(crate::ops::pages(&doc).expect("pages").len(), 20);
+        assert!(crate::ops::rotate(&doc, &[0], 90).is_ok());
+    }
+
+    /// Nodes of the page tree nested in one another: what each leaves on
+    /// the way down counts, before any page is reached.
+    #[test]
+    fn what_a_nested_page_tree_holds_counts_in_the_expansion_cap() {
+        let huge = format!("[{}]", "0 ".repeat(MIB / 16));
+        let kids = twenty_kids();
+        for body in [
+            format!("<< /Kids [{kids} {huge}] >>"),
+            format!("<< /Kids [{kids}] /Resources {huge} >>"),
+        ] {
+            let file = twenty_numbers_for(&body);
+            let doc = Document::open_with_limits(&file, keeping(20 * MIB)).expect("open");
+            assert_eq!(doc.reconstructed(), None);
+            assert_capped(crate::ops::pages(&doc), doc.expansion_cap());
+        }
+    }
+
+    #[test]
+    fn pages_full_of_tiny_dictionaries_stop_at_the_expansion_cap() {
+        // 6 bytes of text each, a whole tree node in memory: 20 pages of
+        // 96 KB of text take some 300 MiB.
+        let file = twenty_numbers_for(&format!(
+            "<< /Type /Page /Parent 2 0 R /X [{}] >>",
+            "<<//>>".repeat(16 << 10)
+        ));
+        let doc = Document::open(&file).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        assert_capped(crate::ops::pages(&doc), doc.expansion_cap());
+    }
+
+    /// One sound page that names twenty copies of the same object.
+    #[test]
+    fn copies_of_one_compressed_object_stop_at_the_expansion_cap() {
+        let file = twenty_numbers_for(&format!("({})", "x".repeat(MIB)));
+        // The numbers of the pages now lead to strings: give the tree one
+        // page of its own, of the same length.
+        let kids = format!("/Kids [{}]", twenty_kids());
+        let at = find(&file, kids.as_bytes()).expect("kids");
+        let page = "/Kids [<< /Type /Page /MediaBox [0 0 9 9] /X [";
+        let mut refs = String::new();
+        while page.len() + refs.len() + "10 0 R ] >>]".len() <= kids.len() {
+            refs.push_str(&format!("{} 0 R ", 10 + refs.len() / 7));
+        }
+        let mut patched = format!("{page}{refs}] >>]").into_bytes();
+        patched.resize(kids.len(), b' ');
+        let mut file = file;
+        file[at..at + kids.len()].copy_from_slice(&patched);
+        let copies = refs.len() / 7;
+        assert!(copies >= 10, "{copies}");
+
+        let doc = Document::open_with_limits(&file, keeping(8 * MIB)).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        let cap = doc.expansion_cap();
+        assert!(cap < copies * MIB, "{cap}");
+        assert_eq!(crate::ops::pages(&doc).expect("one page").len(), 1);
+        assert_capped(crate::ops::extract_pages(&doc, &[0]), cap);
+        assert_capped(crate::ops::merge(&[doc]), cap);
+    }
+
+    /// Nothing is compressed here: what a node hands down counts once per
+    /// page that receives it, not once per node on the way.
+    #[test]
+    fn what_pages_inherit_counts_once_per_page() {
+        let shared = format!("({})", "x".repeat(MIB / 8));
+        let file_with = |pages: usize| {
+            let kids = "<< /Type /Page /MediaBox [0 0 9 9] >> ".repeat(pages);
+            build(
+                &[
+                    CATALOG,
+                    &format!("<< /Type /Pages /Resources {shared} /Kids [3 0 R] /Count {pages} >>"),
+                    // Redefines one attribute, hands down the other.
+                    &format!("<< /Type /Pages /Rotate 90 /Kids [{kids}] /Count {pages} >>"),
+                ],
+                |_| {},
+            )
+        };
+        let few = file_with(4);
+        let doc = Document::open_with_limits(&few, keeping(MIB)).expect("open");
+        let pages = crate::ops::pages(&doc).expect("pages");
+        assert_eq!(pages.len(), 4);
+        for page in pages {
+            assert_eq!(
+                page.dict.get(&Name::new("Rotate")),
+                Some(&Object::Integer(90))
+            );
+            assert!(page.dict.contains_key(&Name::new("Resources")));
+        }
+        let many = file_with(400);
+        let doc = Document::open_with_limits(&many, keeping(MIB)).expect("open");
+        let cap = doc.expansion_cap();
+        assert!(cap < 400 * MIB / 8, "{cap}");
+        assert_capped(crate::ops::pages(&doc), cap);
+    }
+
+    #[test]
+    fn writing_does_not_drop_what_a_limit_keeps_from_being_read() {
+        // The page is sound; the object it refers to does not fit.
+        let page_dict = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] /Extra 4 0 R >>";
+        let mut huge = object_stream(&[(4, "(x)")], false);
+        let build_with = |huge: &[u8]| {
+            let objects = [
+                (1, CATALOG.as_bytes().to_vec()),
+                (2, PAGES.as_bytes().to_vec()),
+                (3, page_dict.as_bytes().to_vec()),
+                (5, huge.to_vec()),
+            ];
+            let rows = [None, None, None, Some((2, 5, 0)), None];
+            build_with_xref_stream(&objects, &rows, 7)
+        };
+        let writes = |file: &[u8]| {
+            let doc = Document::open_with_limits(file, keeping(200)).expect("open");
+            assert_eq!(doc.reconstructed(), None);
+            let rewritten = crate::writer::Writer::new(doc.version()).write(&doc);
+            [
+                rewritten.err(),
+                crate::ops::extract_pages(&doc, &[0]).err(),
+                crate::ops::merge(&[doc]).err(),
+            ]
+        };
+        assert_eq!(writes(&build_with(&huge)), [None, None, None]);
+        huge = object_stream(&[(4, &format!("({})", "x".repeat(200)))], true);
+        for error in writes(&build_with(&huge)) {
+            assert!(
+                matches!(error, Some(Error::LimitExceeded { limit: 200, .. })),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_stream_that_fails_is_loaded_once() {
+        // /First beyond the data: every object of the stream is lost.
+        let broken = stream("/Type /ObjStm /N 100 /First 999", b"3 0 null");
+        let objects = [
+            (1, CATALOG.as_bytes().to_vec()),
+            (2, PAGES.as_bytes().to_vec()),
+            (103, broken),
+        ];
+        let mut rows = vec![None, None];
+        rows.extend((0..100).map(|i| Some((2, 103, i))));
+        rows.push(None);
+        let file = build_with_xref_stream(&objects, &rows, 105);
+        let doc = Document::open(&file).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        let ((), loads) = loads(|| {
+            for num in 3..103 {
+                assert!(matches!(
+                    doc.get(page(num)),
+                    Err(Error::BadObjectStream {
+                        stream_num: 103,
+                        ..
+                    })
+                ));
+            }
+        });
+        assert_eq!(loads, 1);
+    }
+
+    #[test]
+    fn going_round_streams_that_do_not_fit_together_ends() {
+        let file = pages_in_padded_streams(2, 1);
+        let doc = Document::open_with_limits(&file, keeping(3 * MIB / 2)).expect("open");
+        let rounds = 3 * RELOAD_FACTOR;
+        let (refused, loads) = loads(|| {
+            (0..rounds)
+                .flat_map(|_| [10, 11])
+                .find_map(|num| doc.get(page(num)).err())
+        });
+        assert!(
+            matches!(refused, Some(Error::LimitExceeded { what, .. }) if what.contains("again")),
+            "{refused:?}"
+        );
+        // Two first loads, then reloads up to the allowance.
+        assert!(loads <= 2 + RELOAD_FACTOR * 3 / 2 + 1, "{loads}");
+        // What is still in the cache stays readable.
+        assert!([10, 11].iter().any(|&num| doc.get(page(num)).is_ok()));
     }
 }

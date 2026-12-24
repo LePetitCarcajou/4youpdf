@@ -67,6 +67,14 @@ Seconde série d'écarts, issue du nettoyage du rapport corpus (voir
   directement dans le trailer (`/Root << … >>`) : accepté, promu en objet
   indirect `4 0` par le writer. Produit par `fixtures_gen.rs`.
 
+Fichier hostile, trouvé par l'audit de sécurité du 23 décembre 2026 :
+
+- `xref-bomb-16.pdf` — une page et un flux xref de 16 Ko, `/W [1 0 0]`, qui
+  se décompresse en 16 Mio de lignes d'un octet, autant d'entrées libres :
+  712 Mio de mémoire avant la session securite-bombes. La table est refusée
+  par une erreur qui nomme la limite, et la page est retrouvée par le scan.
+  Produit par `fixtures_gen.rs`.
+
 Fichiers chiffrés par le handler de sécurité standard (ISO 32000-2, 7.6),
 mot de passe utilisateur vide, mot de passe propriétaire `owner`, produits
 par `fixtures_gen.rs` avec `fyp-crypto` (vecteurs d'initialisation et sels
