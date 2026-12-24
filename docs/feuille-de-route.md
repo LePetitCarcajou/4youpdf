@@ -209,7 +209,9 @@ des signets et des liens de v0.6.0-A et A2.
 Hors série, session `securite-bombes` le 24 décembre 2026 (pull request),
 issue de l'audit de sécurité du 23 décembre : la mémoire qu'un PDF peut
 demander au noyau est plafonnée, `wasmtime` passe à 48.0.12
-(`docs/sessions/securite-bombes.md`).
+(`docs/sessions/securite-bombes.md`). Suite le même jour,
+`securite-bombes-2` (pull request) : signets, liens, fusion et découpage
+ont leur plafond (`docs/sessions/securite-bombes-2.md`).
 
 ### v0.6.0 — Rampe « navigation » (2 sessions)
 - Noyau : lire les signets (`/Outlines`) et les annotations de lien

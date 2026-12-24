@@ -801,16 +801,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   les dépendances directes du workspace. La CI épingle une version
   antérieure de l'action ; au prochain passage de l'action, vérifier
   lesquelles restent utiles et retirer les autres.
-- [ ] **Une adresse de lien encodée peut tripler en mémoire, une fois par
-  lien qui la partage** (consigné le 10 décembre 2026, session v0.6.0-A2,
-  relecteur). `navigation::uri` alloue jusqu'à 3 octets par octet du
-  `/URI` (`percent_encoded`), sans borne de longueur, et une même action
-  `/URI` indirecte est relue pour chaque lien ou signet qui la vise
-  (jusqu'à `MAX_OUTLINE_ITEMS` signets, autant de liens que `/Annots` en
-  porte) : un fichier de quelques Mo peut demander des centaines de Go. Le
-  défaut existait déjà avant la session (copie de la chaîne par lien), le
-  facteur 3 est nouveau. Borner la longueur d'une adresse rendue (au-delà :
-  `MALFORMED`) ou mémoriser la cible par référence d'action.
 - [ ] **Une adresse rendue peut contenir `%`, `"`, `&`, `|`, `^`, `<`,
   `>`** (consigné le 10 décembre 2026, session v0.6.0-A2, relecteur).
   `Target::Uri` ne garantit que l'ASCII visible : les caractères
@@ -942,19 +932,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   l'exécutable d'avant l'empaquetage. Piste : un `-Exe` pointé sur
   l'archive portable dépaquetée par `tools/package_app.py`, ou une étape
   qui la dépaquette.
-- [ ] **La fusion des arbres de noms et des champs de formulaire n'a pas de
-  plafond de mémoire** (consigné le 24 décembre 2026, session
-  securite-bombes). `ops::name_tree_pairs` et `Builder::merge_form_fields`
-  gardent ce qu'ils lisent sans le débiter du plafond
-  `Document::expansion_cap`, qui ne compte que les pages et les objets
-  copiés : lu dans le code, aucun fichier d'attaque construit. Même famille
-  que « Une adresse de lien encodée peut tripler en mémoire ». Remède :
-  débiter le même `Budget`.
-- [ ] **Une fusion garde un cache de flux décodés par document**
-  (consigné le 24 décembre 2026, session securite-bombes, testeur D3).
-  `DecodeLimits::max_retained` vaut par `Document` : fusionner 14 fois un
-  fichier hostile de 491 Ko demande 14 fois 512 Mio et avorte à 5,5 Gio.
-  Remède : partager le plafond entre les sources d'une fusion.
 - [ ] **Des object streams qui ne tiennent pas ensemble dans le cache sont
   décodés de nouveau** (consigné le 24 décembre 2026, session
   securite-bombes, testeur D5). Un fichier de 614 Ko fabriqué pour cela
@@ -968,19 +945,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   les lignes de la sortie finale, pas les octets des étages intermédiaires :
   avec `[/FlateDecode /FlateDecode /ASCIIHexDecode]`, 60 sections (43 Ko)
   coûtent 7,7 s à `fyp info`. Remède : débiter les octets décodés par étage.
-- [ ] **Les titres de signets et les valeurs des destinations nommées n'ont
-  pas de plafond de mémoire** (consigné le 24 décembre 2026, session
-  securite-bombes, relecteur). `navigation::outline` garde une copie du
-  titre par signet, même quand tous désignent la même chaîne compressée ;
-  `Targets::name_tree` plafonne le nombre d'entrées, pas leur taille. Lu
-  dans le code, aucun fichier d'attaque construit. Même famille que « Une
-  adresse de lien encodée peut tripler en mémoire ». Remède : débiter
-  `Document::expansion_cap`.
-- [ ] **`ops::split` garde toutes les parties en mémoire, chacune avec son
-  propre plafond** (consigné le 24 décembre 2026, session securite-bombes,
-  relecteur). Un objet compressé de 8 Mio partagé par 1 000 pages, découpé
-  page par page, demanderait 8 Gio à `fyp split`. Lu dans le code. Remède :
-  un budget commun, ou rendre les parties une à une.
 - [ ] **Le nouveau décodage d'un object stream en échec n'est débité que du
   poids de son erreur** (consigné le 24 décembre 2026, session
   securite-bombes, relecteur). `StreamCache::insert` retire de
@@ -1031,3 +995,30 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   securite-bombes). Un fichier fabriqué de 85 Ko, 5 000 pages et 100
   polices, dépasse 150 s, avant comme après la session, sans excès de
   mémoire (94 Mio). Cause non cherchée.
+- [ ] **Dans la fenêtre, un découpage et une fusion d'un fichier piégé peuvent
+  encore épuiser la mémoire** (consigné le 24 décembre 2026, session
+  securite-bombes-2, à la lecture du code). `Session::split` construit chaque
+  partie par `ops::extract_pages` et les garde toutes : le plafond commun
+  d'`ops::split` ne s'y applique pas. `session::merge_with` compte les pages
+  de chaque fichier avant la fusion, et chaque document ouvert garde alors
+  jusqu'à 512 Mio de flux décodés. Remède, sur le PC : débiter un plafond
+  commun entre les parties, et appeler `Document::release_decoded` après le
+  comptage, comme `fyp merge --pages`.
+- [ ] **Fusionner des dizaines de fois un même vrai fichier dense peut encore
+  épuiser la mémoire** (consigné le 24 décembre 2026, session
+  securite-bombes-2, testeur D8). `bug1978317.pdf` (1,5 Mo, 32 768 liens)
+  consomme 115 fois sa taille : 26 exemplaires avortent sous 5,5 Gio, comme
+  avant la session. La règle « multiple borné de la taille » est tenue, mais
+  128 fois 40 Mo font 5 Gio. Remède : partager les objets identiques, ou
+  réduire la mémoire d'un `Dict` (un `BTreeMap` par dictionnaire).
+- [ ] **Compiler une copie du dépôt dans le même dossier cible laisse un binaire
+  de test périmé** (consigné le 24 décembre 2026, session securite-bombes-2,
+  testeur D5). `cargo test -p fyp-core -p fyp-cli` rejouait 101 tests au lieu
+  de 131, annoncés « Fresh », à partir d'une copie de la session précédente.
+  Remède : donner à chaque copie son propre `CARGO_TARGET_DIR`, et l'écrire
+  dans la consigne du testeur.
+- [ ] **`app/README.md` dit que la ligne de commande découpe par `ops::split`**
+  (consigné le 24 décembre 2026, session securite-bombes-2, relecteur). Elle
+  passe par `ops::extract_pages`, une partie à la fois, et `ops::split` n'a
+  plus d'appelant dans le dépôt hors des tests. Corriger la phrase à la
+  prochaine session `app/`, et décider alors si `ops::split` reste.
