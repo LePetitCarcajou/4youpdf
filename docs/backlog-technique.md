@@ -474,7 +474,11 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   écritures au test.
 - [ ] **Les object streams d'un fichier reconstruit sont tous décodés à
   l'ouverture, sans débit du budget du scan** (consigné le 3 octobre 2026,
-  session v0.5.1-recover, testeur D2). `recover::Scan::load_object_stream`
+  session v0.5.1-recover, testeur D2 ; réduit le 24 décembre 2026, session
+  securite-bombes : la mémoire est bornée, le temps reste). Ils sont décodés
+  l'un après l'autre sans être gardés, et leurs en-têtes ne dépassent plus
+  le plafond d'entrées de la table ; ce qui suit ne concerne que la durée.
+  `recover::Scan::load_object_stream`
   décode chaque `/Type /ObjStm` sous la seule limite
   `DecodeLimits::max_output` (256 Mio par étage) : un flux de 983 octets
   compressé deux fois coûte 0,33 s, un fichier de 43 Ko à 64 flux 22,6 s à
@@ -482,10 +486,12 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   constante de 270 000 par octet. Débiter les octets décodés du budget du
   scan ferait perdre ses objets à un fichier sain dont les object streams
   se compressent beaucoup (de l'ordre de sept fois, estimation non
-  mesurée) : le remède est à choisir avec un
-  plafond global de décodage par document, car le chemin normal (table
-  déclarée) décode ses object streams à la demande et reste exposé à une
-  arborescence de pages répartie sur des milliers de flux. La recherche du
+  mesurée) : le remède est à choisir. `DecodeLimits::max_retained` borne ce
+  que garde le chemin normal, pas la somme de ce qui est décodé : ce
+  chemin-là décode ses object streams à la demande et reste exposé, en durée
+  seulement, à une arborescence de pages répartie sur des milliers de flux
+  (`RELOAD_FACTOR` ne borne que les relectures). La
+  recherche du
   catalogue lit en plus jusqu'à trois fois les données décodées d'un flux
   (recherche de `/Catalog`, analyses sur les coupes, relecture entière) :
   0,77 s au lieu de 0,49 s sur un flux décodé à 200 Mio.
@@ -936,3 +942,92 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   l'exécutable d'avant l'empaquetage. Piste : un `-Exe` pointé sur
   l'archive portable dépaquetée par `tools/package_app.py`, ou une étape
   qui la dépaquette.
+- [ ] **La fusion des arbres de noms et des champs de formulaire n'a pas de
+  plafond de mémoire** (consigné le 24 décembre 2026, session
+  securite-bombes). `ops::name_tree_pairs` et `Builder::merge_form_fields`
+  gardent ce qu'ils lisent sans le débiter du plafond
+  `Document::expansion_cap`, qui ne compte que les pages et les objets
+  copiés : lu dans le code, aucun fichier d'attaque construit. Même famille
+  que « Une adresse de lien encodée peut tripler en mémoire ». Remède :
+  débiter le même `Budget`.
+- [ ] **Une fusion garde un cache de flux décodés par document**
+  (consigné le 24 décembre 2026, session securite-bombes, testeur D3).
+  `DecodeLimits::max_retained` vaut par `Document` : fusionner 14 fois un
+  fichier hostile de 491 Ko demande 14 fois 512 Mio et avorte à 5,5 Gio.
+  Remède : partager le plafond entre les sources d'une fusion.
+- [ ] **Des object streams qui ne tiennent pas ensemble dans le cache sont
+  décodés de nouveau** (consigné le 24 décembre 2026, session
+  securite-bombes, testeur D5). Un fichier de 614 Ko fabriqué pour cela
+  occupe une quinzaine de secondes avant l'erreur, contre 0,9 s et plus de
+  mémoire avant la session. Borné par `RELOAD_FACTOR` ; l'allocation n'est
+  jamais rendue à un `Document` gardé ouvert. Aucun fichier du corpus n'est
+  touché.
+- [ ] **Une chaîne `/Prev` dont les sections décodent beaucoup et ne rendent
+  aucune ligne n'a pas de borne de temps** (consigné le 24 décembre 2026,
+  session securite-bombes, testeur D4 et relecteur). `xref::Budget` compte
+  les lignes de la sortie finale, pas les octets des étages intermédiaires :
+  avec `[/FlateDecode /FlateDecode /ASCIIHexDecode]`, 60 sections (43 Ko)
+  coûtent 7,7 s à `fyp info`. Remède : débiter les octets décodés par étage.
+- [ ] **Les titres de signets et les valeurs des destinations nommées n'ont
+  pas de plafond de mémoire** (consigné le 24 décembre 2026, session
+  securite-bombes, relecteur). `navigation::outline` garde une copie du
+  titre par signet, même quand tous désignent la même chaîne compressée ;
+  `Targets::name_tree` plafonne le nombre d'entrées, pas leur taille. Lu
+  dans le code, aucun fichier d'attaque construit. Même famille que « Une
+  adresse de lien encodée peut tripler en mémoire ». Remède : débiter
+  `Document::expansion_cap`.
+- [ ] **`ops::split` garde toutes les parties en mémoire, chacune avec son
+  propre plafond** (consigné le 24 décembre 2026, session securite-bombes,
+  relecteur). Un objet compressé de 8 Mio partagé par 1 000 pages, découpé
+  page par page, demanderait 8 Gio à `fyp split`. Lu dans le code. Remède :
+  un budget commun, ou rendre les parties une à une.
+- [ ] **Le nouveau décodage d'un object stream en échec n'est débité que du
+  poids de son erreur** (consigné le 24 décembre 2026, session
+  securite-bombes, relecteur). `StreamCache::insert` retire de
+  `reloads_left` une centaine d'octets pour un flux qui a pu en décoder
+  256 Mio avant d'échouer. Lu dans le code, effet non mesuré. Remède :
+  débiter les octets décodés.
+- [ ] **Les plafonds de mémoire refusent quelques fichiers bizarres mais
+  lisibles** (consigné le 24 décembre 2026, session securite-bombes,
+  testeur D9 et D10). `fyp rewrite` refuse un object stream de plus de 8 Mio
+  dont le dernier objet est vide ou non fermé, ou dont un objet est précédé
+  de 8 Mio de blancs ; `ops::pages` refuse 50 000 pages sans contenu qui
+  héritent d'un `/Resources` direct de 60 polices (884 Ko). Vu seulement sur
+  des fichiers fabriqués. Remède pour le second : partager les attributs
+  hérités entre les pages, dont le champ `Page::dict` est public.
+- [ ] **Les commandes de la fenêtre acceptent n'importe quel chemin venu de la
+  page** (consigné le 23 décembre 2026, audit de sécurité). `open_document`,
+  `merge_documents`, `save_document` (qui écrit avec `replace = true`) et
+  `split_document` prennent un chemin en texte. La CSP rend une injection de
+  script très improbable ; si elle arrivait, la page ouvrirait tout PDF
+  lisible et remplacerait tout fichier inscriptible. Remède : les commandes
+  `pick_*` rendent un jeton, Rust garde la table jeton → chemin, fichiers
+  déposés et fichier de la ligne de commande compris.
+- [ ] **Le mot de passe passe par `--password` et reste en clair en mémoire**
+  (consigné le 23 décembre 2026, audit de sécurité). `fyp … --password` le
+  laisse dans l'historique du shell et la liste des processus : le lire sur
+  l'entrée standard ou par une invite. `Session::password` est une `String`
+  copiée à chaque rendu, jamais effacée (`zeroize` serait une dépendance
+  nouvelle).
+- [ ] **L'installeur et l'exécutable Windows ne sont pas signés (Authenticode)**
+  (consigné le 23 décembre 2026, audit de sécurité). Sommes SHA-256 et
+  attestation de provenance existent, mais SmartScreen avertit et rien ne
+  distingue l'installeur d'une copie modifiée sans `gh attestation verify`.
+- [ ] **La chaîne de filtres d'un flux n'a pas de longueur maximale** (consigné le
+  23 décembre 2026, audit de sécurité). `filter_chain` accepte un nombre
+  quelconque d'étages, chacun autorisé à 256 Mio. Aucun fichier d'attaque
+  construit ; un plafond d'une dizaine d'étages suffit.
+- [ ] **`ci.yml` et `fuzz.yml` n'ont pas de bloc `permissions`** (consigné le 23
+  décembre 2026, audit de sécurité). Leur jeton suit le réglage par défaut
+  du dépôt. Fixer `contents: read`.
+- [ ] **`fyp run` cherche les modules dans `./plugins` du dossier courant par
+  défaut** (consigné le 23 décembre 2026, audit de sécurité) : un dossier
+  que l'utilisateur n'a pas forcément choisi.
+- [ ] **Aucune cible de fuzz ne mesure la mémoire** (consigné le 23 décembre 2026,
+  audit de sécurité) : c'est pourquoi les deux bombes de la session
+  securite-bombes leur ont échappé.
+- [ ] **`fyp links` est très lent quand beaucoup de pages héritent d'un gros
+  `/Resources` direct** (consigné le 24 décembre 2026, session
+  securite-bombes). Un fichier fabriqué de 85 Ko, 5 000 pages et 100
+  polices, dépasse 150 s, avant comme après la session, sans excès de
+  mémoire (94 Mio). Cause non cherchée.
