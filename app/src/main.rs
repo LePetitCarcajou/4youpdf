@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod links;
 mod output;
 mod session;
 
@@ -433,6 +434,68 @@ async fn split_document(
     .map_err(|e| AppError::other(format!("découpage interrompu : {e}")))?
 }
 
+/// The bookmarks of the opening `document`, as it now stands (merged
+/// files included), in reading order (`links::bookmarks`).
+#[tauri::command]
+async fn outline(app: tauri::AppHandle, document: u64) -> Result<Vec<links::Bookmark>, AppError> {
+    let current = current_of(&app, document)?;
+    // Up to 100 000 bookmarks: off the async runtime's threads.
+    tauri::async_runtime::spawn_blocking(move || {
+        links::bookmarks(&current.bytes, &current.password)
+    })
+    .await
+    .map_err(|e| AppError::other(format!("lecture des signets interrompue : {e}")))?
+}
+
+/// The links of page `page` (0-based, as the document holds it) of the
+/// opening `document`, as areas of the page shown (`links::page_links`).
+#[tauri::command]
+async fn page_links(
+    app: tauri::AppHandle,
+    document: u64,
+    page: usize,
+) -> Result<Vec<links::PageLink>, AppError> {
+    let current = current_of(&app, document)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        links::page_links(&current.bytes, &current.password, page)
+    })
+    .await
+    .map_err(|e| AppError::other(format!("lecture des liens interrompue : {e}")))?
+}
+
+/// Open the web address of a link in the browser of the system, once the
+/// user asked for it by its button: checked again here, whatever the page
+/// sends (`links::open_web_address`), then handed to the system in one
+/// call, never to a command line. The window itself never navigates
+/// ([`allowed_navigation`]).
+#[tauri::command]
+async fn open_link(address: String) -> Result<(), AppError> {
+    links::open_web_address(&address, open_in_browser)
+}
+
+#[cfg(windows)]
+fn open_in_browser(address: &str) -> Result<(), String> {
+    tauri_plugin_opener::open_url(address, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Elsewhere than on Windows, the platform of the window, nothing opens.
+#[cfg(not(windows))]
+fn open_in_browser(_address: &str) -> Result<(), String> {
+    Err("ouverture d'une adresse non prise en charge sur ce système".into())
+}
+
+/// The current document, if it is still the opening `document`.
+fn current_of(app: &tauri::AppHandle, document: u64) -> Result<Current, AppError> {
+    let state = app
+        .try_state::<AppState>()
+        .ok_or_else(|| AppError::other("état de l'application indisponible"))?;
+    let current = state.current()?;
+    if current.document != document {
+        return Err(AppError::other("le document a changé entre-temps"));
+    }
+    Ok(current)
+}
+
 /// The file given on the command line (`fyp-app document.pdf`), opened
 /// by the interface when it starts; `None` otherwise.
 #[tauri::command]
@@ -606,8 +669,30 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     if let Some(data) = exe_dir.as_deref().and_then(portable_data_dir) {
         window = window.data_directory(data);
     }
+    // The window shows the interface and nothing else: it never goes to
+    // another address, and opens no other window (ADR 0006, ADR 0007). A
+    // web link opens in the browser of the system, by `open_link` only.
+    window = window
+        .on_navigation(allowed_navigation)
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
     window.build()?;
     Ok(())
+}
+
+/// Whether the window may go to `url`: the origin of the interface only,
+/// `http://tauri.localhost` under Windows, `tauri://localhost` elsewhere.
+fn allowed_navigation(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "http" => {
+            cfg!(windows)
+                && url.host_str() == Some("tauri.localhost")
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+        }
+        "tauri" => !cfg!(windows) && url.host_str() == Some("localhost"),
+        _ => false,
+    }
 }
 
 /// Stop with a message box when WebView2 is missing (a portable copy on a
@@ -679,6 +764,9 @@ fn main() {
             pick_merge_files,
             pick_save_file,
             pick_folder,
+            outline,
+            page_links,
+            open_link,
         ])
         .build(tauri::generate_context!());
     match result {
@@ -1028,8 +1116,39 @@ mod tests {
         );
     }
 
+    /// The window goes nowhere but to the interface: no web address, no
+    /// file, no script, no look-alike of its own origin.
+    #[test]
+    fn the_window_navigates_to_the_interface_only() {
+        let own = if cfg!(windows) {
+            "http://tauri.localhost/index.html"
+        } else {
+            "tauri://localhost/index.html"
+        };
+        assert!(allowed_navigation(&tauri::Url::parse(own).unwrap()));
+        for away in [
+            "https://exemple.fr/",
+            "http://exemple.fr/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost.exemple.fr/",
+            "http://tauri.localhost:8080/",
+            "http://user@tauri.localhost/",
+            "http://localhost/",
+            "file:///C:/Windows/System32/calc.exe",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "about:blank",
+            "mailto:a@exemple.fr",
+        ] {
+            assert!(
+                !allowed_navigation(&tauri::Url::parse(away).unwrap()),
+                "{away}"
+            );
+        }
+    }
+
     /// The commands `main` hands to `generate_handler!`, in its order.
-    const COMMANDS: [&str; 15] = [
+    const COMMANDS: [&str; 18] = [
         "open_document",
         "close_document",
         "document_modified",
@@ -1045,6 +1164,9 @@ mod tests {
         "pick_merge_files",
         "pick_save_file",
         "pick_folder",
+        "outline",
+        "page_links",
+        "open_link",
     ];
 
     /// The window may call the commands of the interface and listen to

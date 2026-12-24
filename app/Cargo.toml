@@ -35,6 +35,13 @@ rfd = { version = "0.16", default-features = false, features = ["common-controls
 # of the memory the worker holds (ADR 0008): the system calls, without
 # `unsafe` here.
 win32job = "2.0.3"
+# Opens a web address of a link in the browser of the system, in one call to
+# the system (`ShellExecuteW`), never through a command line to re-read
+# (docs/sessions/v0.6.0-B.md). Called from Rust only: the page gets no
+# permission of it. Windows only, the platform of the window: elsewhere it
+# would bring a D-Bus client into the graph.
+# Held at 2.5.3: later versions ask for a newer tauri.
+tauri-plugin-opener = "=2.5.3"
 
 # Reads this manifest in a test, to check that tauri's `devtools` feature
 # stays off (ADR 0007); already in the tree through fyp-plugin-api.
