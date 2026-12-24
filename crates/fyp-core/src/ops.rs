@@ -66,12 +66,12 @@ pub struct Page {
 /// `/Kids`, a kid that is not a dictionary is skipped, a node reached
 /// twice (loop, or a page listed twice) is taken once.
 pub fn pages(doc: &Document<'_>) -> Result<Vec<Page>> {
-    Ok(walk(doc)?.0)
+    Ok(walk(doc, &mut Budget::new(doc.expansion_cap()))?.0)
 }
 
 /// The pages of `doc` and the references of the intermediate nodes of its
 /// page tree (which the output never copies).
-fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
+fn walk(doc: &Document<'_>, budget: &mut Budget) -> Result<(Vec<Page>, Vec<ObjRef>)> {
     let catalog = doc.catalog()?;
     let root = catalog
         .get(&Name::new("Pages"))
@@ -82,7 +82,6 @@ fn walk(doc: &Document<'_>) -> Result<(Vec<Page>, Vec<ObjRef>)> {
     let mut visited = HashSet::new();
     // Explicit stack: a deep or degenerate tree must not overflow ours.
     let mut stack = vec![(root, Inherited::new())];
-    let mut budget = Budget::new(doc.expansion_cap());
     while let Some((node, inherited)) = stack.pop() {
         let (reference, mut dict) = match node {
             Object::Reference(r) => {
@@ -155,24 +154,43 @@ const INHERITED_SIZE: usize = 512;
 
 /// Memory one operation may still spend on objects it keeps, see
 /// [`Document::expansion_cap`].
-struct Budget {
+#[derive(Debug)]
+pub(crate) struct Budget {
     cap: usize,
     left: usize,
 }
 
 impl Budget {
-    fn new(cap: usize) -> Budget {
+    pub(crate) fn new(cap: usize) -> Budget {
         Budget { cap, left: cap }
     }
 
-    fn spend(&mut self, bytes: usize) -> Result<()> {
+    pub(crate) fn spend(&mut self, bytes: usize) -> Result<()> {
         self.left = self.left.checked_sub(bytes).ok_or(Error::LimitExceeded {
             limit: self.cap,
             what: "the objects this operation keeps in memory",
         })?;
         Ok(())
     }
+
+    /// Spend what an entry of a name tree takes, its key included.
+    pub(crate) fn spend_pair(&mut self, key: &[u8], value: &Object) -> Result<()> {
+        self.spend(
+            size_of::<Object>()
+                .saturating_add(key.len())
+                .saturating_add(value.footprint()),
+        )
+    }
 }
+
+/// Memory taken by the number an object gets in the output: its entries in
+/// the map, the queue and the table, whether the object exists or not.
+const NUMBER_SIZE: usize = 128;
+
+/// Most bytes the parts of one [`split`] take together, on top of
+/// [`Document::expansion_cap`]: every part of a sound document may carry the
+/// same fonts and images.
+const MAX_PARTS: usize = 2 << 30;
 
 /// Which pages of a source document a merge takes (see
 /// [`merge_selected`]).
@@ -298,9 +316,15 @@ pub fn rotate(doc: &Document<'_>, indices: &[usize], degrees: i32) -> Result<Vec
 
 /// One document per range of `ranges` (0-based, end excluded), each
 /// holding those pages in order. Ranges may overlap or leave pages out;
-/// an empty range or one past the last page is an error.
+/// an empty range or one past the last page is an error, and so are parts
+/// that would not fit in memory together ([`Error::LimitExceeded`]).
 pub fn split(doc: &Document<'_>, ranges: &[Range<usize>]) -> Result<Vec<Vec<u8>>> {
+    split_within(doc, ranges, MAX_PARTS.saturating_add(doc.expansion_cap()))
+}
+
+fn split_within(doc: &Document<'_>, ranges: &[Range<usize>], cap: usize) -> Result<Vec<Vec<u8>>> {
     let mut parts = Vec::with_capacity(ranges.len());
+    let mut left = cap;
     for range in ranges {
         if range.is_empty() {
             return Err(operation(format!(
@@ -311,7 +335,14 @@ pub fn split(doc: &Document<'_>, ranges: &[Range<usize>]) -> Result<Vec<Vec<u8>>
             )));
         }
         let indices: Vec<usize> = range.clone().collect();
-        parts.push(extract_pages(doc, &indices)?);
+        let mut part = extract_pages(doc, &indices)?;
+        // It grew by doubling, and waits here for all the others.
+        part.shrink_to_fit();
+        left = left.checked_sub(part.len()).ok_or(Error::LimitExceeded {
+            limit: cap,
+            what: "the parts of the split document",
+        })?;
+        parts.push(part);
     }
     Ok(parts)
 }
@@ -372,11 +403,14 @@ struct Builder<'d, 'a> {
     map: HashMap<(usize, ObjRef), u32>,
     /// Pages not kept and page-tree nodes: a reference to them is `null`.
     dropped: HashSet<(usize, ObjRef)>,
-    /// Objects given a number but not copied yet.
-    queue: VecDeque<(usize, ObjRef, u32)>,
+    /// Objects given a number but not copied yet, by document.
+    queues: Vec<VecDeque<(ObjRef, u32)>>,
     out: BTreeMap<u32, Object>,
-    /// For what `out` holds.
+    /// For what `out` holds, and what is on its way there.
     budget: Budget,
+    /// Most bytes of decoded object streams a document keeps while another
+    /// one is read.
+    idle_cache: usize,
     next: u32,
 }
 
@@ -384,8 +418,22 @@ impl<'d, 'a> Builder<'d, 'a> {
     fn new(documents: &'d [Document<'a>]) -> Result<Self> {
         let mut sources = Vec::with_capacity(documents.len());
         let mut dropped = HashSet::new();
+        // The caches of the documents hold together in the one of a single
+        // document, on top of the one being read.
+        let idle_cache = documents
+            .iter()
+            .map(|doc| doc.limits().max_retained)
+            .max()
+            .unwrap_or(0)
+            / documents.len().max(1);
+        for doc in documents {
+            doc.shrink_decoded(idle_cache);
+        }
+        let cap = Document::expansion_cap_of(documents);
+        let mut walked = Budget::new(cap);
         for (i, doc) in documents.iter().enumerate() {
-            let (pages, nodes) = walk(doc)?;
+            let (pages, nodes) = walk(doc, &mut walked)?;
+            doc.shrink_decoded(idle_cache);
             for page in &pages {
                 if let Some(r) = page.reference {
                     dropped.insert((i, r));
@@ -402,15 +450,23 @@ impl<'d, 'a> Builder<'d, 'a> {
             sources,
             map: HashMap::new(),
             dropped,
-            queue: VecDeque::new(),
+            queues: vec![VecDeque::new(); documents.len()],
             out: BTreeMap::new(),
-            budget: Budget::new(
-                documents
-                    .iter()
-                    .fold(0, |sum: usize, doc| sum.saturating_add(doc.expansion_cap())),
-            ),
+            budget: Budget::new(cap),
+            idle_cache,
             next: 1,
         })
+    }
+
+    /// Document `i`, about to be read: the decoded streams of the others can
+    /// go.
+    fn source_alone(&self, i: usize) -> &'d Document<'a> {
+        for (other, source) in self.sources.iter().enumerate() {
+            if other != i {
+                source.doc.shrink_decoded(self.idle_cache);
+            }
+        }
+        self.sources[i].doc
     }
 
     fn alloc(&mut self) -> Result<u32> {
@@ -439,9 +495,10 @@ impl<'d, 'a> Builder<'d, 'a> {
         if self.dropped.contains(&(i, r)) {
             return Ok(Object::Null);
         }
+        self.budget.spend(NUMBER_SIZE)?;
         let num = self.alloc()?;
         self.map.insert((i, r), num);
-        self.queue.push_back((i, r, num));
+        self.queues[i].push_back((r, num));
         Ok(Object::Reference(ObjRef { num, gen: 0 }))
     }
 
@@ -477,21 +534,29 @@ impl<'d, 'a> Builder<'d, 'a> {
             .collect()
     }
 
-    /// Copy every queued object. A source object that cannot be read
+    /// Copy every queued object, one document after the other: an object
+    /// leads only to objects of its own document, and the decoded streams of
+    /// the others can go meanwhile. A source object that cannot be read
     /// becomes `null`: the references to it stay valid. One that a limit of
     /// the document keeps from being read is an error instead, as in
     /// [`Writer::write`]: the file holds it.
     fn drain(&mut self) -> Result<()> {
-        while let Some((i, r, num)) = self.queue.pop_front() {
-            let copied = match self.sources[i].doc.get(r) {
-                Ok(Some(obj)) => {
-                    self.budget.spend(obj.footprint())?;
-                    self.copy(i, &obj)?
-                }
-                Err(e @ Error::LimitExceeded { .. }) => return Err(e),
-                _ => Object::Null,
-            };
-            self.out.insert(num, copied);
+        for i in 0..self.sources.len() {
+            if self.queues[i].is_empty() {
+                continue;
+            }
+            let doc = self.source_alone(i);
+            while let Some((r, num)) = self.queues[i].pop_front() {
+                let copied = match doc.get(r) {
+                    Ok(Some(obj)) => {
+                        self.budget.spend(obj.footprint())?;
+                        self.copy(i, &obj)?
+                    }
+                    Err(e @ Error::LimitExceeded { .. }) => return Err(e),
+                    _ => Object::Null,
+                };
+                self.out.insert(num, copied);
+            }
         }
         Ok(())
     }
@@ -514,23 +579,22 @@ impl<'d, 'a> Builder<'d, 'a> {
         // annotations' /P) resolve whatever the order.
         let mut numbers = Vec::with_capacity(keep.len());
         for &(i, p) in keep {
-            let page = self.sources[i]
-                .pages
-                .get(p)
-                .ok_or(Error::NoSuchPage {
-                    index: p,
-                    count: self.sources[i].pages.len(),
-                })?
-                .clone();
+            let page = self.sources[i].pages.get(p).ok_or(Error::NoSuchPage {
+                index: p,
+                count: self.sources[i].pages.len(),
+            })?;
             let num = match page.reference {
                 Some(r) => self.assign(i, r)?,
                 None => self.alloc()?,
             };
-            numbers.push((num, i, page));
+            numbers.push((num, i, p));
         }
         let mut kids = Vec::with_capacity(numbers.len());
-        for (position, (num, i, page)) in numbers.into_iter().enumerate() {
-            let mut dict = self.copy_dict(i, &page.dict)?;
+        for (position, (num, i, p)) in numbers.into_iter().enumerate() {
+            let Some(page) = self.sources[i].pages.get(p).map(|page| page.dict.clone()) else {
+                continue;
+            };
+            let mut dict = self.copy_dict(i, &page)?;
             dict.insert(Name::new("Type"), Object::Name(Name::new("Page")));
             dict.insert(Name::new("Parent"), root_ref.clone());
             modify(position, &mut dict);
@@ -550,6 +614,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         // The catalog of the first document, its /Pages replaced.
         let catalog_num = self.alloc()?;
         let source_catalog = self.sources[0].doc.catalog()?;
+        self.budget.spend(dict_footprint(&source_catalog))?;
         let mut catalog = self.copy_dict(0, &source_catalog)?;
         catalog.insert(Name::new("Pages"), root_ref);
         if self.sources.len() > 1 {
@@ -581,7 +646,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         }
         clean_dead_destinations(&mut self.out, catalog_num);
         sweep(&mut self.out, &trailer);
-        Writer::new(version).write_objects(&self.out, &trailer)
+        Writer::new(version).write_objects_within(&self.out, &trailer, Some(self.budget.cap))
     }
 
     /// Chain the outline trees of the sources into one (12.3.3): the first
@@ -600,7 +665,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         let mut top_level: Vec<u32> = Vec::new();
         let mut count = 0i64;
         for i in 0..self.sources.len() {
-            let doc = self.sources[i].doc;
+            let doc = self.source_alone(i);
             let entry = match doc.catalog()?.get(&outlines_key) {
                 Some(entry) => entry.clone(),
                 None => continue,
@@ -689,7 +754,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         let mut base: Option<Dict> = None;
         let mut fields = Vec::new();
         for i in 0..self.sources.len() {
-            let doc = self.sources[i].doc;
+            let doc = self.source_alone(i);
             let Some(entry) = doc.catalog()?.get(&key).cloned() else {
                 continue;
             };
@@ -702,10 +767,12 @@ impl<'d, 'a> Builder<'d, 'a> {
                 .transpose()?
             {
                 for item in &items {
+                    self.budget.spend(item.footprint())?;
                     fields.push(self.copy(i, item)?);
                 }
             }
             if base.is_none() {
+                self.budget.spend(dict_footprint(&form))?;
                 base = Some(self.copy_dict(i, &form)?);
             }
         }
@@ -728,7 +795,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         let mut merged: BTreeMap<Vec<u8>, Object> = BTreeMap::new();
         let mut found = false;
         for i in 0..self.sources.len() {
-            let doc = self.sources[i].doc;
+            let doc = self.source_alone(i);
             let catalog = doc.catalog()?;
             if let Some(Object::Dict(dests)) = catalog
                 .get(&Name::new("Dests"))
@@ -738,6 +805,7 @@ impl<'d, 'a> Builder<'d, 'a> {
                 found = true;
                 for (name, value) in &dests {
                     if let Entry::Vacant(slot) = merged.entry(name.0.clone()) {
+                        self.budget.spend_pair(&name.0, value)?;
                         slot.insert(self.copy(i, value)?);
                     }
                 }
@@ -749,7 +817,7 @@ impl<'d, 'a> Builder<'d, 'a> {
             {
                 if let Some(tree) = names.get(&Name::new("Dests")) {
                     found = true;
-                    for (name, value) in name_tree_pairs(doc, tree)? {
+                    for (name, value) in name_tree_pairs(doc, tree, &mut self.budget)? {
                         if let Entry::Vacant(slot) = merged.entry(name) {
                             slot.insert(self.copy(i, &value)?);
                         }
@@ -793,7 +861,12 @@ impl<'d, 'a> Builder<'d, 'a> {
 
 /// Every `(name, value)` pair of a name tree (7.9.6), in tree order.
 /// Tolerant: a node reached twice is skipped, a malformed node ignored.
-fn name_tree_pairs(doc: &Document<'_>, root: &Object) -> Result<Vec<(Vec<u8>, Object)>> {
+/// What is read is spent from `budget`.
+fn name_tree_pairs(
+    doc: &Document<'_>,
+    root: &Object,
+    budget: &mut Budget,
+) -> Result<Vec<(Vec<u8>, Object)>> {
     let mut pairs = Vec::new();
     let mut visited = HashSet::new();
     let mut stack = vec![root.clone()];
@@ -812,6 +885,7 @@ fn name_tree_pairs(doc: &Document<'_>, root: &Object) -> Result<Vec<(Vec<u8>, Ob
             .transpose()?
         {
             for kid in kids.into_iter().rev() {
+                budget.spend(kid.footprint())?;
                 stack.push(kid);
             }
         }
@@ -822,6 +896,7 @@ fn name_tree_pairs(doc: &Document<'_>, root: &Object) -> Result<Vec<(Vec<u8>, Ob
         {
             for pair in names.chunks(2) {
                 if let [Object::String(name), value] = pair {
+                    budget.spend_pair(name, value)?;
                     pairs.push((name.clone(), value.clone()));
                 }
             }
@@ -1021,6 +1096,78 @@ mod tests {
         assert_eq!(ranges_every(7, 3), vec![0..3, 3..6, 6..7]);
         assert_eq!(ranges_every(6, 3), vec![0..3, 3..6]);
         assert_eq!(ranges_every(2, 5), vec![0..2]);
+    }
+
+    #[test]
+    fn the_parts_of_a_split_share_one_cap() {
+        let mut file = b"%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >> endobj
+3 0 obj << /Type /Page /MediaBox [0 0 9 9] >> endobj
+4 0 obj << /Type /Page /MediaBox [0 0 9 9] >> endobj\n"
+            .to_vec();
+        file.extend_from_slice(b"trailer << /Root 1 0 R >>");
+        let doc = Document::open(&file).expect("open by scan");
+        let one = extract_pages(&doc, &[0]).expect("one page").len();
+        let ranges = ranges_every(2, 1);
+        let parts = split_within(&doc, &ranges, 2 * one).expect("both fit");
+        assert_eq!(parts, split(&doc, &ranges).expect("split"));
+        assert_eq!(
+            split_within(&doc, &ranges, 2 * one - 1),
+            Err(Error::LimitExceeded {
+                limit: 2 * one - 1,
+                what: "the parts of the split document",
+            })
+        );
+    }
+
+    #[test]
+    fn a_number_given_out_is_spent_once_whether_its_object_exists_or_not() {
+        let file = include_bytes!("../../../tests/fixtures/objstm.pdf");
+        let doc = Document::open(file).expect("open");
+        let docs = [doc];
+        let mut builder = Builder::new(&docs).expect("builder");
+        let before = builder.budget.left;
+        for _ in 0..2 {
+            for num in 100..110 {
+                builder.map_ref(0, ObjRef { num, gen: 0 }).expect("number");
+            }
+        }
+        assert_eq!(before - builder.budget.left, 10 * NUMBER_SIZE);
+    }
+
+    /// Reading one document of a merge leaves no other with a full cache,
+    /// the last one included: its catalog may have been read just before.
+    #[test]
+    fn a_source_read_alone_shrinks_the_caches_of_all_the_others() {
+        let file = include_bytes!("../../../tests/fixtures/objstm.pdf");
+        let docs = [0; 3].map(|_| Document::open(file).expect("open"));
+        let mut builder = Builder::new(&docs).expect("builder");
+        builder.idle_cache = 0;
+        for i in 0..3 {
+            for doc in &docs {
+                pages(doc).expect("pages");
+                assert!(doc.decoded_kept() > 0);
+            }
+            builder.source_alone(i);
+            for (other, doc) in docs.iter().enumerate() {
+                assert_eq!(doc.decoded_kept() > 0, other == i);
+            }
+        }
+    }
+
+    #[test]
+    fn the_parts_of_a_split_keep_no_spare_room() {
+        let file = format!(
+            "%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n\
+             2 0 obj << /Type /Pages /Count 1 /Kids [3 0 R] >> endobj\n\
+             3 0 obj << /Type /Page /MediaBox [0 0 9 9] /X ({}) >> endobj\n\
+             trailer << /Root 1 0 R >>",
+            "x".repeat((1 << 20) + 1000)
+        );
+        let doc = Document::open(file.as_bytes()).expect("open by scan");
+        let parts = split(&doc, &ranges_every(1, 1)).expect("split");
+        let spare = parts[0].capacity() - parts[0].len();
+        assert!(spare < 1000, "{spare}");
     }
 
     #[test]

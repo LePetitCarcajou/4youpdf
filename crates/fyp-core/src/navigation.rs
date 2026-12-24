@@ -14,15 +14,21 @@
 //! items are capped by [`MAX_OUTLINE_DEPTH`] and [`MAX_OUTLINE_ITEMS`], and
 //! the name trees of named destinations (7.9.6) by [`MAX_NAME_TREE_DEPTH`]
 //! and [`MAX_NAME_TREE_ENTRIES`]: past a cap, reading stops there, without
-//! error.
+//! error. The memory of what a reading keeps (titles, addresses, name
+//! tree) is capped too: a small file whose bookmarks all share one huge
+//! compressed title is an [`Error::LimitExceeded`].
+//! So is one bookmark or link too large to be read: only a broken object
+//! is skipped.
 //!
 //! Nothing here opens an address: a web address is handed out as text,
 //! and only `http`, `https` and `mailto` ones (ADR 0006).
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::document::Document;
 use crate::object::{Dict, Name, ObjRef, Object};
+use crate::ops::Budget;
 use crate::{ops, Error, Result};
 
 /// Deepest outline level read: items nested deeper are left out. An
@@ -175,7 +181,9 @@ pub enum View {
 
 /// The outline of `doc` in reading order (depth first), each item with
 /// its level (ISO 32000-2, 12.3.3). Empty when the catalog has no
-/// `/Outlines`. Fails only when the catalog cannot be read.
+/// `/Outlines`. Fails when the catalog cannot be read, or when the outline
+/// would take more memory than the file can account for
+/// ([`Error::LimitExceeded`]).
 pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
     let catalog = doc.catalog()?;
     let Some(root) = catalog.get(&Name::new("Outlines")) else {
@@ -186,42 +194,48 @@ pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
     if let Object::Reference(r) = root {
         visited.insert(*r);
     }
-    let Ok(Object::Dict(root)) = doc.resolve(root) else {
+    let Some(Object::Dict(root)) = readable(doc, root)? else {
         return Ok(Vec::new());
     };
     // A broken page tree leaves the bookmarks readable, their pages
     // unsupported.
-    let pages = ops::pages(doc).unwrap_or_default();
-    let mut targets = Targets::new(doc, &catalog, &pages);
+    let pages = unless_limit(ops::pages(doc))?.unwrap_or_default();
+    let mut targets = Targets::new(doc, &catalog, &pages)?;
     let mut items = Vec::new();
     // Explicit stack: a deep outline must not overflow ours. `/Next` is
     // pushed before `/First`, so that children come before siblings.
     let mut stack = Vec::new();
     if let Some(first) = root.get(&Name::new("First")) {
+        targets.budget.spend(first.footprint())?;
         stack.push((first.clone(), 0));
     }
     while let Some((node, level)) = stack.pop() {
         if items.len() >= MAX_OUTLINE_ITEMS {
             break;
         }
-        let Some(item) = node_dict(doc, node, &mut visited) else {
+        let Some(item) = node_dict(doc, node, &mut visited)? else {
             continue;
         };
-        let title = match item.get(&Name::new("Title")).map(|t| doc.resolve(t)) {
-            Some(Ok(Object::String(bytes))) => text_string(&bytes),
+        let title = match entry(doc, &item, "Title")? {
+            Some(Object::String(bytes)) => text_string(&bytes),
             _ => String::new(),
         };
-        let target = targets.of(&item);
+        targets
+            .budget
+            .spend(size_of::<OutlineItem>().saturating_add(title.capacity()))?;
+        let target = targets.of(&item)?;
         items.push(OutlineItem {
             title,
             level,
             target,
         });
         if let Some(next) = item.get(&Name::new("Next")) {
+            targets.budget.spend(next.footprint())?;
             stack.push((next.clone(), level));
         }
         if level + 1 < MAX_OUTLINE_DEPTH {
             if let Some(first) = item.get(&Name::new("First")) {
+                targets.budget.spend(first.footprint())?;
                 stack.push((first.clone(), level + 1));
             }
         }
@@ -232,34 +246,34 @@ pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
 /// The links of page `page_index` (0-based) of `doc`, in the order of its
 /// `/Annots` (ISO 32000-2, 12.5.6.5). A link without a usable `/Rect`
 /// cannot be clicked and is left out; an annotation listed twice is taken
-/// once. [`Error::NoSuchPage`] when the page does not exist.
+/// once. [`Error::NoSuchPage`] when the page does not exist,
+/// [`Error::LimitExceeded`] when its links would take more memory than the
+/// file can account for.
 pub fn links(doc: &Document<'_>, page_index: usize) -> Result<Vec<Link>> {
     let pages = ops::pages(doc)?;
     let page = pages.get(page_index).ok_or(Error::NoSuchPage {
         index: page_index,
         count: pages.len(),
     })?;
-    let Some(annots) = page.dict.get(&Name::new("Annots")) else {
-        return Ok(Vec::new());
-    };
-    let Ok(Object::Array(annots)) = doc.resolve(annots) else {
+    let Some(Object::Array(annots)) = entry(doc, &page.dict, "Annots")? else {
         return Ok(Vec::new());
     };
     let catalog = doc.catalog()?;
-    let mut targets = Targets::new(doc, &catalog, &pages);
+    let mut targets = Targets::new(doc, &catalog, &pages)?;
     let mut seen = HashSet::new();
     let mut links = Vec::new();
     for annot in annots {
-        let Some(annot) = node_dict(doc, annot, &mut seen) else {
+        let Some(annot) = node_dict(doc, annot, &mut seen)? else {
             continue;
         };
         if !is_name(annot.get(&Name::new("Subtype")), b"Link") {
             continue;
         }
-        let Some(rect) = annot.get(&Name::new("Rect")).and_then(|r| rect(doc, r)) else {
+        let Some(rect) = rect(doc, &annot)? else {
             continue;
         };
-        let target = targets.of(&annot);
+        targets.budget.spend(size_of::<Link>())?;
+        let target = targets.of(&annot)?;
         links.push(Link { rect, target });
     }
     Ok(links)
@@ -330,23 +344,49 @@ fn pdf_doc_char(b: u8) -> char {
     }
 }
 
+/// `None` for what cannot be read, except past a limit: that is an error,
+/// or a bookmark would vanish without a word.
+fn unless_limit<T>(read: Result<T>) -> Result<Option<T>> {
+    match read {
+        Err(e @ Error::LimitExceeded { .. }) => Err(e),
+        other => Ok(other.ok()),
+    }
+}
+
+/// `obj`, references followed (see [`unless_limit`]).
+fn readable(doc: &Document<'_>, obj: &Object) -> Result<Option<Object>> {
+    unless_limit(doc.resolve(obj))
+}
+
+/// The value of `key` in `dict`, references followed.
+fn entry(doc: &Document<'_>, dict: &Dict, key: &str) -> Result<Option<Object>> {
+    match dict.get(&Name::new(key)) {
+        Some(value) => readable(doc, value),
+        None => Ok(None),
+    }
+}
+
 /// The dictionary behind a node of a linked structure, unless it was
 /// reached already (by reference) or is not a dictionary. An object that
-/// cannot be read is skipped like a missing one.
-fn node_dict(doc: &Document<'_>, node: Object, visited: &mut HashSet<ObjRef>) -> Option<Dict> {
-    match node {
+/// is broken is skipped like a missing one.
+fn node_dict(
+    doc: &Document<'_>,
+    node: Object,
+    visited: &mut HashSet<ObjRef>,
+) -> Result<Option<Dict>> {
+    Ok(match node {
         Object::Reference(r) => {
             if !visited.insert(r) {
-                return None;
+                return Ok(None);
             }
-            match doc.get(r) {
-                Ok(Some(Object::Dict(dict))) => Some(dict),
+            match unless_limit(doc.get(r))? {
+                Some(Some(Object::Dict(dict))) => Some(dict),
                 _ => None,
             }
         }
         Object::Dict(dict) => Some(dict),
         _ => None,
-    }
+    })
 }
 
 fn is_name(obj: Option<&Object>, name: &[u8]) -> bool {
@@ -354,38 +394,40 @@ fn is_name(obj: Option<&Object>, name: &[u8]) -> bool {
 }
 
 /// A finite number, references followed.
-fn number(doc: &Document<'_>, obj: &Object) -> Option<f64> {
-    match doc.resolve(obj).ok()? {
-        Object::Integer(i) => Some(i as f64),
-        Object::Real(r) if r.is_finite() => Some(r),
+fn number(doc: &Document<'_>, obj: &Object) -> Result<Option<f64>> {
+    Ok(match readable(doc, obj)? {
+        Some(Object::Integer(i)) => Some(i as f64),
+        Some(Object::Real(r)) if r.is_finite() => Some(r),
         _ => None,
+    })
+}
+
+/// The `/Rect` of an annotation (7.9.5), an array of four finite numbers.
+fn rect(doc: &Document<'_>, annot: &Dict) -> Result<Option<Rect>> {
+    match entry(doc, annot, "Rect")? {
+        Some(Object::Array(items)) => rect_of(doc, &items),
+        _ => Ok(None),
     }
 }
 
-/// A rectangle (7.9.5) from an array of four finite numbers.
-fn rect(doc: &Document<'_>, obj: &Object) -> Option<Rect> {
-    let Ok(Object::Array(items)) = doc.resolve(obj) else {
-        return None;
-    };
-    rect_of(doc, &items)
-}
-
-fn rect_of(doc: &Document<'_>, items: &[Object]) -> Option<Rect> {
+fn rect_of(doc: &Document<'_>, items: &[Object]) -> Result<Option<Rect>> {
     let [a, b, c, d] = items else {
-        return None;
+        return Ok(None);
     };
-    let (x1, y1, x2, y2) = (
+    let (Some(x1), Some(y1), Some(x2), Some(y2)) = (
         number(doc, a)?,
         number(doc, b)?,
         number(doc, c)?,
         number(doc, d)?,
-    );
-    Some(Rect {
+    ) else {
+        return Ok(None);
+    };
+    Ok(Some(Rect {
         left: x1.min(x2),
         bottom: y1.min(y2),
         right: x1.max(x2),
         top: y1.max(y2),
-    })
+    }))
 }
 
 /// Resolves the targets of the bookmarks and links of one document: the
@@ -401,19 +443,22 @@ struct Targets<'d, 'a> {
     /// first use.
     name_tree: Option<Object>,
     names: Option<BTreeMap<Vec<u8>, Object>>,
+    /// For the name tree and for what the caller keeps: addresses here,
+    /// titles in [`outline`].
+    budget: Budget,
 }
 
 impl<'d, 'a> Targets<'d, 'a> {
-    fn new(doc: &'d Document<'a>, catalog: &Dict, pages: &[ops::Page]) -> Self {
-        let old_dests = match catalog.get(&Name::new("Dests")).map(|d| doc.resolve(d)) {
-            Some(Ok(Object::Dict(dict))) => Some(dict),
+    fn new(doc: &'d Document<'a>, catalog: &Dict, pages: &[ops::Page]) -> Result<Self> {
+        let old_dests = match entry(doc, catalog, "Dests")? {
+            Some(Object::Dict(dict)) => Some(dict),
             _ => None,
         };
-        let name_tree = match catalog.get(&Name::new("Names")).map(|n| doc.resolve(n)) {
-            Some(Ok(Object::Dict(names))) => names.get(&Name::new("Dests")).cloned(),
+        let name_tree = match entry(doc, catalog, "Names")? {
+            Some(Object::Dict(mut names)) => names.remove(&Name::new("Dests")),
             _ => None,
         };
-        Targets {
+        Ok(Targets {
             doc,
             pages: pages
                 .iter()
@@ -424,69 +469,79 @@ impl<'d, 'a> Targets<'d, 'a> {
             old_dests,
             name_tree,
             names: None,
-        }
+            budget: Budget::new(doc.expansion_cap()),
+        })
     }
 
     /// Target of an outline item or a link annotation: its action `/A`,
     /// else its destination `/Dest` (both may not be present together,
     /// 12.3.3 and 12.5.6.5; when both are, the action is taken).
-    fn of(&mut self, dict: &Dict) -> Target {
+    fn of(&mut self, dict: &Dict) -> Result<Target> {
         if let Some(action) = dict.get(&Name::new("A")) {
             return self.action(action);
         }
         if let Some(dest) = dict.get(&Name::new("Dest")) {
             return self.destination(dest);
         }
-        unsupported(NO_TARGET)
+        Ok(unsupported(NO_TARGET))
     }
 
     /// An action dictionary (12.6.4): `/GoTo` (12.6.4.2) and `/URI`
     /// (12.6.4.8) are followed, any other is named. `/Next` is ignored.
-    fn action(&mut self, obj: &Object) -> Target {
-        let Ok(Object::Dict(action)) = self.doc.resolve(obj) else {
-            return unsupported(MALFORMED);
+    fn action(&mut self, obj: &Object) -> Result<Target> {
+        let Some(Object::Dict(action)) = readable(self.doc, obj)? else {
+            return Ok(unsupported(MALFORMED));
         };
         let Some(Object::Name(kind)) = action.get(&Name::new("S")) else {
-            return unsupported(MALFORMED);
+            return Ok(unsupported(MALFORMED));
         };
-        match kind.0.as_slice() {
+        Ok(match kind.0.as_slice() {
             b"GoTo" => match action.get(&Name::new("D")) {
-                Some(dest) => self.destination(dest),
+                Some(dest) => self.destination(dest)?,
                 None => unsupported(MALFORMED),
             },
-            b"URI" => match action.get(&Name::new("URI")).map(|u| self.doc.resolve(u)) {
-                Some(Ok(Object::String(bytes))) => uri(&bytes),
+            b"URI" => match entry(self.doc, &action, "URI")? {
+                Some(Object::String(bytes)) => self.kept(uri(&bytes))?,
                 _ => unsupported(MALFORMED),
             },
             other if !other.is_empty() && other.iter().all(u8::is_ascii_graphic) => {
-                Target::Unsupported(format!("/{}", String::from_utf8_lossy(other)))
+                let name = format!("/{}", String::from_utf8_lossy(other));
+                self.kept(Target::Unsupported(name))?
             }
             _ => unsupported(MALFORMED),
+        })
+    }
+
+    /// `target`, the text it carries spent.
+    fn kept(&mut self, target: Target) -> Result<Target> {
+        if let Target::Uri(text) | Target::Unsupported(text) = &target {
+            self.budget.spend(text.capacity())?;
         }
+        Ok(target)
     }
 
     /// A destination (12.3.2): an explicit array, or a name or a string
     /// naming one (12.3.2.3). A dictionary holding the array in `/D` is
     /// accepted too.
-    fn destination(&mut self, obj: &Object) -> Target {
-        match self.doc.resolve(obj) {
-            Ok(Object::Name(name)) => self.named(&name.0),
-            Ok(Object::String(bytes)) => self.named(&bytes),
-            Ok(value) => self.explicit_or_d(value),
-            Err(_) => unsupported(MALFORMED),
+    fn destination(&mut self, obj: &Object) -> Result<Target> {
+        match readable(self.doc, obj)? {
+            Some(Object::Name(name)) => self.named(&name.0),
+            Some(Object::String(bytes)) => self.named(&bytes),
+            Some(value) => self.explicit_or_d(value),
+            None => Ok(unsupported(MALFORMED)),
         }
     }
 
     /// The value of a named destination: an array, or a dictionary with
     /// the array in `/D` (12.3.2.3). Never a name again: one level only.
-    fn explicit_or_d(&self, value: Object) -> Target {
+    fn explicit_or_d(&self, value: Object) -> Result<Target> {
         let array = match value {
             Object::Array(items) => items,
-            Object::Dict(dict) => match dict.get(&Name::new("D")).map(|d| self.doc.resolve(d)) {
-                Some(Ok(Object::Array(items))) => items,
-                _ => return unsupported(MALFORMED),
+            Object::Dict(dict) => match entry(self.doc, &dict, "D")? {
+                Some(Object::Array(items)) => items,
+                _ => return Ok(unsupported(MALFORMED)),
             },
-            _ => return unsupported(MALFORMED),
+            _ => return Ok(unsupported(MALFORMED)),
         };
         self.explicit(&array)
     }
@@ -495,58 +550,61 @@ impl<'d, 'a> Targets<'d, 'a> {
     /// page is a reference to a page object; an integer, which the
     /// standard keeps for remote destinations, is read as a 0-based index
     /// when it falls within the document, as the major readers do.
-    fn explicit(&self, items: &[Object]) -> Target {
+    fn explicit(&self, items: &[Object]) -> Result<Target> {
         let index = match items.first() {
             Some(Object::Reference(r)) => self.pages.get(r).copied(),
             Some(Object::Integer(i)) => usize::try_from(*i).ok().filter(|&i| i < self.page_count),
             _ => None,
         };
-        match index {
+        Ok(match index {
             Some(index) => Target::Page {
                 index,
-                view: self.view(items.get(1..).unwrap_or_default()),
+                view: self.view(items.get(1..).unwrap_or_default())?,
             },
             None => unsupported(MISSING_PAGE),
-        }
+        })
     }
 
     /// The view after the page of an explicit destination (12.3.2.2).
     /// Missing or unknown: [`View::Xyz`] with nothing set.
-    fn view(&self, items: &[Object]) -> View {
+    fn view(&self, items: &[Object]) -> Result<View> {
         let keep = View::Xyz {
             left: None,
             top: None,
             zoom: None,
         };
         let Some((Object::Name(kind), args)) = items.split_first() else {
-            return keep;
+            return Ok(keep);
         };
-        let arg = |i: usize| args.get(i).and_then(|a| number(self.doc, a));
-        match kind.0.as_slice() {
+        let arg = |i: usize| match args.get(i) {
+            Some(arg) => number(self.doc, arg),
+            None => Ok(None),
+        };
+        Ok(match kind.0.as_slice() {
             b"XYZ" => View::Xyz {
-                left: arg(0),
-                top: arg(1),
+                left: arg(0)?,
+                top: arg(1)?,
                 // "A zoom value of 0 has the same meaning as a null value."
-                zoom: arg(2).filter(|&z| z != 0.0),
+                zoom: arg(2)?.filter(|&z| z != 0.0),
             },
             b"Fit" => View::Fit,
-            b"FitH" => View::FitH { top: arg(0) },
-            b"FitV" => View::FitV { left: arg(0) },
-            b"FitR" => match args.get(..4).and_then(|a| rect_of(self.doc, a)) {
+            b"FitH" => View::FitH { top: arg(0)? },
+            b"FitV" => View::FitV { left: arg(0)? },
+            b"FitR" => match rect_of(self.doc, args.get(..4).unwrap_or_default())? {
                 Some(rect) => View::FitR { rect },
                 None => keep,
             },
             b"FitB" => View::FitB,
-            b"FitBH" => View::FitBH { top: arg(0) },
-            b"FitBV" => View::FitBV { left: arg(0) },
+            b"FitBH" => View::FitBH { top: arg(0)? },
+            b"FitBV" => View::FitBV { left: arg(0)? },
             _ => keep,
-        }
+        })
     }
 
     /// A named destination: `/Dests` of the catalog first, keyed by name
     /// (PDF 1.1), then the `/Dests` name tree, keyed by string (7.9.6).
     /// Either spelling of the name is looked up in both.
-    fn named(&mut self, key: &[u8]) -> Target {
+    fn named(&mut self, key: &[u8]) -> Result<Target> {
         let old = self
             .old_dests
             .as_ref()
@@ -554,12 +612,14 @@ impl<'d, 'a> Targets<'d, 'a> {
             .cloned();
         let value = match old {
             Some(value) => Some(value),
-            None => self.name_tree().get(key).cloned(),
+            None => self.name_tree()?.get(key).cloned(),
         };
-        match value.map(|v| self.doc.resolve(&v)) {
-            Some(Ok(value)) => self.explicit_or_d(value),
-            Some(Err(_)) => unsupported(MALFORMED),
-            None => unsupported(UNKNOWN_NAME),
+        let Some(value) = value else {
+            return Ok(unsupported(UNKNOWN_NAME));
+        };
+        match readable(self.doc, &value)? {
+            Some(value) => self.explicit_or_d(value),
+            None => Ok(unsupported(MALFORMED)),
         }
     }
 
@@ -567,42 +627,51 @@ impl<'d, 'a> Targets<'d, 'a> {
     /// node is visited once and `/Limits` is ignored, so a tree with
     /// wrong limits or a cycle still gives what it holds; depth and
     /// entries are capped. The first value of a key wins.
-    fn name_tree(&mut self) -> &BTreeMap<Vec<u8>, Object> {
+    fn name_tree(&mut self) -> Result<&BTreeMap<Vec<u8>, Object>> {
+        let names = match self.names.take() {
+            Some(names) => names,
+            None => self.read_name_tree()?,
+        };
+        Ok(self.names.insert(names))
+    }
+
+    fn read_name_tree(&mut self) -> Result<BTreeMap<Vec<u8>, Object>> {
         let doc = self.doc;
-        let root = self.name_tree.take();
-        self.names.get_or_insert_with(|| {
-            let mut names = BTreeMap::new();
-            let mut visited = HashSet::new();
-            let mut stack: Vec<(Object, usize)> = root.into_iter().map(|r| (r, 0)).collect();
-            while let Some((node, depth)) = stack.pop() {
-                if names.len() >= MAX_NAME_TREE_ENTRIES {
-                    break;
-                }
-                let Some(node) = node_dict(doc, node, &mut visited) else {
-                    continue;
-                };
-                if let Some(Ok(Object::Array(pairs))) =
-                    node.get(&Name::new("Names")).map(|n| doc.resolve(n))
-                {
-                    for [key, value] in pairs.as_chunks::<2>().0 {
-                        if names.len() >= MAX_NAME_TREE_ENTRIES {
-                            break;
-                        }
-                        if let Object::String(key) = key {
-                            names.entry(key.clone()).or_insert_with(|| value.clone());
-                        }
+        let mut names = BTreeMap::new();
+        let mut visited = HashSet::new();
+        let mut stack: Vec<(Object, usize)> =
+            self.name_tree.take().into_iter().map(|r| (r, 0)).collect();
+        while let Some((node, depth)) = stack.pop() {
+            if names.len() >= MAX_NAME_TREE_ENTRIES {
+                break;
+            }
+            let Some(node) = node_dict(doc, node, &mut visited)? else {
+                continue;
+            };
+            if let Some(Object::Array(pairs)) = entry(doc, &node, "Names")? {
+                for [key, value] in pairs.as_chunks::<2>().0 {
+                    if names.len() >= MAX_NAME_TREE_ENTRIES {
+                        break;
                     }
-                }
-                if depth + 1 < MAX_NAME_TREE_DEPTH {
-                    if let Some(Ok(Object::Array(kids))) =
-                        node.get(&Name::new("Kids")).map(|k| doc.resolve(k))
-                    {
-                        stack.extend(kids.into_iter().rev().map(|kid| (kid, depth + 1)));
+                    let Object::String(key) = key else {
+                        continue;
+                    };
+                    if let Entry::Vacant(slot) = names.entry(key.clone()) {
+                        self.budget.spend_pair(key, value)?;
+                        slot.insert(value.clone());
                     }
                 }
             }
-            names
-        })
+            if depth + 1 < MAX_NAME_TREE_DEPTH {
+                if let Some(Object::Array(kids)) = entry(doc, &node, "Kids")? {
+                    for kid in &kids {
+                        self.budget.spend(kid.footprint())?;
+                    }
+                    stack.extend(kids.into_iter().rev().map(|kid| (kid, depth + 1)));
+                }
+            }
+        }
+        Ok(names)
     }
 }
 

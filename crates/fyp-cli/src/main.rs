@@ -21,6 +21,7 @@ use fyp_core::ops;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_core::xref::SectionKind;
 use fyp_host::{HostError, ParamValue};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 #[derive(Parser)]
@@ -457,6 +458,87 @@ fn check_result<'a>(output: &Path, bytes: &'a [u8]) -> anyhow::Result<Document<'
     Ok(check)
 }
 
+/// Most bytes of parts `fyp split` keeps between checking and writing them.
+const KEPT_PARTS: usize = 1 << 30;
+
+/// The parts of a split, all built and checked before the first is written.
+/// Every part of a sound document may carry the same fonts and images: those
+/// that do not fit in memory together are built again when their turn comes.
+struct Parts<'d, 'a> {
+    doc: &'d Document<'a>,
+    ranges: &'d [Range<usize>],
+    /// One per range, `None` when it must be built again.
+    kept: Vec<Option<Vec<u8>>>,
+}
+
+impl<'d, 'a> Parts<'d, 'a> {
+    /// `keep` is the most bytes held in memory, `most` the most the parts
+    /// take on the disk; `check` accepts or refuses part `i`.
+    fn build(
+        doc: &'d Document<'a>,
+        ranges: &'d [Range<usize>],
+        keep: usize,
+        most: usize,
+        check: impl Fn(usize, &[u8]) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Self> {
+        let mut parts = Parts {
+            doc,
+            ranges,
+            kept: Vec::with_capacity(ranges.len()),
+        };
+        let (mut total, mut held) = (0_usize, 0_usize);
+        for (i, range) in ranges.iter().enumerate() {
+            let mut part = extract_range(doc, range)?;
+            total = total.saturating_add(part.len());
+            if total > most {
+                anyhow::bail!(
+                    "les parties pèseraient plus de {} Mio au total, bien plus que ce fichier ne le justifie : rien n'a été écrit",
+                    most >> 20
+                );
+            }
+            check(i, &part)?;
+            // The first parts only: built again, the others then read what
+            // they read here, in the same order, and meet no other limit.
+            let fits =
+                parts.kept.iter().all(Option::is_some) && held.saturating_add(part.len()) <= keep;
+            if fits {
+                part.shrink_to_fit();
+                held += part.len();
+            }
+            parts.kept.push(fits.then_some(part));
+        }
+        Ok(parts)
+    }
+
+    /// Build the parts not kept from `doc` from now on: the same document,
+    /// opened again, so that what the checks read is not held against it.
+    fn build_again_from(&mut self, doc: &'d Document<'a>) {
+        self.doc = doc;
+    }
+
+    /// Part `i`, handed over: memory holds it no longer.
+    fn take(&mut self, i: usize) -> anyhow::Result<Vec<u8>> {
+        match self.kept[i].take() {
+            Some(part) => Ok(part),
+            None => Ok(extract_range(self.doc, &self.ranges[i])?),
+        }
+    }
+}
+
+fn extract_range(doc: &Document<'_>, range: &Range<usize>) -> fyp_core::Result<Vec<u8>> {
+    ops::extract_pages(doc, &range.clone().collect::<Vec<_>>())
+}
+
+/// Most bytes the parts of one split take on the disk: each may carry the
+/// whole source, its compressed objects written out (the structure tree of a
+/// tagged document), not a few kilobytes that unfold in thousands of parts.
+fn most_split_bytes(source: usize, parts: usize) -> usize {
+    source
+        .saturating_mul(8)
+        .saturating_mul(parts)
+        .saturating_add(2 << 30)
+}
+
 /// Check an operation's result, write it whole (see [`output`]), and
 /// report.
 fn write_result(output: &Path, bytes: &[u8], force: bool) -> anyhow::Result<()> {
@@ -651,7 +733,13 @@ fn main() -> anyhow::Result<()> {
                     .iter()
                     .zip(&docs)
                     .zip(&pages)
-                    .map(|((path, doc), spec)| parse_selection(path, page_count(path, doc)?, spec))
+                    .map(|((path, doc), spec)| {
+                        let count = page_count(path, doc)?;
+                        // The next files are counted before this one is
+                        // read again: it keeps nothing decoded meanwhile.
+                        doc.release_decoded();
+                        parse_selection(path, count, spec)
+                    })
                     .collect::<anyhow::Result<_>>()?
             };
             let out = ops::merge_selected(&docs, &selections)
@@ -751,26 +839,34 @@ fn main() -> anyhow::Result<()> {
                 }
                 output::ensure_writable(name, force)?;
             }
-            let parts = ops::split(&doc, &ranges)
-                .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
             // Every part passes the guard before the first is written:
             // only a failure of the disk can stop a split half way.
-            for (part, name) in parts.iter().zip(&names) {
-                check_result(name, part)?;
+            let again;
+            let most = most_split_bytes(bytes.len(), ranges.len());
+            let mut parts = Parts::build(&doc, &ranges, KEPT_PARTS, most, |i, part| {
+                check_result(&names[i], part).map(drop)
+            })
+            .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
+            if parts.kept.iter().any(Option::is_none) {
+                doc.release_decoded();
+                again = Document::open_with_password(&bytes, password.as_bytes())
+                    .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
+                parts.build_again_from(&again);
             }
             std::fs::create_dir_all(&output)
                 .with_context(|| format!("création de {}", output.display()))?;
-            for (written, (part, name)) in parts.iter().zip(&names).enumerate() {
+            for (written, name) in names.iter().enumerate() {
                 // Each part is written whole or not at all: a failure
                 // leaves the parts before it complete, and says so.
-                write_result(name, part, force).map_err(|e| {
+                let part = parts.take(written);
+                part.and_then(|part| write_result(name, &part, force)).map_err(|e| {
                     if written == 0 {
                         e
                     } else {
                         anyhow::anyhow!(
                             "{e}\n(découpage arrêté : {written} partie{} sur {} déjà écrite{}, complète{}, dans {})",
                             if written > 1 { "s" } else { "" },
-                            parts.len(),
+                            names.len(),
                             if written > 1 { "s" } else { "" },
                             if written > 1 { "s" } else { "" },
                             output.display()
@@ -778,7 +874,7 @@ fn main() -> anyhow::Result<()> {
                     }
                 })?;
             }
-            println!("{} fichier(s) dans {}", parts.len(), output.display());
+            println!("{} fichier(s) dans {}", names.len(), output.display());
         }
         Cmd::Outline { path, password } => {
             let bytes = read_input(&path)?;
@@ -1053,6 +1149,58 @@ mod tests {
             describe_target(&Target::Unsupported("\u{1b}x".into())),
             "non suivi ( x)"
         );
+    }
+
+    /// The parts that memory cannot hold together are the same once built
+    /// again, and every part is checked before any is handed over.
+    #[test]
+    fn a_split_is_the_same_whether_its_parts_are_kept_or_built_again() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/mixed12.pdf"
+        );
+        let bytes = std::fs::read(path).unwrap();
+        let doc = Document::open(&bytes).unwrap();
+        let ranges = ops::ranges_every(12, 4);
+        let whole = ops::split(&doc, &ranges).unwrap();
+        for (keep, held) in [(usize::MAX, 3), (whole[0].len(), 1), (0, 0)] {
+            let checked = std::cell::RefCell::new(Vec::new());
+            let mut parts = Parts::build(&doc, &ranges, keep, usize::MAX, |i, part| {
+                checked.borrow_mut().push((i, part.to_vec()));
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(parts.kept.iter().flatten().count(), held);
+            let expected: Vec<_> = whole.iter().cloned().enumerate().collect();
+            assert_eq!(checked.into_inner(), expected);
+            for (i, part) in whole.iter().enumerate() {
+                assert_eq!(&parts.take(i).unwrap(), part);
+            }
+        }
+        let total: usize = whole.iter().map(Vec::len).sum();
+        let build = |most| Parts::build(&doc, &ranges, 0, most, |_, _| Ok(()));
+        assert!(build(total).is_ok());
+        assert!(build(total - 1).is_err());
+        // 500 pages sharing 8 MB of resources are a sound document.
+        assert!(most_split_bytes(8 << 20, 500) > 500 * (8 << 20));
+    }
+
+    /// A small part after one that did not fit is not kept either.
+    #[test]
+    fn the_parts_kept_are_the_first_ones() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/mixed12.pdf"
+        );
+        let bytes = std::fs::read(path).unwrap();
+        let doc = Document::open(&bytes).unwrap();
+        let ranges = [0..1, 0..12, 0..1];
+        let small = extract_range(&doc, &ranges[0]).unwrap().len();
+        let large = extract_range(&doc, &ranges[1]).unwrap().len();
+        assert!(large > small);
+        let parts = Parts::build(&doc, &ranges, 2 * small, usize::MAX, |_, _| Ok(())).unwrap();
+        let kept: Vec<bool> = parts.kept.iter().map(Option::is_some).collect();
+        assert_eq!(kept, [true, false, false]);
     }
 
     #[test]

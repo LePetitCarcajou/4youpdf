@@ -64,6 +64,10 @@ const RELOAD_FACTOR: usize = 16;
 /// compressed one costs next to nothing in the file.
 const MAX_COMPRESSED_OBJECT: usize = 8 << 20;
 
+/// Most memory an object takes for a byte of its text: a tree node and more
+/// for the three bytes of `/ 0` or the four of `<<//`, rounded up.
+const MOST_EXPANSION: usize = 512;
+
 /// See [`Document::expansion_cap`]. In a sound file made of nothing but
 /// small compressed dictionaries, such as the structure tree of a tagged
 /// document, objects take some 20 times their text and the text deflates
@@ -158,6 +162,18 @@ impl StreamCache {
                 used: self.clock,
             },
         );
+    }
+
+    /// Let go of the least recently used streams until at most `max` bytes
+    /// are kept. Asked for by the caller, not forced by the file: loading
+    /// them again is not held against the document.
+    fn shrink(&mut self, max: usize) {
+        while self.retained > max {
+            let Some((_, &oldest)) = self.order.first_key_value() else {
+                return;
+            };
+            self.remove(oldest);
+        }
     }
 
     fn remove(&mut self, num: u32) {
@@ -403,8 +419,40 @@ impl<'a> Document<'a> {
     /// gigabytes. A sound file, whose objects are all counted once or a few
     /// times, stays far below.
     pub(crate) fn expansion_cap(&self) -> usize {
-        (self.limits.max_retained / 2)
-            .saturating_add(self.input.len().saturating_mul(EXPANSION_FACTOR))
+        Document::expansion_cap_of(std::slice::from_ref(self))
+    }
+
+    /// [`Document::expansion_cap`] of an operation on several documents.
+    /// Each brings a share for its size, but the fixed part counts once:
+    /// tiny files, however many, get no more than one.
+    pub(crate) fn expansion_cap_of(documents: &[Document<'_>]) -> usize {
+        let fixed = documents
+            .iter()
+            .map(|doc| doc.limits.max_retained / 2)
+            .max()
+            .unwrap_or(0);
+        documents.iter().fold(fixed, |cap, doc| {
+            cap.saturating_add(doc.input.len().saturating_mul(EXPANSION_FACTOR))
+        })
+    }
+
+    /// Let go of the decoded object streams this document keeps, to make
+    /// room while it stays open unused. Reading an object they hold decodes
+    /// them again.
+    pub fn release_decoded(&self) {
+        self.shrink_decoded(0);
+    }
+
+    /// [`Document::release_decoded`], but for the `max` bytes most recently
+    /// used.
+    pub(crate) fn shrink_decoded(&self, max: usize) {
+        self.cache().shrink(max);
+    }
+
+    /// Bytes of decoded object streams kept now.
+    #[cfg(test)]
+    pub(crate) fn decoded_kept(&self) -> usize {
+        self.cache().retained
     }
 
     /// Trailer of the newest cross-reference section (ISO 32000-2, 7.5.5).
@@ -574,6 +622,17 @@ impl<'a> Document<'a> {
             return Err(bad(format!(
                 "object {num} is a stream; streams cannot be inside an object stream"
             )));
+        }
+        // An operation holds several working copies of what it reads,
+        // whatever the size of the file. Most objects are too short to
+        // matter.
+        let limit = self.limits.max_retained / 2;
+        let longest = parser.pos().saturating_sub(offset);
+        if longest.saturating_mul(MOST_EXPANSION) > limit && obj.footprint() > limit {
+            return Err(Error::LimitExceeded {
+                limit,
+                what: "an object stored in an object stream, once read",
+            });
         }
         Ok(obj)
     }
@@ -1556,10 +1615,11 @@ mod tests {
         (10..30).map(|num| format!("{num} 0 R ")).collect()
     }
 
-    fn assert_capped<T: std::fmt::Debug>(result: Result<T>, cap: usize) {
+    fn assert_capped<T>(result: Result<T>, cap: usize) {
         assert!(
             matches!(result, Err(Error::LimitExceeded { limit, .. }) if limit == cap),
-            "{result:?}"
+            "{:?}, not {cap}",
+            result.map(|_| "a result")
         );
     }
 
@@ -1675,6 +1735,242 @@ mod tests {
         let cap = doc.expansion_cap();
         assert!(cap < 400 * MIB / 8, "{cap}");
         assert_capped(crate::ops::pages(&doc), cap);
+    }
+
+    /// Object 5, compressed, is `shared`; objects 10 to 29 are `item`, each
+    /// with a `/Next`; `catalog` and `page` are entries of the catalog and
+    /// of the only page.
+    fn twenty_sharing(catalog: &str, page: &str, item: &str, shared: &str) -> Vec<u8> {
+        twenty_sharing_two(catalog, page, item, [shared, "null"])
+    }
+
+    /// [`twenty_sharing`], object 6 being `shared[1]`.
+    fn twenty_sharing_two(catalog: &str, page: &str, item: &str, shared: [&str; 2]) -> Vec<u8> {
+        let mut objects = vec![
+            (
+                1,
+                format!("<< /Type /Catalog /Pages 2 0 R {catalog} >>").into_bytes(),
+            ),
+            (2, PAGES.into()),
+            (
+                3,
+                format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] {page} >>").into_bytes(),
+            ),
+            (4, object_stream(&[(5, shared[0]), (6, shared[1])], true)),
+        ];
+        for num in 10..30 {
+            let next = if num < 29 {
+                format!("/Next {} 0 R", num + 1)
+            } else {
+                String::new()
+            };
+            objects.push((num, format!("<< {item} {next} >>").into_bytes()));
+        }
+        let mut rows: Vec<Option<(u8, u64, u64)>> = vec![None; 29];
+        rows[4] = Some((2, 4, 0));
+        rows[5] = Some((2, 4, 1));
+        let file = build_with_xref_stream(&objects, &rows, 31);
+        assert!(file.len() < 10_000, "{}", file.len());
+        file
+    }
+
+    /// `read` succeeds with the default limits and hits the expansion cap
+    /// when only 8 MiB may be kept.
+    fn assert_fits_then_capped<T: std::fmt::Debug>(
+        file: &[u8],
+        read: impl Fn(&Document<'_>) -> Result<Vec<T>>,
+    ) {
+        let doc = Document::open(file).expect("open");
+        assert_eq!(doc.reconstructed(), None);
+        assert_eq!(read(&doc).expect("fits").len(), 20);
+        let doc = Document::open_with_limits(file, keeping(8 * MIB)).expect("open");
+        assert_capped(read(&doc), doc.expansion_cap());
+    }
+
+    #[test]
+    fn bookmarks_sharing_a_title_or_an_address_stop_at_the_expansion_cap() {
+        use crate::navigation::outline;
+        let root = "/Outlines << /First 10 0 R /Last 29 0 R >>";
+        let title = format!("({})", "x".repeat(MIB));
+        assert_fits_then_capped(&twenty_sharing(root, "", "/Title 5 0 R", &title), outline);
+        let action = format!("<< /S /URI /URI (http:{}) >>", "x".repeat(MIB));
+        assert_fits_then_capped(&twenty_sharing(root, "", "/A 5 0 R", &action), outline);
+    }
+
+    #[test]
+    fn bookmarks_and_links_sharing_a_long_action_name_stop_at_the_expansion_cap() {
+        let action = format!("<< /S /{} >>", "x".repeat(MIB));
+        let root = "/Outlines << /First 10 0 R /Last 29 0 R >>";
+        let file = twenty_sharing(root, "", "/A 5 0 R", &action);
+        assert_fits_then_capped(&file, crate::navigation::outline);
+        let annots: String = (10..30).map(|num| format!("{num} 0 R ")).collect();
+        let file = twenty_sharing(
+            "",
+            &format!("/Annots [{annots}]"),
+            "/Subtype /Link /Rect [0 0 9 9] /A 5 0 R",
+            &action,
+        );
+        assert_fits_then_capped(&file, |doc| crate::navigation::links(doc, 0));
+    }
+
+    /// `heavy` merged after a sound document, whose catalog is the one
+    /// copied: the budget of the merge alone can stop it.
+    fn assert_later_document_capped(heavy: &[u8]) {
+        let sound = build(&[CATALOG, PAGES, PAGE], |_| {});
+        let docs = [&sound[..], heavy]
+            .map(|file| Document::open_with_limits(file, keeping(8 * MIB)).expect("open"));
+        // Refused while copying, before anything is written.
+        let refused = Error::LimitExceeded {
+            limit: Document::expansion_cap_of(&docs),
+            what: "the objects this operation keeps in memory",
+        };
+        assert_eq!(crate::ops::merge(&docs).err(), Some(refused));
+    }
+
+    /// A form whose fields weigh 3 MiB: they are kept, and so is the form.
+    #[test]
+    fn heavy_form_fields_of_a_later_document_stop_a_merge() {
+        let form = format!("<< /Fields [{}] >>", mebibyte_string("").repeat(3));
+        assert_later_document_capped(&twenty_sharing("/AcroForm 5 0 R", "", "/T (a)", &form));
+    }
+
+    fn mebibyte_string(prefix: &str) -> String {
+        format!("({prefix}{})", "x".repeat(MIB))
+    }
+
+    /// Two leaves of a name tree, 3 MiB of values in each.
+    #[test]
+    fn a_name_tree_of_heavy_values_stops_at_the_expansion_cap() {
+        let leaves = ["a", "b"].map(|leaf| {
+            let pairs: String = (0..3)
+                .map(|i| format!("({leaf}{i}) {} ", mebibyte_string("")))
+                .collect();
+            format!("<< /Names [{pairs}] >>")
+        });
+        let file = twenty_sharing_two(
+            "/Names << /Dests << /Kids [5 0 R 6 0 R] >> >> /Outlines << /First 10 0 R /Last 29 0 R >>",
+            "",
+            "/Dest (unknown)",
+            [&leaves[0], &leaves[1]],
+        );
+        assert_fits_then_capped(&file, crate::navigation::outline);
+        assert_later_document_capped(&file);
+    }
+
+    /// Too large to be read, anything on the way to a bookmark or a link is
+    /// an error, not a shorter list (decision 1 of the session).
+    #[test]
+    fn what_a_limit_keeps_from_being_read_is_not_left_out_of_a_list() {
+        let heavy = format!("<< /X [{}] >>", "<<//>>".repeat(MIB / 6));
+        let refused = |catalog: &str, page: &str, item: &str| {
+            let file = twenty_sharing(catalog, page, item, &heavy);
+            let doc = Document::open_with_limits(&file, keeping(8 * MIB)).expect("open");
+            if page.is_empty() {
+                assert_capped(crate::navigation::outline(&doc), 4 * MIB);
+            } else {
+                assert_capped(crate::navigation::links(&doc, 0), 4 * MIB);
+            }
+        };
+        refused("/Outlines 5 0 R", "", "/T (a)");
+        refused("/Outlines << /First 5 0 R /Last 5 0 R >>", "", "/T (a)");
+        let root = "/Outlines << /First 10 0 R /Last 29 0 R >>";
+        for item in [
+            "/Title 5 0 R",
+            "/A 5 0 R",
+            "/A << /S /URI /URI 5 0 R >>",
+            "/A << /S /GoTo /D 5 0 R >>",
+            "/Dest 5 0 R",
+            "/Dest << /D 5 0 R >>",
+            "/Dest [3 0 R /XYZ 5 0 R 0 0]",
+        ] {
+            refused(root, "", item);
+        }
+        for names in [
+            "/Pages 5 0 R",
+            "/Dests 5 0 R",
+            "/Dests << /a 5 0 R >>",
+            "/Names 5 0 R",
+            "/Names << /Dests 5 0 R >>",
+            "/Names << /Dests << /Names 5 0 R >> >>",
+            "/Names << /Dests << /Kids 5 0 R >> >>",
+            "/Names << /Dests << /Kids [5 0 R] >> >>",
+            "/Names << /Dests << /Names [(a) 5 0 R] >> >>",
+        ] {
+            refused(&format!("{root} {names}"), "", "/Dest (a)");
+        }
+        refused("", "/Annots 5 0 R", "/T (a)");
+        refused("", "/Annots [5 0 R]", "/T (a)");
+        refused("", "/Annots [10 0 R]", "/Subtype /Link /Rect 5 0 R");
+        refused("", "/Annots [10 0 R]", "/Subtype /Link /Rect [5 0 R 0 9 9]");
+    }
+
+    #[test]
+    fn a_compressed_object_that_weighs_too_much_once_read_is_an_error() {
+        let heavy = format!("[{}]", "<<//>>".repeat(MIB / 6));
+        let file = twenty_sharing("", "", "/T (a)", &heavy);
+        let doc = Document::open(&file).expect("open");
+        assert!(matches!(doc.get(page(5)), Ok(Some(Object::Array(_)))));
+        let doc = Document::open_with_limits(&file, keeping(8 * MIB)).expect("open");
+        assert_capped(doc.get(page(5)), 4 * MIB);
+    }
+
+    #[test]
+    fn links_sharing_an_address_stop_at_the_expansion_cap() {
+        let annots: String = (10..30).map(|num| format!("{num} 0 R ")).collect();
+        let action = format!("<< /S /URI /URI (http:{}) >>", "x".repeat(MIB));
+        let file = twenty_sharing(
+            "",
+            &format!("/Annots [{annots}]"),
+            "/Subtype /Link /Rect [0 0 9 9] /A 5 0 R",
+            &action,
+        );
+        assert_fits_then_capped(&file, |doc| crate::navigation::links(doc, 0));
+    }
+
+    #[test]
+    fn many_tiny_documents_do_not_add_up_their_expansion_caps() {
+        let file = twenty_numbers_for(&format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] /X ({}) >>",
+            "x".repeat(MIB / 4)
+        ));
+        let open = || Document::open_with_limits(&file, keeping(16 * MIB)).expect("open");
+        // 5 MiB of pages fit in 8, not five times that.
+        assert!(crate::ops::pages(&open()).is_ok());
+        let docs = [open(), open(), open(), open(), open()];
+        let cap = Document::expansion_cap_of(&docs);
+        assert!(cap < 16 * MIB, "{cap}");
+        assert_capped(crate::ops::merge(&docs), cap);
+        // Nor does one page taken a hundred times.
+        let selection = [crate::ops::Selection::Pages(vec![0; 100])];
+        let docs = [open()];
+        assert_capped(
+            crate::ops::merge_selected(&docs, &selection),
+            docs[0].expansion_cap(),
+        );
+    }
+
+    #[test]
+    fn the_documents_of_a_merge_share_one_cache() {
+        // Two streams of 4 MiB each, and room for 10 MiB.
+        let file = pages_in_padded_streams(2, 4);
+        let open = || Document::open_with_limits(&file, keeping(10 * MIB)).expect("open");
+        let docs: Vec<_> = (0..5).map(|_| open()).collect();
+        for doc in &docs {
+            assert_eq!(crate::ops::pages(doc).expect("pages").len(), 2);
+        }
+        let held = || docs.iter().map(retained).sum::<usize>();
+        assert!(held() >= 40 * MIB);
+        let out = crate::ops::merge(&docs).expect("merge");
+        assert_eq!(Document::open(&out).expect("reopen").page_count(), Ok(10));
+        assert!(held() <= 10 * MIB, "{}", held());
+
+        // Releasing is not held against the document: it reads on.
+        let doc = open();
+        for _ in 0..50 {
+            assert!(matches!(doc.get(page(10)), Ok(Some(_))));
+            doc.release_decoded();
+            assert_eq!(retained(&doc), 0);
+        }
     }
 
     #[test]
