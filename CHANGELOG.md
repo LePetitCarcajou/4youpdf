@@ -6,7 +6,7 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
-## [0.5.1] — 15 décembre 2026
+## [0.5.1] — 24 décembre 2026
 
 Un palier : la dette de la rampe v0.5.0 soldée, le rendu isolé et les
 écritures sûres (`docs/paliers.md`). Il contient aussi la lecture des
@@ -70,9 +70,15 @@ la rampe v0.6.0, sans effet dans la fenêtre.
 
 ### Sécurité
 
-- **deps :** Wasmtime passe de 48.0.5 à 48.0.10 puis 48.0.11, pour
-  trente-huit avis RustSec, dont quelques-uns atteignaient le bac à sable des
-  modules ; `cookie` 0.18.3, `url` 2.5.9, `serde_json` 1.0.157 et
+- **core :** un petit PDF piégé ne peut plus faire arrêter le programme
+  faute de mémoire. La table des objets est plafonnée (un million
+  d'entrées, plus une par tranche de 4 octets du fichier, pour toute la
+  chaîne `/Prev` et `/XRefStm`), les flux d'objets décodés sont gardés dans
+  un cache de 512 Mio, et ce qu'une opération garde ou écrit des objets lus
+  est compté. Au-delà d'un plafond, l'erreur le nomme.
+- **deps :** Wasmtime passe de 48.0.5 à 48.0.10, 48.0.11 puis 48.0.12,
+  pour quarante et un avis RustSec, dont quelques-uns atteignaient le bac à
+  sable des modules (aucun des trois derniers) ; `cookie` 0.18.3, `url` 2.5.9, `serde_json` 1.0.157 et
   `pin-project-lite` 0.2.19 suivent chacun un avis ou un retrait.
 - **build :** `cargo deny` refuse les clients HTTP, TLS et WebSocket dans
   le produit, et clippy les sockets de la bibliothèque standard
