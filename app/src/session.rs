@@ -327,8 +327,15 @@ impl Session {
     /// built and read back, and only then are the files written, each
     /// whole or not at all ([`output::write_atomic`]), and only under a
     /// name still free, a file that appeared meanwhile included. Only the
-    /// disk, or such a file, can then stop a cut half way: the parts
-    /// written stay, each complete, and the message counts them.
+    /// disk, such a file, or a part built again that no longer reads back
+    /// (which the core, building the same way each time, never gives) can
+    /// then stop a cut half way: the parts written stay, each complete, and
+    /// the message counts them.
+    ///
+    /// A cut whose parts would weigh far more than the document justifies
+    /// ([`most_split_bytes`]) is refused, and only the first parts that fit
+    /// in [`KEPT_PARTS`] wait in memory: the others are built again when
+    /// their turn comes, like `fyp split` does.
     pub fn split(&self, parts: &[Vec<usize>], dir: &Path) -> Result<SplitReport, AppError> {
         self.split_with(parts, dir, ops::extract_pages)
     }
@@ -339,6 +346,20 @@ impl Session {
         parts: &[Vec<usize>],
         dir: &Path,
         build: fn(&Document<'_>, &[usize]) -> fyp_core::Result<Vec<u8>>,
+    ) -> Result<SplitReport, AppError> {
+        let most = most_split_bytes(self.bytes.len(), parts.len());
+        self.split_within(parts, dir, build, KEPT_PARTS, most)
+    }
+
+    /// [`Session::split_with`], at most `keep` bytes of parts held in
+    /// memory and `most` bytes of parts in all.
+    fn split_within(
+        &self,
+        parts: &[Vec<usize>],
+        dir: &Path,
+        build: fn(&Document<'_>, &[usize]) -> fyp_core::Result<Vec<u8>>,
+        keep: usize,
+        most: usize,
     ) -> Result<SplitReport, AppError> {
         if parts.is_empty() || parts.iter().any(Vec::is_empty) {
             return Err(AppError::other(
@@ -381,22 +402,55 @@ impl Session {
             return Err(conflict(&taken, dir));
         }
         // Every part is built and read back before the first is written: a
-        // part the core refuses leaves the folder as it was.
+        // part the core refuses leaves the folder as it was. Only the first
+        // parts that fit in `keep` wait here; the others are built again,
+        // from the document opened anew, when their turn comes.
         let doc = self.document()?;
-        let mut built = Vec::with_capacity(parts.len());
+        let mut kept: Vec<Option<Vec<u8>>> = Vec::with_capacity(parts.len());
+        let (mut total, mut held) = (0_usize, 0_usize);
         for (part, name) in parts.iter().zip(&names) {
-            let out = build(&doc, part)?;
+            let mut out = build(&doc, part)?;
+            total = total.saturating_add(out.len());
+            if total > most {
+                return Err(AppError::other(format!(
+                    "les fichiers du découpage pèseraient plus de {} Mio au total, bien plus que ce document ne le justifie ; rien n'a été écrit",
+                    most >> 20
+                )));
+            }
             if let Some(why) = unsound(&Document::open(&out)?) {
                 return Err(AppError::other(format!(
                     "« {name} » {why} ; rien n'a été écrit"
                 )));
             }
-            built.push(out);
+            // The first parts only: built again, the others then read what
+            // they read here, in the same order.
+            let fits = kept.iter().all(Option::is_some) && held.saturating_add(out.len()) <= keep;
+            if fits {
+                out.shrink_to_fit();
+                held += out.len();
+            }
+            kept.push(fits.then_some(out));
         }
+        // The parts built again read the document opened anew, as the
+        // first of them did: what the others read stays out of their way.
+        let doc = if kept.iter().any(Option::is_none) {
+            drop(doc);
+            self.document()?
+        } else {
+            doc
+        };
         let mut files = Vec::with_capacity(parts.len());
-        for ((part, name), bytes) in parts.iter().zip(&names).zip(&built) {
+        for ((part, name), slot) in parts.iter().zip(&names).zip(kept.iter_mut()) {
             let path = dir.join(name);
-            if let Err(failure) = output::write_atomic(&path, bytes, false) {
+            let bytes = match slot.take() {
+                Some(bytes) => bytes,
+                // Read back again, as the first time.
+                None => match rebuilt(build, &doc, part, name) {
+                    Ok(bytes) => bytes,
+                    Err(cause) => return Err(halted(cause, files.len(), parts.len(), dir)),
+                },
+            };
+            if let Err(failure) = output::write_atomic(&path, &bytes, false) {
                 return Err(stopped(&failure, &path, files.len(), parts.len(), dir));
             }
             files.push(SplitFile {
@@ -483,6 +537,20 @@ fn part_name(stem: &str, index: usize, count: usize) -> String {
     format!("{stem}_partie-{number:0width$}.pdf")
 }
 
+/// Most bytes of parts [`Session::split`] keeps between checking and writing
+/// them, like `fyp split`.
+const KEPT_PARTS: usize = 1 << 30;
+
+/// Most bytes the parts of one cut take in all, like `fyp split`: each may
+/// carry the whole source, its compressed objects written out, not a few
+/// kilobytes that unfold in thousands of parts.
+fn most_split_bytes(source: usize, parts: usize) -> usize {
+    source
+        .saturating_mul(8)
+        .saturating_mul(parts)
+        .saturating_add(2 << 30)
+}
+
 /// Why a cut wrote nothing: these names are taken in `dir`. Three names
 /// at most, the rest counted, so that the banner names the conflict
 /// without becoming a list.
@@ -532,6 +600,27 @@ fn stopped(
             format!("« {} » : écriture impossible ({error})", file_name(path))
         }
     };
+    halted(cause, written, count, dir)
+}
+
+/// Part `name` of a cut built again by `build` at its turn, and read back
+/// as it was the first time; why not, when it fails.
+fn rebuilt(
+    build: fn(&Document<'_>, &[usize]) -> fyp_core::Result<Vec<u8>>,
+    doc: &Document<'_>,
+    part: &[usize],
+    name: &str,
+) -> Result<Vec<u8>, String> {
+    let refused = |e: fyp_core::Error| format!("« {name} » : le noyau l'a refusé ({e})");
+    let bytes = build(doc, part).map_err(refused)?;
+    if let Some(why) = unsound(&Document::open(&bytes).map_err(refused)?) {
+        return Err(format!("« {name} » {why}"));
+    }
+    Ok(bytes)
+}
+
+/// [`stopped`], for any `cause`.
+fn halted(cause: String, written: usize, count: usize, dir: &Path) -> AppError {
     if written == 0 {
         return AppError::other(format!("{cause} ; aucun fichier n'a été écrit"));
     }
@@ -686,6 +775,9 @@ fn open_source(content: &Result<Vec<u8>, String>) -> Result<(Document<'_>, usize
     let count = ops::pages(&doc)
         .map_err(|e| Skipped::Refused(e.to_string()))?
         .len();
+    // The next files are counted before this one is read again, by the
+    // merge: it keeps nothing decoded meanwhile, like `fyp merge --pages`.
+    doc.release_decoded();
     Ok((doc, count))
 }
 
@@ -788,6 +880,8 @@ fn merge_with(
         )));
     }
     let doc = Document::open_with_password(bytes, password.as_bytes())?;
+    // The merge reads it again: it keeps nothing decoded meanwhile.
+    doc.release_decoded();
     let read: Vec<Result<Vec<u8>, String>> = files
         .iter()
         .map(|path| std::fs::read(path).map_err(|e| e.to_string()))
@@ -1251,6 +1345,147 @@ mod tests {
         assert_eq!(session.id, 81);
         assert_eq!(rotations(&session.info.pages), [90, 180, 0]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Parts that would weigh more than the cut allows refuse it before
+    /// anything is written; parts that do not all fit in memory are built
+    /// again at their turn and come out as they would have.
+    #[test]
+    fn a_cut_too_heavy_writes_nothing_and_one_held_in_part_writes_the_same_files() {
+        let dir = temp_dir("split-capped");
+        let path = dir.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let session = Session::open(82, &path, "").expect("open");
+        let parts = [vec![2], vec![0], vec![1]];
+
+        let whole = temp_dir("split-capped-whole");
+        session.split(&parts, &whole).expect("split");
+        let first = std::fs::metadata(whole.join("three_partie-01.pdf"))
+            .unwrap()
+            .len() as usize;
+
+        let Err(AppError::Other { message }) =
+            session.split_within(&parts, &dir, ops::extract_pages, usize::MAX, first * 2)
+        else {
+            panic!("a cut over its cap was written");
+        };
+        assert!(message.contains("pèseraient plus de"), "{message}");
+        assert!(message.ends_with("rien n'a été écrit"), "{message}");
+        assert_eq!(names_in(&dir), ["three.pdf"]);
+
+        // The cap is the total itself: one byte less is refused, and the
+        // message counts in mebibytes.
+        let total: usize = std::fs::read_dir(&whole)
+            .unwrap()
+            .map(|f| f.unwrap().metadata().unwrap().len() as usize)
+            .sum();
+        let Err(AppError::Other { message }) =
+            session.split_within(&parts, &dir, ops::extract_pages, usize::MAX, total - 1)
+        else {
+            panic!("a cut one byte over its cap was written");
+        };
+        assert!(message.contains("plus de 0 Mio"), "{message}");
+        let at_cap = temp_dir("split-capped-at");
+        session
+            .split_within(&parts, &at_cap, ops::extract_pages, usize::MAX, total)
+            .expect("a cut that weighs its cap exactly");
+        let _ = std::fs::remove_dir_all(&at_cap);
+
+        // Only the first part waits in memory; the others are built again.
+        session
+            .split_within(&parts, &dir, ops::extract_pages, first, usize::MAX)
+            .expect("split");
+        for name in [
+            "three_partie-01.pdf",
+            "three_partie-02.pdf",
+            "three_partie-03.pdf",
+        ] {
+            assert_eq!(
+                std::fs::read(dir.join(name)).unwrap(),
+                std::fs::read(whole.join(name)).unwrap(),
+                "{name}"
+            );
+        }
+        // Nothing held at all: every part is built twice.
+        let none = temp_dir("split-capped-none");
+        session
+            .split_within(&parts, &none, ops::extract_pages, 0, usize::MAX)
+            .expect("split");
+        assert_eq!(names_in(&none), names_in(&whole));
+        for dir in [dir, whole, none] {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// A part built again at its turn is read back like the first time: one
+    /// that no longer would stops the cut there, and the message counts
+    /// what was written.
+    #[test]
+    fn a_part_built_again_is_checked_like_the_first_time() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NOTHING_KEPT: AtomicUsize = AtomicUsize::new(0);
+        static FIRST_KEPT: AtomicUsize = AtomicUsize::new(0);
+        // Two sound parts while checking, then relocated ones.
+        fn sound_then_relocated(
+            calls: &AtomicUsize,
+            doc: &Document<'_>,
+            order: &[usize],
+        ) -> fyp_core::Result<Vec<u8>> {
+            let out = ops::extract_pages(doc, order)?;
+            Ok(if calls.fetch_add(1, Ordering::SeqCst) < 2 {
+                out
+            } else {
+                relocated(out)
+            })
+        }
+        fn nothing_kept(doc: &Document<'_>, order: &[usize]) -> fyp_core::Result<Vec<u8>> {
+            sound_then_relocated(&NOTHING_KEPT, doc, order)
+        }
+        fn first_kept(doc: &Document<'_>, order: &[usize]) -> fyp_core::Result<Vec<u8>> {
+            sound_then_relocated(&FIRST_KEPT, doc, order)
+        }
+
+        let dir = temp_dir("split-rebuilt");
+        let path = dir.join("three.pdf");
+        std::fs::write(&path, three_pages()).unwrap();
+        let session = Session::open(84, &path, "").expect("open");
+        let parts = [vec![0], vec![1]];
+
+        let Err(AppError::Other { message }) =
+            session.split_within(&parts, &dir, nothing_kept, 0, usize::MAX)
+        else {
+            panic!("a part built again unsound was written");
+        };
+        assert!(message.contains("ne se relit pas tel quel"), "{message}");
+        assert!(
+            message.ends_with("aucun fichier n'a été écrit"),
+            "{message}"
+        );
+        assert_eq!(names_in(&dir), ["three.pdf"]);
+
+        let first = ops::extract_pages(&session.document().unwrap(), &[0])
+            .unwrap()
+            .len();
+        let Err(AppError::Other { message }) =
+            session.split_within(&parts, &dir, first_kept, first, usize::MAX)
+        else {
+            panic!("a part built again unsound was written");
+        };
+        assert!(
+            message.starts_with("découpage arrêté : 1 partie sur 2"),
+            "{message}"
+        );
+        assert_eq!(names_in(&dir), ["three.pdf", "three_partie-01.pdf"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The cap of a cut grows with the document and with the number of
+    /// parts, and never overflows.
+    #[test]
+    fn the_cap_of_a_cut_is_that_of_fyp_split() {
+        assert_eq!(most_split_bytes(0, 0), 2 << 30);
+        assert_eq!(most_split_bytes(1000, 3), 24_000 + (2 << 30));
+        assert_eq!(most_split_bytes(usize::MAX, 2), usize::MAX);
     }
 
     /// A cut never replaces a file: one name taken is enough for the whole

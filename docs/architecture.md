@@ -152,20 +152,21 @@ destinations nommées), le fichier écrit, et ce que rend une lecture de
 pas refuser un document sain fait surtout de petits dictionnaires compressés,
 comme l'arbre de structure d'un PDF balisé.
 
-Une fusion additionne la part proportionnelle de ses documents, mais ne
-compte la part fixe qu'une fois. Elle copie les documents l'un après l'autre
-et réduit le cache de ceux qui attendent, pour que tous tiennent ensemble
-dans un `max_retained`, en plus du document en cours. `ops::split` borne
-aussi la somme de ses parties, à 2 Gio de plus que `expansion_cap` : chaque
-partie d'un document sain peut porter les mêmes polices et images. La CLI,
-qui écrit les parties une à une, n'en garde que 1 Gio entre la vérification et
-l'écriture, et reconstruit les autres (`Parts`). Elle refuse avant toute
-écriture un découpage dont les parties dépasseraient ensemble 8 fois la
-source par partie, plus 2 Gio : cela arrête un petit fichier qui se déploie
-dans des milliers de parties, pas un fichier de quelques mégaoctets fait pour
-remplir le disque. Un appelant qui garde
-plusieurs documents ouverts peut rendre leurs flux décodés par
-`Document::release_decoded`.
+Une fusion additionne la part proportionnelle de ses documents, mais ne compte
+la part fixe qu'une fois. Elle copie les documents l'un après l'autre et
+réduit le cache de ceux qui attendent, pour que tous tiennent ensemble dans un
+`max_retained`, en plus du document en cours. `ops::split` borne aussi la
+somme de ses parties, à 2 Gio de plus que `expansion_cap` : chaque partie d'un
+document sain peut porter les mêmes polices et images. La CLI et la fenêtre
+(`Session::split`), qui écrivent les parties une à une, n'en gardent que 1 Gio
+entre la vérification et l'écriture, et reconstruisent les autres (`Parts`
+dans la CLI). Elles refusent avant toute écriture un découpage dont les
+parties dépasseraient ensemble 8 fois la source par partie, plus 2 Gio : cela
+arrête un petit fichier qui se déploie dans des milliers de parties, pas un
+fichier de quelques mégaoctets fait pour remplir le disque. Un appelant qui
+garde plusieurs documents ouverts peut rendre leurs flux décodés par
+`Document::release_decoded` : `fyp merge --pages` et la fusion de la fenêtre
+le font après avoir compté les pages de chaque fichier.
 
 Deux règles de la norme sont vérifiées et donnent
 `Error::BadObjectStream` : un object stream ne contient pas de stream, et

@@ -995,15 +995,15 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   securite-bombes). Un fichier fabriqué de 85 Ko, 5 000 pages et 100
   polices, dépasse 150 s, avant comme après la session, sans excès de
   mémoire (94 Mio). Cause non cherchée.
-- [ ] **Dans la fenêtre, un découpage et une fusion d'un fichier piégé peuvent
-  encore épuiser la mémoire** (consigné le 24 décembre 2026, session
-  securite-bombes-2, à la lecture du code). `Session::split` construit chaque
-  partie par `ops::extract_pages` et les garde toutes : le plafond commun
-  d'`ops::split` ne s'y applique pas. `session::merge_with` compte les pages
-  de chaque fichier avant la fusion, et chaque document ouvert garde alors
-  jusqu'à 512 Mio de flux décodés. Remède, sur le PC : débiter un plafond
-  commun entre les parties, et appeler `Document::release_decoded` après le
-  comptage, comme `fyp merge --pages`.
+- [ ] **Un petit fichier piégé peut remplir le disque par un découpage page à
+  page** (consigné le 24 décembre 2026, session securite-bombes-fenetre,
+  relecteur et testeur B3 ; trouvé par le testeur de securite-bombes-2,
+  T2-4). Le plafond commun de `fyp split` et de `Session::split` (8 fois la
+  source par partie, plus 2 Gio) arrête un fichier de quelques kilo-octets
+  qui se déploie, pas un fichier de quelques mégaoctets découpé en milliers
+  de parties : environ 11 Go pour 5,4 Mo en 1 500 parties, sans
+  avertissement. Remède à décider : vérifier la place libre du disque avant
+  d'écrire, ou plafonner plus bas.
 - [ ] **Fusionner des dizaines de fois un même vrai fichier dense peut encore
   épuiser la mémoire** (consigné le 24 décembre 2026, session
   securite-bombes-2, testeur D8). `bug1978317.pdf` (1,5 Mo, 32 768 liens)
