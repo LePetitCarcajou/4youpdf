@@ -106,12 +106,50 @@ Les décodeurs ne dimensionnent rien d'après une valeur lue dans le fichier
 fin des données réellement présentes, et les largeurs absurdes sont refusées
 (`Error::BadXref`).
 
+Ne rien dimensionner d'après un nombre déclaré ne suffit pas : une ligne de
+flux xref peut coûter un millième d'octet de fichier et devient une entrée
+de quelque 44 octets de mémoire. La table a donc un plafond, partagé par
+toute la chaîne `/Prev` et ses `/XRefStm` : un million d'entrées
+(1 048 576), plus une par tranche de 4 octets de fichier. Le fichier le plus
+dense du corpus en a une pour 23 octets, le plus gros en a 65 564 ; une
+entrée de table classique en occupe au moins 6 et un objet ordinaire au
+moins 8, donc seules des données compressées atteignent le plafond. Les
+lignes décodées, elles, sont bornées à huit fois ce nombre : une mise à jour
+incrémentale peut relister les mêmes objets, pas sans fin. Au-delà,
+`Error::BadXref` nomme la limite et le scan prend le relais, sous le même
+plafond d'entrées. Une entrée libre compte comme les autres et masque
+toujours l'objet d'une section plus ancienne.
+
 ### Object streams
 
 Un objet de type 2 dans la xref (`XrefEntry::InStream { stream_num, index }`)
-est lu dans son object stream (7.5.7). Le flux est décodé une seule fois par
-`Document` et gardé en cache ; seul le parsing de l'objet demandé est
-refait. Deux règles de la norme sont vérifiées et donnent
+est lu dans son object stream (7.5.7). Le flux décodé est gardé en cache ;
+seul le parsing de l'objet demandé est refait. Le cache est borné par
+`DecodeLimits::max_retained` (512 Mio par défaut, index des flux compris,
+soit quarante fois le plus gros besoin du corpus) : le flux le plus
+anciennement utilisé en sort le premier, et un flux qui n'y tient pas seul
+donne `Error::LimitExceeded`. Un chargement qui échoue est retenu lui aussi,
+pour ne pas décoder le même flux à chaque objet demandé. Un document qui
+fait tourner des flux trop gros pour tenir ensemble les décode de nouveau,
+jusqu'à 16 fois `max_retained` au total, puis reçoit une erreur : sans cette
+borne, le plafond changerait une saturation de mémoire en attente sans fin.
+Un objet compressé s'étend sur 8 Mio au plus (2 Mo pour le plus gros du
+corpus), car une fois lu il occupe jusqu'à 150 fois son texte. Le writer
+et les opérations de pages rendent ces erreurs de limite au lieu de laisser
+l'objet de côté comme un objet cassé.
+
+Une fois lus, les objets ont leur propre plafond : plusieurs numéros peuvent
+désigner le même objet compressé, et les pages partagent ce dont elles
+héritent. Ce qu'une opération garde ou écrit (`ops::pages`, les copies des
+opérations de pages, la sortie de `Writer::write`), chacune comptée à part
+et chaque partie d'un découpage aussi, ne dépasse pas la moitié
+de `max_retained` plus 128 fois la taille du fichier
+(`Document::expansion_cap`), somme sur les documents d'une fusion. Au-delà,
+`Error::LimitExceeded`. Le facteur est large pour ne pas refuser un document
+sain fait surtout de petits dictionnaires compressés, comme l'arbre de
+structure d'un PDF balisé.
+
+Deux règles de la norme sont vérifiées et donnent
 `Error::BadObjectStream` : un object stream ne contient pas de stream, et
 n'est pas lui-même dans un object stream. Si `index` ne désigne pas le bon
 numéro d'objet, la liste `numéro offset` de l'en-tête fait foi.
@@ -166,7 +204,10 @@ Règles du scan :
   et ne relit sur toutes les données que le premier objet du flux qui ne
   se parse pas sur sa coupe.
   Le décodage des object streams, lui, n'a pour borne que la limite de
-  décodage de chaque flux. Un fichier sans aucun objet valide donne
+  décodage de chaque flux ; ils sont décodés l'un après l'autre et aucun
+  n'est gardé. Leurs en-têtes ne font pas dépasser à la table le plafond
+  d'entrées d'une table déclarée : les objets en trop sont laissés de
+  côté. Un fichier sans aucun objet valide donne
   `Error::Unrecoverable`, qui porte l'erreur de la table déclarée.
 
 Un fichier réparé ne se fait jamais passer pour sain :

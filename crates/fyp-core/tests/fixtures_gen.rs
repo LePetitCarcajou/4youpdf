@@ -762,3 +762,25 @@ fn generate_link_disguised_uri() {
         ],
     );
 }
+
+/// `xref-bomb-16.pdf`: a page and a cross-reference stream of 16 KB that
+/// inflates to 16 Mi rows of one byte, `/W [1 0 0]`: as many free entries
+/// (audit of 23 December 2026). The table lists no object: a reader that
+/// survives it finds the page by scanning.
+#[test]
+#[ignore = "rewrites tests/fixtures/xref-bomb-16.pdf"]
+fn generate_xref_bomb() {
+    let mut pdf = Builder::new("1.7");
+    pdf.object(1, CATALOG.as_bytes());
+    pdf.object(2, PAGES.as_bytes());
+    pdf.object(3, PAGE.as_bytes());
+    pdf.object(
+        4,
+        &stream(
+            "/Type /XRef /Size 4000000000 /W [1 0 0] /Root 1 0 R /Filter /FlateDecode",
+            &zlib(&vec![0; 16 << 20]),
+        ),
+    );
+    let startxref = pdf.offset(4);
+    pdf.finish(startxref, "xref-bomb-16.pdf");
+}

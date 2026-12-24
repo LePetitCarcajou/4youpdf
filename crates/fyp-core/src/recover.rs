@@ -24,6 +24,10 @@
 //!   the slice it was accepted on, for the same reason. Each of its objects
 //!   is looked at on the data cut at the next one, and one per stream, at
 //!   most, a second time on all the data.
+//! - The table holds no more entries than a declared one may
+//!   ([`crate::xref`]): past that cap, the objects the headers of object
+//!   streams still list are left out. Objects stored in the file itself
+//!   cannot reach it.
 //!
 //! Candidates that do not parse as an object are dropped: `n g obj` inside
 //! a string of an accepted object is never examined (the scan resumes after
@@ -37,7 +41,7 @@ use crate::filters::{self, DecodeLimits};
 use crate::lexer::{is_delimiter, is_whitespace};
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::parser::{find, Parser};
-use crate::xref::{Xref, XrefEntry};
+use crate::xref::{self, Xref, XrefEntry};
 
 /// How many bytes of the file a candidate may make the parser read, in
 /// total, relative to the file size. Sound files stay near 1: accepted
@@ -299,6 +303,7 @@ impl Scan<'_> {
     /// "last wins" rule. A stream that cannot be decoded or parsed is
     /// skipped: its objects are simply not found.
     fn index_object_streams(&mut self, limits: DecodeLimits) {
+        let max_entries = xref::max_entries(self.input.len());
         let streams = std::mem::take(&mut self.object_streams);
         for (num, at, end) in streams {
             let Some(stream) = self.load_object_stream(num, at, end, limits) else {
@@ -322,6 +327,9 @@ impl Scan<'_> {
                 };
                 let older = self.found.get(&inner).is_none_or(|f| f.at < at);
                 if !older {
+                    continue;
+                }
+                if self.found.len() >= max_entries && !self.found.contains_key(&inner) {
                     continue;
                 }
                 self.found.insert(
@@ -375,7 +383,7 @@ impl Scan<'_> {
         let count = int("N")?;
         let first = int("First")?;
         let decoded = filters::decode_stream_with(&dict, &data, |o| Ok(o.clone()), limits).ok()?;
-        ObjectStream::from_decoded(num, decoded, count, first).ok()
+        ObjectStream::from_decoded(num, decoded, count, first, limits.max_retained).ok()
     }
 
     /// Merge the trailer dictionaries, validate `/Root`, set `/Size`.
@@ -804,7 +812,10 @@ mod tests {
         assert_eq!(root_of(&rebuild(cut)), Some(ObjRef { num: 1, gen: 0 }));
 
         // A stream that inflates past the limit is skipped, not fatal.
-        let tight = DecodeLimits { max_output: 8 };
+        let tight = DecodeLimits {
+            max_output: 8,
+            ..DecodeLimits::default()
+        };
         let xref = reconstruct(&file, tight).expect("objects");
         assert_eq!(xref.get(1), None);
         assert!(matches!(xref.get(2), Some(XrefEntry::InUse { .. })));
@@ -939,6 +950,44 @@ mod tests {
             "looked at {examined} bytes of {}",
             file.len()
         );
+    }
+
+    /// Headers of object streams that inflate to millions of numbers do not
+    /// grow the rebuilt table past the cap of a declared one, and what is
+    /// stored in the file itself is never left out.
+    #[test]
+    fn inflated_object_stream_headers_stop_at_the_entry_cap() {
+        const PER_STREAM: u32 = 600_000;
+        let mut file = Vec::new();
+        for i in 0..4u32 {
+            let mut data = Vec::new();
+            for n in 0..PER_STREAM {
+                write!(data, "{} 0 ", 1000 + i * PER_STREAM + n).unwrap();
+            }
+            let first = data.len();
+            data.extend_from_slice(b"null");
+            let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+            enc.write_all(&data).unwrap();
+            let packed = enc.finish().unwrap();
+            write!(
+                file,
+                "{} 0 obj\n<< /Type /ObjStm /N {PER_STREAM} /First {first} /Filter /FlateDecode /Length {} >>\nstream\n",
+                i + 1,
+                packed.len()
+            )
+            .unwrap();
+            file.extend_from_slice(&packed);
+            file.extend_from_slice(b"\nendstream\nendobj\n");
+        }
+        file.extend_from_slice(b"900 0 obj\nnull\nendobj\n");
+        let cap = xref::max_entries(file.len());
+        // The premise: the four headers together exceed the cap.
+        assert!(cap < 4 * PER_STREAM as usize, "{cap}");
+        let xref = rebuild(&file);
+        assert_eq!(xref.entries().count(), cap);
+        for num in [1, 2, 3, 4, 900] {
+            assert!(matches!(xref.get(num), Some(XrefEntry::InUse { .. })));
+        }
     }
 
     /// The bytes the search for `stream` goes through leave the budget, and

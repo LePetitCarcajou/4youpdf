@@ -12,6 +12,7 @@ use fyp_core::parser::Parser;
 /// Below the 256 MiB of the product: same check, bomb caught sooner.
 const LIMITS: DecodeLimits = DecodeLimits {
     max_output: 4 << 20,
+    max_retained: 8 << 20,
 };
 
 fuzz_target!(|data: &[u8]| {

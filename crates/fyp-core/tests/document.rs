@@ -485,3 +485,22 @@ fn direct_root_dictionary_is_accepted_and_written_as_an_object() {
     assert!(doc.reconstructed().is_some());
     assert_eq!(doc.page_count(), Ok(1));
 }
+
+/// 16 KB that used to become 16 Mi entries, 712 MiB of memory: the declared
+/// table is refused by an error that names the limit, and the page is found
+/// by scanning, in a table of its own size.
+#[test]
+fn inflated_xref_stream_is_refused_and_the_page_still_read() {
+    let bytes = fixture("xref-bomb-16.pdf");
+    assert!(bytes.len() < 20_000, "{}", bytes.len());
+    let doc = Document::open(&bytes).expect("open by scan");
+    match doc.reconstructed() {
+        Some(Error::BadXref { message, .. }) => {
+            assert!(message.contains("the limit for a file of this size"));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(doc.xref().entries().count(), 4);
+    assert_eq!(doc.page_count(), Ok(1));
+    assert_eq!(media_box(&doc, PAGE), ints(&[0, 0, 595, 842]));
+}

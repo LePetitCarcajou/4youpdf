@@ -20,6 +20,7 @@ use fyp_core::{ops, Error};
 /// the same code, and a bomb within `-max_len` is caught sooner.
 const LIMITS: DecodeLimits = DecodeLimits {
     max_output: 16 << 20,
+    max_retained: 32 << 20,
 };
 
 /// The owner password of the encrypted fixtures (tests/fixtures/README.md),

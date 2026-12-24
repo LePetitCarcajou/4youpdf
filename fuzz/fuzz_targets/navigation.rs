@@ -15,6 +15,7 @@ use fyp_core::{navigation, ops};
 /// Ceiling on decoded data, as for the `document` target.
 const LIMITS: DecodeLimits = DecodeLimits {
     max_output: 16 << 20,
+    max_retained: 32 << 20,
 };
 
 /// Pages whose links are read: enough for every seed, and a file of
