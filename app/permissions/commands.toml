@@ -79,3 +79,18 @@ commands.allow = ["pick_save_file"]
 identifier = "allow-pick-folder"
 description = "Show the native « choose a folder » dialog for the files a cut writes, from the Rust side."
 commands.allow = ["pick_folder"]
+
+[[permission]]
+identifier = "allow-outline"
+description = "Show the bookmarks of the document in their panel."
+commands.allow = ["outline"]
+
+[[permission]]
+identifier = "allow-page-links"
+description = "Make the links of the page shown clickable."
+commands.allow = ["page_links"]
+
+[[permission]]
+identifier = "allow-open-link"
+description = "Open a web address in the browser of the system, once the user clicked « Ouvrir dans le navigateur »; the Rust side checks the address again (http, https, mailto only)."
+commands.allow = ["open_link"]

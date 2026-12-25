@@ -78,7 +78,7 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | v0.5.0 | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
 | **v0.5.1** | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
-| v0.6.0 | rampe, en cours | Fait, et publié avec v0.5.1 : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Reste : la fenêtre (B, sur le PC) |
+| v0.6.0 | rampe, en cours | Fait, et publié avec v0.5.1 : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Fait le 24 décembre 2026 : la fenêtre (B) montre les signets, suit les liens et ne navigue jamais. Reste : la clôture |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -230,6 +230,10 @@ ont leur plafond (`docs/sessions/securite-bombes-2.md`).
 - Correctif v0.6.0-A2 le 10 décembre 2026 (pull request) : une adresse
   de lien est toujours rendue en ASCII visible, tout autre octet encodé
   `%XX`, avant que la session B ne l'affiche.
+- Session B faite le 24 décembre 2026 (pull request) : panneau des
+  signets (F6), liens cliquables dans la vue d'une page, bandeau d'un lien
+  web avec son site à part, ouverture par `tauri-plugin-opener` depuis
+  Rust seulement, fenêtre qui ne navigue jamais.
 - Clôture : `docs/sessions/v0.6.0-cloture.md`, sur le PC, après la
   session B.
 

@@ -933,6 +933,70 @@ ni favoris ni barre d'adresse, voir « Raccourcis du navigateur neutralisés »)
 ni dans le clavier de l'application. Ctrl+K reste réservé à la palette de
 commandes (ADR 0004).
 
+### Signets et liens
+
+Depuis le 24 décembre 2026 (session v0.6.0-B), la fenêtre lit les signets
+et les liens que le noyau sait lire (`fyp_core::navigation`) :
+
+- **Le panneau des signets**, à gauche de la fenêtre, montre un signet par
+  ligne, en retrait selon son niveau (le retrait cesse de croître au
+  douzième niveau, pour qu'un titre reste lisible). Il est absent, son
+  bouton `Signets` aussi, quand le document n'en a pas. Le bouton ou F6 le
+  replie et le rouvre, dans la grille comme dans la vue d'une page ; c'est
+  un état de la fenêtre, gardé d'un document à l'autre. Les titres perdent
+  leurs caractères de contrôle et de direction d'écriture (qui pourraient
+  cacher ou réordonner ce qui est montré), et sont coupés à 300 caractères.
+  Après une fusion, les signets des fichiers ajoutés suivent ceux du
+  document.
+- **Un clic sur un signet** montre sa page dans la vue d'une page, ouverte
+  au besoin. La page est cherchée dans l'ordre affiché : déplacée, elle est
+  trouvée à sa nouvelle place ; supprimée, la barre d'état le dit et rien
+  ne bouge. La vue de destination (zoom, position dans la page) n'est pas
+  appliquée : on arrive sur la bonne page, au zoom en cours.
+- **Les liens de la page affichée** sont des zones posées sur son image,
+  invisibles jusqu'au survol (contour, curseur main) ; leur bulle dit où
+  ils mènent. Le côté Rust les donne en fractions de la page telle qu'elle
+  est montrée (sa `/CropBox` dans sa `/MediaBox`, `/Rotate` appliqué) :
+  elles suivent le zoom d'elles-mêmes, et une page tournée les déplace.
+  `/Rotate` est lu comme PDFium le lit pour dessiner la page (un réel
+  tronqué, des quarts de tour entiers : `-45` ne tourne pas, `-135` fait
+  trois quarts). La vue ne demande les liens que de la page affichée, une
+  fois par page. Une page agrandie se fait glisser aussi depuis un lien :
+  la page ne suit le pointeur qu'au-delà de 4 pixels, et un appui qui a
+  déplacé la page ne suit pas le lien.
+- **Un lien interne** mène à sa page, comme un signet.
+- **Un lien web** (`http`, `https`, `mailto`) ne s'ouvre jamais au clic : un
+  bandeau montre d'abord le site où il mène, mis à part, puis l'adresse
+  complète. Le site est le nom enregistré, sans ce qui pourrait le
+  déguiser : le nom d'utilisateur avant `@`, le port, les sous-domaines
+  (`https://banque.fr.autre-site.com/` mène à `autre-site.com`), les
+  échappements `%XX` de l'ASCII ; une adresse IP est montrée entière. Le
+  nom montré n'a que de l'ASCII visible : un nom en Punycode (`xn--…`)
+  reste tel quel, et un caractère d'une autre écriture reste en `%XX`
+  (`https://%D0%B0pple.com/` montre `%d0%b0pple.com`, pas un « аpple »
+  cyrillique qu'on prendrait pour `apple.com`), de même qu'un caractère de
+  direction ou invisible ; seuls les points d'autres écritures (`。`, `．`,
+  `｡`), que le navigateur lit comme des points, en deviennent
+  (`ui/src/navigation.ts`). Seul le bouton
+  « Ouvrir dans le navigateur » (« Ouvrir dans la messagerie » pour
+  `mailto`) l'ouvre ; `Fermer` ou Échap ferment le bandeau sans rien ouvrir.
+- **L'ouverture** passe par la commande `open_link`, qui revérifie
+  l'adresse quoi que la page envoie (`http`, `https`, `mailto`, ASCII
+  visible, 8 Kio au plus ; `javascript:`, `file:` et le reste refusés)
+  puis la confie au système d'un seul appel (`ShellExecuteExW`, par
+  `tauri-plugin-opener` appelé depuis Rust seulement), jamais à un
+  interpréteur de commandes qui relirait `%`, `&` ou `|`. Windows bâtit
+  ensuite la ligne de commande du programme associé au schéma, souvent
+  `"…" "%1"` : un `"` de l'adresse peut y fermer les guillemets, mais le
+  refus des espaces garde tout le reste dans le même argument, si bien
+  qu'aucune option ne s'y glisse. La page n'a aucune permission du module.
+  Hors de Windows, l'ouverture est refusée avec un message.
+- **Une cible non suivie** (action `/Launch`, adresse `javascript:`,
+  destination introuvable…) reste visible : signet grisé, lien sans effet,
+  la raison dans sa bulle et, au clic, dans la barre d'état.
+- **Échap** ferme le bandeau d'un lien sans l'ouvrir et rend le focus à ce
+  qui l'avait (la page affichée, un signet).
+
 ### Modifications non enregistrées
 
 Le document est **modifié** quand ce qu'`Enregistrer sous…` écrirait n'est
@@ -1043,7 +1107,9 @@ qu'arrêter avec lui une page en cours de chargement. Les autres raccourcis
 de ce document sont coupés dans WebView2, comme Ctrl+S ou Ctrl+O, ou sans
 objet ici, sauf F6 et Maj+F6 (« Focus Next Pane », « Focus Previous
 Pane »), que ce document dit actifs en hébergement fenêtré, celui de wry :
-ils restent hors de la liste (`docs/backlog-ui.md`). Un raccourci qui
+ils restent hors de la liste (`docs/backlog-ui.md`), F6 étant depuis la
+session v0.6.0-B la touche du panneau des signets (« Signets et liens »),
+que l'application reçoit et dont elle empêche l'action par défaut. Un raccourci qui
 agirait encore malgré tout s'ajoute à `BROWSER_SHORTCUTS`.
 
 - **Neutraliser n'est pas abandonner.** Seule l'action du navigateur est
@@ -1056,7 +1122,7 @@ agirait encore malgré tout s'ajoute à `BROWSER_SHORTCUTS`.
 - **Les touches de l'application ne sont pas dans la liste**, hors celles
   du zoom, qui y sont pour ce que ferait WebView2 et que la vue d'une page
   reprend à sa suite : ni Ctrl+O, Ctrl+S, Ctrl+Z, Ctrl+Y ou Ctrl+A, ni F4,
-  les chiffres de la vue, R, Maj+R, Échap, Suppr, Retour arrière ou les
+  F6, les chiffres de la vue, R, Maj+R, Échap, Suppr, Retour arrière ou les
   flèches. Un raccourci n'est reconnu
   qu'avec exactement ses modificateurs : R et Maj+R font toujours pivoter
   quand Ctrl+R est neutralisé, les chiffres restent à la vue quand Ctrl+0
@@ -1176,6 +1242,12 @@ une release sans menu contextuel natif.
   registre (`AdditionalBrowserArguments`) et les autres variables
   `WEBVIEW2_*` ne sont pas neutralisées : `docs/backlog-technique.md`, avec
   la condition qui rouvrirait le sujet.
+- **La fenêtre ne navigue jamais** (session v0.6.0-B, ADR 0006) : un
+  `on_navigation` n'admet que l'origine de l'interface
+  (`http://tauri.localhost` sous Windows, `tauri://localhost` ailleurs),
+  sans port ni nom d'utilisateur, et un `on_new_window` refuse toute autre
+  fenêtre (`window.open`, `target="_blank"`). Un lien web passe par
+  `open_link`, jamais par la fenêtre (« Signets et liens »).
 - **Le menu contextuel natif** de WebView2 ne s'ouvre jamais en release :
   `src/main.rs` injecte par `initialization_script` la constante
   `NO_NATIVE_CONTEXT_MENU`, un écouteur de `contextmenu` posé sur la fenêtre
@@ -1304,6 +1376,19 @@ sélecteur natif, dont le côté Rust compte les pages ; l'extraction refusée
 sur le fichier du document ouvert. Il se relance après
 `python tools/build_ui.py` et `cargo build -p fyp-app`, aucune autre
 instance de 4YouPDF ouverte.
+
+`python tools/ui_smoke/navigation.py`, dans les mêmes conditions, ouvre
+`outline.pdf` et `links.pdf` : le panneau des signets (lignes, retraits,
+F6, bouton), un clic sur un signet et sur un lien interne qui montre la
+bonne page, les cibles non suivies, le bandeau d'un lien web et son site,
+l'adresse que son bouton confie au côté Rust (l'ouverture elle-même est
+remplacée par un enregistrement, pour qu'aucun navigateur ne s'ouvre), un
+lien vers une page supprimée ; puis `open_link` qui refuse pour de vrai
+`javascript:`, `file:` et `ms-settings:`, et la fenêtre qui reste sur
+l'interface après `location.href`, un lien de la page cliqué,
+`window.open` ou un formulaire envoyé ; enfin, sur une page agrandie, un
+appui sur un lien qui glisse déplace la page sans suivre le lien, et un
+appui immobile le suit.
 
 `python tools/ui_smoke/render_worker.py`, dans les mêmes conditions et avec
 PDFium (`tools/fetch_pdfium.py`), tue le processus de rendu de la fenêtre

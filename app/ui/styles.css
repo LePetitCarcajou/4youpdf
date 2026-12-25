@@ -800,3 +800,135 @@ button[aria-pressed="true"] {
   pointer-events: none;
   z-index: 30;
 }
+
+/* The workspace and, at its left, the panel of bookmarks (main.ts,
+   « Bookmarks »): a panel of the one window, folded away by its button or
+   F6, and absent when the document has no bookmark (ADR 0004). */
+.main-row {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.main-row > .workspace {
+  flex: 1;
+  min-width: 0;
+}
+
+.outline {
+  width: 260px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-raised);
+  border-right: 1px solid var(--border);
+}
+
+.outline[hidden] {
+  display: none;
+}
+
+.outline-head {
+  padding: 8px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+}
+
+.outline-list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0;
+}
+
+.outline-list button {
+  display: block;
+  width: 100%;
+  padding: 3px 12px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-list button:hover,
+.outline-list button:focus-visible {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* A bookmark that leads nowhere the window follows: greyed, its reason in
+   its tooltip. */
+.outline-list button.unsupported {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.outline-list button.unsupported:hover {
+  background: none;
+  color: var(--text-muted);
+}
+
+/* The banner of a link: where it leads, the site apart, and the button
+   that alone opens it. */
+.link-bar {
+  padding: 0 12px;
+}
+
+.link-bar[hidden] {
+  display: none;
+}
+
+.link-bar .site {
+  font-weight: 700;
+}
+
+.link-bar .address {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+.link-bar .choices {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* The links of the page shown, over its image: invisible until hovered. */
+.viewer-links {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.viewer-links button {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.viewer-links button:hover,
+.viewer-links button:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.viewer-links button.unsupported {
+  cursor: not-allowed;
+}
+
+.viewer-links button.unsupported:hover {
+  border-color: var(--text-muted);
+  background: none;
+}

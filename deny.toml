@@ -26,6 +26,15 @@ ignore = [
     # Re-check each time `pdfium-render` is bumped: `cargo deny check
     # advisories` with this line removed.
     { id = "RUSTSEC-2026-0543", reason = "chrono, unmaintained, via pdfium-render" },
+    # "Unmaintained" notices (no vulnerability) for the D-Bus client that
+    # tauri-plugin-opener uses on Linux and the BSDs only. fyp-app depends on
+    # the plugin on Windows only (app/Cargo.toml), so no build of ours
+    # compiles them; cargo deny still meets them, as it joins the
+    # dependencies of every target listed above. Re-check each time
+    # `tauri-plugin-opener` is bumped.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant, Linux only, via tauri-plugin-opener" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names, Linux only, via tauri-plugin-opener" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, Linux only, via tauri-plugin-opener" },
 ]
 
 [licenses]

@@ -134,6 +134,13 @@ par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
   `https://exaexample.org` à l'écran ; l'autre finit par l'octet `0xFF`,
   qui n'est pas de l'UTF-8. Les deux sont rendus encodés en `%XX`
   (session v0.6.0-A2).
+- `rotate-odd.pdf` — trois pages de CropBox `[100 100 400 500]` tournées
+  par `/Rotate 90.0`, `-45` et `-135`, que la norme veut multiple de 90
+  (ISO 32000-2, 7.7.3.3), chacune avec un lien sur le coin haut gauche de
+  sa boîte. La fenêtre place ses liens comme PDFium tourne la page : un
+  quart, aucun, trois quarts. Produit et lu par `app/src/links.rs`
+  (`generate_rotate_odd`, ignoré, puis
+  `a_link_lies_where_pdfium_turns_an_odd_rotation`).
 
 Table de cas, pas un PDF :
 

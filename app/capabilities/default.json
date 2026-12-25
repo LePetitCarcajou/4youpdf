@@ -19,6 +19,9 @@
     "allow-pick-open-file",
     "allow-pick-merge-files",
     "allow-pick-save-file",
-    "allow-pick-folder"
+    "allow-pick-folder",
+    "allow-outline",
+    "allow-page-links",
+    "allow-open-link"
   ]
 }

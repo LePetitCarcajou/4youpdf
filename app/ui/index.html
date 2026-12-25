@@ -11,6 +11,7 @@
     <button id="open" type="button" title="Ouvrir un PDF (Ctrl+O)">Ouvrir…</button>
     <button id="merge" type="button" title="Fusionner des pages d'autres PDF à la suite du document (Ctrl+M)" disabled>Fusionner…</button>
     <button id="split" type="button" title="Découper le document en plusieurs fichiers (Ctrl+D)" disabled>Découper…</button>
+    <button id="outline-toggle" type="button" aria-pressed="false" aria-controls="outline" title="Afficher ou masquer les signets du document (F6)" hidden>Signets</button>
     <span class="doc-name" id="doc-name" aria-live="polite">Aucun document</span>
     <span class="spacer"></span>
     <button id="undo" type="button" title="Annuler (Ctrl+Z)" disabled>Annuler</button>
@@ -26,6 +27,16 @@
   </header>
 
   <section id="notices" class="notices" aria-live="polite"></section>
+
+  <!-- Where a web link leads, shown before it opens: only its button opens
+       it, in the browser of the system (main.ts, « Links »). -->
+  <section id="link-bar" class="link-bar" aria-live="polite" hidden></section>
+
+  <div class="main-row">
+  <nav id="outline" class="outline" aria-label="Signets" hidden>
+    <div class="outline-head">Signets</div>
+    <div id="outline-list" class="outline-list" role="list"></div>
+  </nav>
 
   <div id="workspace" class="workspace">
     <main id="grid-root" class="grid-root">
@@ -51,7 +62,7 @@
         </div>
         <span id="viewer-caption" class="visually-hidden" aria-live="polite"></span>
         <span id="viewer-help" class="viewer-help" aria-live="polite" hidden></span>
-        <span id="viewer-hint" class="viewer-hint">← → ou molette : page précédente ou suivante · Ctrl+molette : zoom · un numéro puis Entrée : aller à la page · F4 : vignettes · R, Maj+R : pivoter · Échap : retour à la grille</span>
+        <span id="viewer-hint" class="viewer-hint">← → ou molette : page précédente ou suivante · Ctrl+molette : zoom · un numéro puis Entrée : aller à la page · F4 : vignettes · F6 : signets · R, Maj+R : pivoter · Échap : retour à la grille</span>
         <span class="spacer"></span>
         <button id="viewer-rotate-left" type="button" class="icon" title="Faire pivoter la page à gauche (Maj+R)" aria-label="Faire pivoter la page à gauche">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 13A6 6 0 0 0 4 13"/><path d="M1.5 10.5 4 13l2.5-2.5"/></svg>
@@ -68,6 +79,7 @@
         <button id="viewer-next" type="button" class="viewer-nav next" title="Page suivante (→)" aria-label="Page suivante">›</button>
       </div>
     </section>
+  </div>
   </div>
 
   <footer class="status" id="status" aria-live="polite">

@@ -185,7 +185,10 @@ la liste une fois fait.
   visible par script, ni rechargement ni nouvelle fenêtre, avant comme après
   le filtre ; Maj+F6 et un déplacement du focus n'ont pas été vérifiés. À
   essayer au clavier avant de décider s'ils rejoignent la liste
-  (`app/README.md`, « Raccourcis du navigateur neutralisés »).
+  (`app/README.md`, « Raccourcis du navigateur neutralisés »). Depuis le
+  24 décembre 2026 (session v0.6.0-B), F6 replie le panneau des signets :
+  l'application le reçoit et empêche son action par défaut, ce que seul le
+  vrai clavier peut confirmer (checklist de la session).
 - [ ] **Aucun écran ne donne la version ni le commit du build** (consigné
   le 14 septembre 2026 comme « Rien ne distingue à l'écran un build de
   développement d'un build empaqueté », réduit le 17). Depuis le
@@ -400,13 +403,48 @@ la liste une fois fait.
   échoue (`showRendererStatus`, `app/ui/src/main.ts`). Piste : relire
   l'état après la première page rendue, ou un libellé propre à « pas encore
   démarré ».
-- [ ] **Le bandeau d'un lien web montre l'adresse brute, sans en isoler
-  l'hôte** (consigné le 10 décembre 2026, session v0.6.0-A2, relecteur). Le
-  noyau garantit désormais une adresse en ASCII visible, mais
-  `https://banque.example@evil.test/` ou un long sous-domaine se lisent
-  encore comme une autre adresse. Mettre l'hôte en évidence dans le
-  bandeau de la session v0.6.0-B (ADR 0004 : aperçu de l'effet avant
-  application).
+- [ ] **Un signet ou un lien n'applique pas sa vue de destination**
+  (consigné le 24 décembre 2026, session v0.6.0-B). La fenêtre va à la
+  bonne page, au zoom en cours, en haut de la page ou à la position gardée :
+  `/XYZ left top zoom`, `/FitH top`, `/FitR` (ISO 32000-2, 12.3.2.2) sont
+  ignorés. La décision 3 du brief admet « au moins la bonne page ». Remède :
+  passer la vue avec la page (`Destination::Page`) et la traduire en zoom et
+  décalage de `viewer.ts`.
+- [ ] **Le panneau des signets dessine toutes ses lignes d'un coup**
+  (consigné le 24 décembre 2026, session v0.6.0-B). Jusqu'à 100 000
+  boutons (`MAX_OUTLINE_ITEMS`) ; ni repli des niveaux, ni liste virtuelle.
+  Au corpus, 58 signets au plus. Mesuré par le testeur (build de dev) :
+  100 000 signets lus en 2,0 s, panneau plein 4,0 s après le lancement ;
+  F6 ne redessine plus les lignes, il ne fait que montrer ou cacher le
+  panneau.
+- [ ] **Le site du bandeau garde le découpage d'une liste figée de seconds
+  niveaux** (consigné le 24 décembre 2026, session v0.6.0-B, relecteur).
+  `SECOND_LEVEL` (`app/ui/src/navigation.ts`) garde trois labels sous tout
+  ccTLD dont le second label est `com`, `co`, `net`… : là où un tel nom
+  s'enregistre directement (`com.de`, `net.ws`), le propriétaire de
+  `com.de` fait montrer `banque.com.de` au lieu de `com.de` ; à l'inverse
+  `github.io` et les suffixes privés montrent un nom plus court que celui
+  enregistré. Un hôte IPv4 écrit en partie en hexadécimal (`1.2.3.0x4`)
+  n'est pas reconnu comme nombre et montre `3.0x4`. L'adresse complète
+  reste affichée ; remède : liste publique des suffixes figée dans le
+  dépôt, ou afficher l'hôte entier en mettant en gras sa fin.
+- [ ] **Le site d'un `mailto:` ne nomme que le premier destinataire**
+  (consigné le 24 décembre 2026, session v0.6.0-B, testeur). `?to=`,
+  `cc=`, `bcc=` et les virgules ajoutent des destinataires que la ligne
+  mise en avant ne montre pas (l'adresse complète reste affichée dessous) ;
+  le test « first of two » de `navigation.test.ts` fige ce comportement.
+  Remède : nommer tous les destinataires, ou dire « et N autres ».
+- [ ] **La vue pose un bouton par lien, sans borne** (consigné le
+  24 décembre 2026, session v0.6.0-B, relecteur). `navigation::links`
+  n'est borné que par le budget mémoire du fichier : une page de 100 000
+  annotations `/Link` en pose autant dans le DOM. Borne d'affichage ou
+  liste filtrée aux zones visibles.
+- [ ] **Après l'annulation d'une fusion, les signets des fichiers ajoutés
+  restent dans le panneau** (consigné le 24 décembre 2026, session
+  v0.6.0-B, relecteur). `loadOutline` n'est rappelé qu'après la fusion,
+  pas à son annulation ; un clic dit alors « page supprimée ». Relire les
+  signets après `undo`/`redo` d'une fusion, ou masquer ceux dont la page
+  n'est pas dans l'ordre.
 - [ ] **Le bandeau du découpage n'annonce rien quand le nombre de pages
   par fichier dépasse le document** (consigné le 15 décembre 2026, clôture
   du palier v0.5.1, par `tools/ui_smoke/extract_split.py`). Sur un document
