@@ -515,7 +515,8 @@ est toujours écrite en ASCII visible, tout autre octet (espace, lettre
 accentuée ou cyrillique, caractère invisible ou d'inversion de sens) étant
 encodé `%XX` (RFC 3986, 2.1), pour que l'adresse montrée soit celle qu'on
 suivrait (session v0.6.0-A2). Le noyau et la CLI ne l'ouvrent jamais
-(ADR 0006). La raison d'une cible non suivie est toujours de l'ASCII
+(ADR 0006) ; la fenêtre ne l'ouvre que sur le bouton de son bandeau
+(« Application desktop »). La raison d'une cible non suivie est toujours de l'ASCII
 imprimable : le nom de l'action (`/Launch`), le schéma de l'adresse
 (`javascript:`), ou une des constantes `NO_TARGET`, `MISSING_PAGE`,
 `UNKNOWN_NAME`, `RELATIVE_URI`, `MALFORMED`, que la CLI traduit.
@@ -535,9 +536,11 @@ et `MAX_NAME_TREE_ENTRIES` (1 000 000 noms). Au-delà, la lecture s'arrête
 là, sans erreur. Un signet atteint deux fois (boucle de `/Next`, `/First`
 qui revient sur un parent ou sur la racine) est pris une fois. Les bornes
 viennent des ordres de grandeur connus (quelques niveaux, quelques milliers
-de signets attendus dans les plus gros manuels) : ce sont des estimations,
-pas encore mesurées, que le rapport corpus confrontera aux maxima réels
-dans sa section « Navigation ».
+de signets attendus dans les plus gros manuels). Mesurées le 15 décembre
+2026 sur le corpus (4 529 fichiers) : au plus 58 signets dans un fichier,
+4 niveaux, 32 768 liens sur une page, loin des bornes
+(`docs/backlog-technique.md`, « Les bornes de navigation restent à mesurer
+sur le corpus »).
 
 `text_string(bytes)`, publique, décode une chaîne de texte (7.9.2.2) :
 UTF-16BE après `FE FF`, UTF-8 après `EF BB BF` (PDF 2.0), sinon
@@ -604,15 +607,17 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.5.1 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.6.0 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait
 aussi la sélection vers un nouveau fichier et découpe le document en
 plusieurs fichiers, sans toucher au document affiché, chaque fichier écrit
 en entier ou pas du tout ; PDFium dessine les pages dans un processus à
-part (ADR 0008) ; pour Windows, un installeur et une archive portable.
-Répartition :
+part (ADR 0008) ; elle montre les signets dans un panneau et suit les
+liens de la page affichée, un lien web ne s'ouvrant que par le bouton de
+son bandeau (session v0.6.0-B) ; pour Windows, un installeur et une
+archive portable. Répartition :
 
 - **Côté Rust (`app/src/`)**, la seule partie qui touche au disque et au
   noyau. `session.rs` ouvre le fichier par `Document::open_with_password`,
@@ -653,18 +658,29 @@ Répartition :
   vérifié avant, ignoré et signalé s'il ne s'ouvre pas, et une liste de
   pages qui ne tient pas dans son fichier, ou qui y prend une page deux
   fois, refuse la fusion entière : même réécriture, même relecture, même
-  règle sur l'ouverture visée. `main.rs` expose quinze commandes : ouvrir,
+  règle sur l'ouverture visée. `links.rs` traduit pour la page la
+  navigation du noyau : titres des signets sans caractère de contrôle ni
+  de direction, zones des liens en fractions de la page telle qu'elle est
+  montrée (CropBox dans MediaBox, `/Rotate` lu comme PDFium le lit), et
+  le contrôle d'une adresse web (`http`, `https`, `mailto`, ASCII visible
+  sans espace) refait avant de la confier au système en un seul appel
+  (`ShellExecuteExW` par `tauri-plugin-opener`, appelé depuis Rust
+  seulement, Windows seulement). `main.rs` expose dix-huit commandes : ouvrir,
   fermer, déclarer les modifications non enregistrées, fermer la fenêtre,
   état du rendu, fichier passé en ligne de commande, rendre une page, faire
   pivoter des pages, fusionner les pages choisies d'autres fichiers,
   enregistrer ou extraire (`save_document`, dont un argument fait refuser
-  le fichier ouvert), découper, et les quatre sélecteurs du système :
-  fichier à ouvrir, fichiers à fusionner, chacun compté ou dit ignoré,
-  fichier à écrire et dossier (appelés depuis Rust par le plugin `dialog`,
-  pas depuis l'interface). Une ouverture qui échoue ne remplace pas le
+  le fichier ouvert), découper, lire les signets du document
+  (`outline`) et les liens d'une page (`page_links`), ouvrir une adresse
+  web (`open_link`), et les quatre sélecteurs du système : fichier à
+  ouvrir, fichiers à fusionner, chacun compté ou dit ignoré, fichier à
+  écrire et dossier (appelés depuis Rust par le plugin `dialog`, pas
+  depuis l'interface). Une ouverture qui échoue ne remplace pas le
   document en cours. `main.rs` ouvre aussi la fenêtre, avec le profil de
   WebView2 dans le dossier `data` d'une copie portable, et s'arrête sur un
-  message quand WebView2 manque.
+  message quand WebView2 manque ; la fenêtre n'admet aucune navigation
+  hors de l'origine de l'interface (`on_navigation`) et n'ouvre aucune
+  autre fenêtre (`on_new_window`).
 - **Rendu (`app/src/render.rs` et `app/src/render/`)** : PDFium par
   `pdfium-render`, chargé à l'exécution, dans un processus à part
   (ADR 0008) : `fyp-app` relancé avec `--fyp-render-worker`, argument que

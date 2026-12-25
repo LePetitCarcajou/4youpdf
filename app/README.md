@@ -880,9 +880,9 @@ aussi : le découpage est un geste de la grille.
 
 - Les parties sont des tranches de **l'ordre affiché**, pas des plages du
   fichier : le côté Rust reçoit une liste d'indices de pages par partie et
-  les écrit une à une par `ops::extract_pages`. `ops::split` du noyau, lui,
-  prend des plages du fichier, ce que la ligne de commande utilise ; il ne
-  peut pas servir ici, où une page a pu être déplacée ou supprimée.
+  les écrit une à une par `ops::extract_pages`, comme `fyp split`.
+  `ops::split` du noyau, lui, prend des plages du fichier ; il ne peut pas
+  servir ici, où une page a pu être déplacée ou supprimée.
 - Les fichiers vont dans le dossier choisi par le sélecteur natif, nommés
   `<nom du document>_partie-01.pdf`, `_partie-02.pdf`, etc., numérotés à
   partir de 1 avec autant de chiffres qu'il en faut et jamais moins de deux,

@@ -6,6 +6,72 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
+## [0.6.0] — 24 décembre 2026
+
+Une rampe : la navigation dans la fenêtre (`docs/paliers.md`). La lecture
+des signets et des liens par le noyau et la ligne de commande est sortie
+en 0.5.1 ; cette version la montre dans la fenêtre, et étend à de
+nouveaux chemins la protection contre les fichiers piégés.
+
+### Ajouts
+
+- **app :** un panneau à gauche de la fenêtre montre les signets du
+  document, en retrait selon leur niveau ; il est absent quand le document
+  n'en a pas, et F6 ou le bouton « Signets » le replie. Un clic sur un
+  signet affiche sa page, retrouvée dans l'ordre des pages même déplacée ;
+  supprimée, la barre d'état le dit.
+- **app :** les liens de la page affichée se cliquent ; un lien interne
+  mène à sa page. Une page agrandie se fait glisser aussi depuis un lien.
+- **app :** un lien web (`http`, `https`, `mailto`) ne s'ouvre jamais au
+  clic : un bandeau montre d'abord le site où il mène, mis à part et en
+  ASCII visible seulement, pour qu'un nom déguisé se voie, puis l'adresse
+  complète ; seul son bouton l'ouvre, dans le navigateur ou la messagerie
+  du système. Une cible qui n'est pas suivie (lancer un programme,
+  `javascript:`…) reste visible, grisée, avec sa raison.
+
+### Sécurité
+
+- **app :** la fenêtre ne navigue jamais hors de son interface et n'ouvre
+  aucune autre fenêtre. Une adresse web est revérifiée côté Rust, quoi que
+  la page demande, puis confiée au système en un seul appel, jamais à un
+  interpréteur de commandes (`tauri-plugin-opener`, Windows seulement,
+  sans permission pour la page).
+- **core :** les chemins que 0.5.1 laissait sans plafond l'ont à leur
+  tour : un PDF de quelques kilo-octets ne peut plus épuiser la mémoire
+  par ses signets, ses liens, une fusion ou un découpage. Une même
+  opération dépense tout ce qu'elle garde sur un seul budget, une limite
+  atteinte en chemin vers un signet ou un lien est une erreur plutôt
+  qu'une liste raccourcie, et un objet compressé ne pèse pas plus de
+  256 Mio une fois lu.
+- **cli, app :** `fyp split` et le découpage de la fenêtre vérifient
+  chaque partie, en gardent 1 Gio au plus et reconstruisent les autres à
+  l'écriture ; des parties qui pèseraient ensemble bien plus que le
+  document ne le justifie sont refusées sans rien écrire. La fusion de la
+  fenêtre libère les flux décodés de chaque fichier une fois ses pages
+  comptées.
+- **build :** trois avis de `zvariant`, `zbus_names` et `zvariant_derive`
+  (RUSTSEC-2026-0370, 0371 et 0372), que `tauri-plugin-opener` ne tire que
+  sous Linux, où l'application n'en dépend pas, sont ignorés avec leur
+  raison dans `deny.toml`.
+
+### Documentation
+
+- `docs/charte.md`, promesse « aucun fichier ne quitte la machine » : la
+  fenêtre qui ne navigue plus et le lien web ouvert sur un bouton
+  seulement sont en place ; restent deux manques, dont un lien `mailto:`
+  qui peut demander de joindre un fichier.
+- `SECURITY.md` : la fusion et le découpage sont plafonnés comme le reste,
+  dans la fenêtre comme dans la ligne de commande.
+- `docs/feuille-de-route.md`, `docs/architecture.md`, `app/README.md` et
+  `README.md` : l'état à 0.6.0.
+
+### Tests
+
+- `tools/ui_smoke/navigation.py` pilote la vraie fenêtre : signets, liens,
+  bandeau d'un lien web, adresses refusées, navigation de la fenêtre
+  refusée ; la fixture `rotate-odd.pdf` place les liens d'une page tournée
+  comme PDFium la dessine.
+
 ## [0.5.1] — 24 décembre 2026
 
 Un palier : la dette de la rampe v0.5.0 soldée, le rendu isolé et les
