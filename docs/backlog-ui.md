@@ -177,8 +177,9 @@ la liste une fois fait.
   que la cible est un champ : ni Ouvrir… ni Enregistrer sous… (constaté par
   script, DevTools). D'après la documentation de WebView2, ces deux
   raccourcis y sont toujours coupés.
-- [ ] **F6 et Maj+F6 restent hors des raccourcis neutralisés** (consigné le
-  14 septembre 2026, en neutralisant les raccourcis du navigateur). La
+- [ ] **Maj+F6 reste hors des raccourcis neutralisés** (consigné le
+  14 septembre 2026 pour F6 et Maj+F6, en neutralisant les raccourcis du
+  navigateur, réduit le 24 décembre 2026). La
   documentation de WebView2 les dit actifs en hébergement fenêtré, celui de
   wry (« Focus Next Pane », « Focus Previous Pane » : passer d'un volet à
   l'autre). Envoyé comme message de fenêtre, F6 arrive à la page sans effet
@@ -187,8 +188,10 @@ la liste une fois fait.
   essayer au clavier avant de décider s'ils rejoignent la liste
   (`app/README.md`, « Raccourcis du navigateur neutralisés »). Depuis le
   24 décembre 2026 (session v0.6.0-B), F6 replie le panneau des signets :
-  l'application le reçoit et empêche son action par défaut, ce que seul le
-  vrai clavier peut confirmer (checklist de la session).
+  l'application le reçoit et empêche son action par défaut, ce que Martin
+  et le testeur de la clôture ont vu au vrai clavier, en dev et en release.
+  Reste : Maj+F6, et où WebView2 met le focus après F6, que personne n'a
+  observé.
 - [ ] **Aucun écran ne donne la version ni le commit du build** (consigné
   le 14 septembre 2026 comme « Rien ne distingue à l'écran un build de
   développement d'un build empaqueté », réduit le 17). Depuis le
@@ -445,6 +448,14 @@ la liste une fois fait.
   pas à son annulation ; un clic dit alors « page supprimée ». Relire les
   signets après `undo`/`redo` d'une fusion, ou masquer ceux dont la page
   n'est pas dans l'ordre.
+- [ ] **Les lignes du panneau des signets ne s'annoncent pas comme des
+  boutons** (consigné le 24 décembre 2026, clôture de la rampe v0.6.0,
+  testeur). Chaque signet est un `<button>` à qui `main.ts` donne
+  `role="listitem"` : UI Automation n'y voit qu'un élément de liste, sans
+  action, et un lecteur d'écran ne l'annonce pas comme activable (Entrée
+  fonctionne). Les vignettes sont dans le même cas. Remède : un conteneur
+  `role="listitem"` autour d'un bouton, et une vérification
+  `getComputedRole` dans `tools/ui_smoke/navigation.py`.
 - [ ] **Le bandeau du découpage n'annonce rien quand le nombre de pages
   par fichier dépasse le document** (consigné le 15 décembre 2026, clôture
   du palier v0.5.1, par `tools/ui_smoke/extract_split.py`). Sur un document

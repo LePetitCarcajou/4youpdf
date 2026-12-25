@@ -777,6 +777,27 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   « mailto attach », 2020), ce qui ferait sortir un fichier de la machine
   sur un clic (ADR 0006). Refuser ou retirer ces paramètres dans
   `web_address`, avec un test.
+- [ ] **Une adresse `http:///…` sans site est ouverte et montrée comme son
+  propre site** (consigné le 24 décembre 2026, clôture de la rampe v0.6.0,
+  testeur). `web_address` (`app/src/links.rs`) accepte un `http` ou
+  `https` dont l'autorité est vide : `http:///C:/Windows/System32/calc.exe`
+  a son bandeau, qui montre toute l'adresse en guise de site, et son bouton
+  d'ouverture. Rien n'est exécuté (le navigateur la reçoit et la
+  normalise), mais le bandeau trompe sur la destination. Refuser une
+  autorité vide ou sans hôte (`http:///x`, `https:///C:/x`, `http://:80/`)
+  dans `web_address`, avec ces adresses dans
+  `only_web_and_mail_addresses_are_opened`.
+- [ ] **Le commentaire de `tauri-plugin-opener` dans `app/Cargo.toml` nomme
+  `ShellExecuteW`** (consigné le 24 décembre 2026, clôture de la rampe
+  v0.6.0, relecteur). `open` 5.4.5 appelle `ShellExecuteExW`, comme le
+  disent `app/README.md`, `docs/architecture.md` et `app/src/links.rs`.
+  Corriger le commentaire à la prochaine session `app/`.
+- [ ] **`docs/reprise-pc.md` s'arrête au tag v0.6.0** (consigné le
+  24 décembre 2026, clôture de la rampe v0.6.0, relecteur). Son étape 5
+  (clôture de v0.6.0 puis tag) sera faite après cette session, et l'en-tête
+  de la feuille de route y renvoie pour l'ordre des prochaines sessions. La
+  réécrire pour le palier v0.6.1 (fusion des pull requests v0.6.1-A et B,
+  `minisign`) avant la prochaine session sur le PC.
 - [ ] **La page peut écrire dans Téléchargements par `<a download>`**
   (consigné le 24 décembre 2026, session v0.6.0-B, testeur). `on_navigation`
   ne voit pas les téléchargements : un lien `data:` avec `download`, cliqué
@@ -1015,8 +1036,3 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   de 131, annoncés « Fresh », à partir d'une copie de la session précédente.
   Remède : donner à chaque copie son propre `CARGO_TARGET_DIR`, et l'écrire
   dans la consigne du testeur.
-- [ ] **`app/README.md` dit que la ligne de commande découpe par `ops::split`**
-  (consigné le 24 décembre 2026, session securite-bombes-2, relecteur). Elle
-  passe par `ops::extract_pages`, une partie à la fois, et `ops::split` n'a
-  plus d'appelant dans le dépôt hors des tests. Corriger la phrase à la
-  prochaine session `app/`, et décider alors si `ops::split` reste.

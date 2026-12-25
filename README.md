@@ -75,7 +75,7 @@ signed.
 
 ## State
 
-Version 0.5.1. What exists:
+Version 0.6.0. What exists:
 
 - **Core** (`fyp-core`, `fyp-crypto`): reading of cross-reference tables
   (classic, in streams, hybrid, `/Prev` chain), of object streams and of the
@@ -91,8 +91,8 @@ Version 0.5.1. What exists:
   line, which writes each file atomically and refuses to replace an
   existing one without `--force`.
 - **Navigation**: reading of the outline (bookmarks) and of the link
-  annotations, shown by `fyp outline` and `fyp links`; not yet in the
-  window.
+  annotations, shown by `fyp outline` and `fyp links`, and in the window
+  (below).
 - **Modules**: WebAssembly modules run in a Wasmtime sandbox, with limits on
   time, memory and output, and re-validation by the core of what they return;
   one module, merge, which `fyp run` launches. Only the document read and
@@ -104,7 +104,10 @@ Version 0.5.1. What exists:
   undo and redo, save the result; extract the selected pages to a new
   file, and split the document into several files. Every file is written
   whole or not at all, and an extraction or a split never replaces the
-  file open or the file just saved. The pages are drawn by PDFium
+  file open or the file just saved. A side panel shows the bookmarks;
+  the links of the page shown can be clicked, and a web link opens in the
+  system browser or mail client only from the button of the banner that first shows its
+  site and full address; the window itself never navigates away. The pages are drawn by PDFium
   (ADR 0005, in French), in a separate, bounded process: a crash on a
   hostile file does not close the window (ADR 0008, in French).
 - **Windows packaging**: an NSIS installer and a portable archive, unsigned,

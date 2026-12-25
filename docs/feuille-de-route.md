@@ -4,8 +4,8 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 10 décembre 2026, palier v0.5.1 en cours (sessions
-> A, B et C1 faites) et rampe v0.6.0 commencée (session A faite). Ce que
+> Dernière mise à jour : 24 décembre 2026, rampe v0.6.0 close (version
+> 0.6.0, en attente du tag) ; prochain jalon : le palier v0.6.1. Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
 > `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
 > commandes à coller : `docs/reprise-pc.md`.
@@ -77,8 +77,8 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.0 | rampe | Fusion multi-documents depuis l'interface, vignettes alignées quelle que soit l'orientation, marqueur « — DEV » dans le titre, README/CONTRIBUTING en anglais |
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | v0.5.0 | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
-| **v0.5.1** | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
-| v0.6.0 | rampe, en cours | Fait, et publié avec v0.5.1 : le noyau lit signets et liens, `fyp outline` et `fyp links`, et rend chaque adresse de lien en ASCII visible (A2). Fait le 24 décembre 2026 : la fenêtre (B) montre les signets, suit les liens et ne navigue jamais. Reste : la clôture |
+| v0.5.1 | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
+| **v0.6.0** | rampe | Navigation dans la fenêtre : panneau des signets (F6), liens internes cliquables, lien web montré dans un bandeau, son site à part, puis ouvert par le navigateur ou la messagerie du système sur un bouton seulement ; la fenêtre ne navigue jamais. Plafonds mémoire contre les fichiers piégés pour signets, liens, fusion et découpage, dans le noyau, la CLI et la fenêtre. La lecture par le noyau et `fyp outline`, `fyp links` étaient sortis en v0.5.1 |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -120,7 +120,7 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       « round-trip », `FYP_CORPUS_STRICT=1` bloquant en CI).
 - [ ] Rechercher, sélectionner et copier du texte.
 - [ ] Imprimer.
-- [ ] Naviguer : signets, liens internes, ajustement à la largeur, plein écran.
+- [ ] Naviguer : signets, liens internes, ajustement à la largeur, plein écran (signets et liens : faits en v0.6.0).
 - [ ] Remplir un formulaire et l'enregistrer.
 - [x] Opérations de pages complètes depuis l'interface : fusion par plages,
       extraction, découpage, rotation, réordonnancement, suppression
@@ -209,39 +209,32 @@ des signets et des liens de v0.6.0-A et A2.
 Hors série, session `securite-bombes` le 24 décembre 2026 (pull request),
 issue de l'audit de sécurité du 23 décembre : la mémoire qu'un PDF peut
 demander au noyau est plafonnée, `wasmtime` passe à 48.0.12
-(`docs/sessions/securite-bombes.md`). Suite le même jour,
-`securite-bombes-2` (pull request) : signets, liens, fusion et découpage
-ont leur plafond (`docs/sessions/securite-bombes-2.md`).
+(`docs/sessions/securite-bombes.md`). Ses deux suites sont sorties en
+v0.6.0 (ci-dessous).
 
-### v0.6.0 — Rampe « navigation » (2 sessions)
-- Noyau : lire les signets (`/Outlines`) et les annotations de lien
-  (`/Link` : destination interne, action `/GoTo`, `/URI`).
-- Interface : panneau des signets ; liens internes cliquables dans la vue ;
-  lien web : l'adresse est montrée et ouverte par le navigateur du système
-  sur clic explicite seulement (ADR 0006).
-- Fin : tests noyau sur des fixtures à signets et liens ; checklist manuelle.
-- Briefs : `docs/sessions/v0.6.0-A.md` (noyau et CLI, dans le cloud,
-  pendant que v0.5.1-C attend le PC de Martin) et
-  `docs/sessions/v0.6.0-B.md` (fenêtre, sur le PC). Le tag v0.6.0 vient
-  après celui de v0.5.1.
-- Session A faite le 6 décembre 2026 (pull request) : module
-  `navigation` du noyau, `fyp outline` et `fyp links`, six fixtures, cible
-  de fuzz `navigation`.
-- Correctif v0.6.0-A2 le 10 décembre 2026 (pull request) : une adresse
-  de lien est toujours rendue en ASCII visible, tout autre octet encodé
-  `%XX`, avant que la session B ne l'affiche.
-- Session B faite le 24 décembre 2026 (pull request) : panneau des
-  signets (F6), liens cliquables dans la vue d'une page, bandeau d'un lien
-  web avec son site à part, ouverture par `tauri-plugin-opener` depuis
-  Rust seulement, fenêtre qui ne navigue jamais.
-- Clôture : `docs/sessions/v0.6.0-cloture.md`, sur le PC, après la
-  session B.
+### v0.6.0 — Rampe « navigation » (2 sessions) : faite
+Session A (6 décembre 2026) : le module `navigation` du noyau lit signets
+et liens, `fyp outline` et `fyp links` ; correctif A2 (10 décembre) : une
+adresse de lien toujours rendue en ASCII visible. Ces deux parts sont
+sorties avec v0.5.1. Session B (24 décembre 2026) : panneau des signets
+(F6), liens cliquables dans la vue d'une page, bandeau d'un lien web avec
+son site à part, ouverture par `tauri-plugin-opener` depuis Rust seulement,
+fenêtre qui ne navigue jamais. Hors série, le même 24 décembre,
+issues de l'audit de sécurité du 23 : `securite-bombes-2` plafonne la
+mémoire des signets, des liens, de la fusion et du découpage dans le noyau
+et la CLI, et `securite-bombes-fenetre` le découpage et la fusion de la
+fenêtre (`docs/sessions/securite-bombes-2.md`,
+`securite-bombes-fenetre.md`). Clôture (24 décembre 2026) : tests noyau,
+fenêtre et script `tools/ui_smoke/navigation.py`, checklist manuelle
+faite par Martin (`docs/sessions/v0.6.0-B-rapport.md`, § 8 ; rapport de
+clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est au
+backlog (vue de destination non appliquée, liste figée des seconds
+niveaux, paramètres `attach` d'un `mailto:`…).
 
 ### v0.6.1 — Palier « modules bornés et signés » (2 sessions)
 Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
-condition du bloc C, avant la rampe « calques ». Les deux sessions
-peuvent tourner dans le cloud ; leur travail n'est fusionné qu'après les
-tags v0.5.1 et v0.6.0.
+condition du bloc C, avant la rampe « calques ». C'est le prochain jalon,
+après le tag v0.6.0. Les deux sessions peuvent tourner dans le cloud.
 - Session A : plafonds de forme vérifiés avant de compiler un module
   (`docs/sessions/v0.6.1-A.md`, dans le cloud).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau

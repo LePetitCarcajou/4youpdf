@@ -11,8 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 15 décembre 2026, version 0.5.1 du workspace (clôture du palier
-v0.5.1).
+État au 24 décembre 2026, version 0.6.0 du workspace (clôture de la rampe
+v0.6.0).
 
 ## 1. Libre et gratuit, pour toujours
 
@@ -57,7 +57,15 @@ v0.5.1).
   nouvelle vérification côté Rust (`http`, `https` et `mailto` seulement).
 
 **Manque**
-- Rien sur la navigation de la fenêtre.
+- Un lien `mailto:` est transmis tel quel : un paramètre `attach=` pourrait
+  demander à un client de messagerie de joindre un fichier local, qui
+  quitterait la machine après le clic sur « Ouvrir dans la messagerie »
+  (`docs/backlog-technique.md`, « Un lien `mailto:` peut demander de
+  joindre un fichier local »).
+- La page de la fenêtre peut écrire dans Téléchargements par un lien
+  `<a download>` ; un PDF ne peut pas le déclencher, seul un script de la
+  page le pourrait (`docs/backlog-technique.md`, « La page peut écrire
+  dans Téléchargements par `<a download>` »).
 
 **Hors du logiciel livré** : les scripts de développement
 `tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de
