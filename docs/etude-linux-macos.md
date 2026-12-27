@@ -145,7 +145,7 @@ Ceci est une lecture de textes publics, pas un avis de juriste.
 ## Décisions
 
 1. **macOS : après la 1.0** (Martin, 27 décembre 2026). Rien à payer à
-   Apple d'ici là ; les tarifs et règles ci-dessus seront à revérifier.
+   Apple tant que le logiciel n'a pas d'utilisateurs ; les tarifs et règles ci-dessus seront à revérifier.
 2. **Flathub**, encore ouvert : qui écrit le manifeste et parle aux relecteurs ?
    Rien ne presse, la 1.0 n'en dépend pas.
 
