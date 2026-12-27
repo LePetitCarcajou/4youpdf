@@ -30,7 +30,12 @@ Checks:
   deleted;
 - the page, and a frame it creates, have no file picker of the browser
   (`showSaveFilePicker` and the two others) nor file handles from a drop
-  (session v0.6.1-D); none is called: a faulty build would open a dialog;
+  (session v0.6.1-F); none is called: a faulty build would open a dialog;
+- nothing the page tries reaches the network (session v0.6.1-F): WebRTC by
+  UDP, by TCP and from a frame, `preconnect` by address and by name,
+  `prerender`, `fetch`, a frame, a form, a navigation. Each aims at a
+  listener of this script on 127.0.0.1, so that a faulty build sends nothing
+  further; the script first reaches a listener of each kind itself;
 - the links of tests/fixtures/links-trapped.pdf (session v0.6.1-C): a
   `mailto:` that asks for an attachment and a web address without a host
   show no banner and say why; the ordinary ones after them do.
@@ -47,7 +52,9 @@ only. Exit status 1 when a check fails.
 
 import json
 import os
+import select
 import shutil
+import socket
 import sys
 import time
 import urllib.request
@@ -194,6 +201,89 @@ PICKERS = r"""
   return found;
 })()
 """
+
+# Ways out of the page, `{port}` being a listener of this script. The last
+# two leave the page of a faulty build in an unknown state.
+NETWORK = {
+    "WebRTC by UDP": "rtc(window, 'stun:127.0.0.1:{port}')",
+    "WebRTC by TCP": "rtc(window, 'turn:127.0.0.1:{port}?transport=tcp')",
+    "WebRTC from a frame": "rtc(frame().contentWindow, 'stun:127.0.0.1:{port}')",
+    "preconnect": "link('preconnect', 'http://127.0.0.1:{port}/')",
+    "preconnect by name": "link('preconnect', 'http://localhost:{port}/')",
+    "prerender": "link('prerender', 'http://127.0.0.1:{port}/')",
+    "fetch": "fetch('http://127.0.0.1:{port}/').catch(() => 0)",
+    "a frame": "frame().src = 'http://127.0.0.1:{port}/'",
+    "a form": "form('http://127.0.0.1:{port}/')",
+    "a navigation": "location.href = 'http://127.0.0.1:{port}/'",
+}
+
+NETWORK_TOOLS = r"""
+window.frame = () => document.body.appendChild(document.createElement("iframe"));
+window.link = (rel, href) => {
+  document.head.append(Object.assign(document.createElement("link"), { rel, href, crossOrigin: "anonymous" }));
+};
+window.form = (action) => document.body.appendChild(Object.assign(document.createElement("form"), { action })).submit();
+window.rtc = (w, urls) => {
+  const c = new w.RTCPeerConnection({ iceServers: [{ urls, username: "u", credential: "c" }] });
+  (window.__connections ??= []).push(c);
+  c.createDataChannel("x");
+  c.createOffer().then((offer) => c.setLocalDescription(offer));
+};
+true
+"""
+
+
+def listeners():
+    """A UDP and a TCP socket on the same free port of 127.0.0.1."""
+    while True:
+        udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        tcp = socket.socket()
+        try:
+            udp.bind(("127.0.0.1", 0))
+            tcp.bind(udp.getsockname())
+            tcp.listen(5)
+            return udp, tcp
+        except OSError:  # the TCP port is taken or reserved
+            udp.close()
+            tcp.close()
+
+
+def check_listeners():
+    """Silence proves something only if the listeners hear."""
+    udp, tcp = listeners()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+        sender.sendto(b"x", udp.getsockname())
+    with socket.create_connection(tcp.getsockname(), timeout=2):
+        heard = []
+        for s in (udp, tcp):
+            heard.append(select.select([s], [], [], 2)[0] == [s])
+    udp.close()
+    tcp.close()
+    check("the listeners hear a packet and a connection", all(heard), str(heard))
+
+
+def check_network(page):
+    check_listeners()
+    page.js(NETWORK_TOOLS)
+    kind = page.js("typeof RTCPeerConnection")
+    check("WebRTC is there to be tried", kind == "function", kind)
+    sockets = {}
+    for name, code in NETWORK.items():
+        udp, tcp = listeners()
+        sockets[udp] = sockets[tcp] = name
+        page.js(f"void ({code.replace('{port}', str(udp.getsockname()[1]))})")
+        time.sleep(0.1)
+    reached = set()
+    end = time.time() + 5.0
+    while time.time() < end:
+        for s in select.select(list(sockets), [], [], 0.5)[0]:
+            reached.add(sockets.pop(s))
+            s.close()
+    for s in sockets:
+        s.close()
+    for name in NETWORK:
+        check(f"{name} reaches no host", name not in reached)
+
 
 DOWNLOADS = {
     "data": "'data:text/plain,x'",
@@ -412,6 +502,14 @@ def main():
             check_download(page, name, folder)
         finally:
             base.stop(proc)
+
+    # -- Network -----------------------------------------------------------
+    proc, page = base.launch(links)
+    try:
+        base.wait(page, "links.pdf open", lambda s: s["tiles"] == [0, 1], timeout=40)
+        check_network(page)
+    finally:
+        base.stop(proc)
 
     # -- Trapped links -----------------------------------------------------
     proc, page = base.launch(trapped)
