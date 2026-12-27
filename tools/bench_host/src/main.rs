@@ -9,8 +9,13 @@
 //! Every measure prints wall time, CPU time and the peaks of working set and
 //! committed memory, sampled every 2 ms: lower bounds. Run one measure per
 //! process, since the peaks are the process's. Some compile variants take
-//! minutes and several GiB (`branches` did not finish in 240 s): run them
-//! under a watchdog. The host is built with the default `HostLimits`.
+//! minutes and several GiB on a fyp-host before 0.4.0 (`branches` did not
+//! finish in 240 s): run them under a watchdog. The host is built with the
+//! default `HostLimits`.
+//!
+//! The `Cargo.lock` of this crate is not in Git. Before measuring, delete it
+//! or run `cargo update`, and check that it holds the Wasmtime and the
+//! `regalloc2` of the one at the root: both decide of what compiling costs.
 
 #![forbid(unsafe_code)]
 
@@ -37,6 +42,10 @@ usage: bench_host <command>
                                        arith | branches | nest | brtable   functions of the validator's maximum size, 64 MiB in all
                                        one-<kind>[:<KiB>]                  one function of that kind (and size)
                                        many-funcs[:<n>]                    n functions of dead code (1,000,000 by default)
+                                       worst                               the module found to take the most time within
+                                                                           the ceilings of fyp-host
+                                                                           (crates/fyp-host/src/shape.rs)
+                                     all but `worst` and small sizes are refused since fyp-host 0.4.0
   inspect <module.wasm>              functions, largest body, nesting, locals: to compare a real module with a hostile one";
 
 const KINDS: [&str; 4] = ["arith", "branches", "nest", "brtable"];
@@ -474,10 +483,32 @@ fn body(kind: &str, max: usize, rng: &mut Rng) -> Vec<u8> {
     b
 }
 
+/// 363 chains of 20 `i32.load`, each the address of the next, at an offset
+/// so far that every one is checked against the end of the memory. As many of
+/// these as 8 MiB hold are the longest module within the ceilings of the host
+/// that was compiled in full.
+fn far_loads(rng: &mut Rng) -> Vec<u8> {
+    const LOCALS: u8 = 8;
+    let mut b = vec![1, LOCALS, 0x7f];
+    for i in 0..LOCALS {
+        b.extend_from_slice(&[0x41, 0, 0x28, 2, i, 0x21, i]);
+    }
+    for _ in 0..363 {
+        b.extend_from_slice(&[0x20, (rng.next() % u64::from(LOCALS)) as u8]);
+        b.extend_from_slice(&[0x28, 0, 0xf0, 0xff, 0xff, 0xff, 0x0f].repeat(20));
+        b.extend_from_slice(&[0x21, (rng.next() % u64::from(LOCALS)) as u8]);
+    }
+    b.push(0x0b);
+    b
+}
+
 /// `false` for a variant this bench does not know.
 fn compile(variant: &str) -> bool {
     let mut rng = Rng(42);
-    let bodies: Vec<Vec<u8>> = if let Some(count) = variant.strip_prefix("many-funcs") {
+    let bodies: Vec<Vec<u8>> = if variant == "worst" {
+        // As many as the ceiling on the size of a module lets in.
+        (0..160).map(|_| far_loads(&mut rng)).collect()
+    } else if let Some(count) = variant.strip_prefix("many-funcs") {
         let per = (MAX_MODULE - 1_000_000 * 4 - 64) / 1_000_000;
         let count = match count.strip_prefix(':').map(str::parse) {
             None => 1_000_000,

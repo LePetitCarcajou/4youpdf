@@ -199,7 +199,7 @@ flowchart TD
     parse -- oui --> validate{"Validation statique :<br/>version d'API compatible,<br/>runtime autorisé ici,<br/>permissions et paramètres bien formés,<br/>signature si exigée"}
     validate -- non --> rejected
     validate -- oui --> listed["Module proposé dans l'interface<br/>(palette, barre latérale)"]
-    listed --> load{"Chargement du code :<br/>une commande WebAssembly,<br/>permissions que l'hôte sait fournir ?"}
+    listed --> load{"Chargement du code :<br/>permissions que l'hôte sait fournir,<br/>taille et forme bornées avant de compiler,<br/>une commande WebAssembly ?"}
     load -- non --> rejected
     load -- oui --> ask["Première exécution :<br/>permissions présentées,<br/>les sensibles en évidence,<br/>confirmation active"]
     ask -- refus --> stop["Non exécuté"]

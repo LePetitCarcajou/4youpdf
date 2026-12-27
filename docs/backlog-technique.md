@@ -362,18 +362,44 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `app/ui/src/split.ts` (rampe v0.5.0, session B) sont en français, alors
   que `CLAUDE.md` veut les commentaires en anglais ; le reste de ces deux
   fichiers l'est.
-- [ ] **`tools/bench_host` retient Wasmtime en 48.0.2** (consigné le
-  3 octobre 2026, en montant Wasmtime à 48.0.5 pour cinq avis RustSec).
-  Son `Cargo.toml` épingle `wasmparser = "=0.254.0"`, « Wasmtime's
-  version », pour que `inspect` lise un module comme le valideur de
-  l'hôte ; Wasmtime 48.0.4 et 48.0.5 demandent `wasmparser` 0.254.1 au
-  moins, si bien que le banc ne peut pas les prendre. Son `Cargo.lock`
-  local, non suivi, reste en 48.0.2 ; une résolution neuve prendrait
-  48.0.3, qui corrige RUSTSEC-2026-0315 et -0316 mais reste touchée par
-  -0325, -0326 et -0327. Le banc est hors de l'espace de travail et ignoré
-  par la CI : rien n'échoue, mais il ne mesure plus la version que l'hôte
-  embarque. Épingler la version de `wasmparser` que tire Wasmtime, ou la
-  lire de `Cargo.lock`.
+- [ ] **Compiler un module dans un processus à part** (consigné le
+  27 décembre 2026, session v0.6.1-A). Les plafonds de forme de
+  `crates/fyp-host/src/shape.rs` bornent les modules hostiles mesurés à
+  20 s et 400 Mio, mais ne prouvent rien d'une forme que personne n'a
+  essayée. La seule borne complète est un processus qu'on peut tuer, avec un
+  plafond de mémoire du système (ADR 0003, « Limites connues »). À
+  trancher dans un ADR, comme le rendu (ADR 0008) : quel exécutable, quel
+  protocole ; pas de cache de l'artefact, `Module::deserialize` étant
+  `unsafe`. Question à Martin pour la 1.0.
+- [ ] **`wasmparser` est épinglé à deux endroits à la version exacte que
+  tire Wasmtime** (consigné le 27 décembre 2026, session v0.6.1-A) :
+  `crates/fyp-host/Cargo.toml` et `tools/bench_host/Cargo.toml`
+  (`=0.254.2`, Wasmtime 48.0.12). Un correctif de Wasmtime qui en demande
+  une autre ne se résout pas, ou fait échouer la compilation de l'hôte, tant
+  que les deux ne suivent pas. C'est voulu : l'hôte et Wasmtime doivent lire
+  un module de la même façon.
+- [ ] **Le parcours de forme d'un module n'est pas fuzzé** (consigné le
+  27 décembre 2026, session v0.6.1-A, par le relecteur). `shape::check` lit
+  des octets que personne n'a encore validés ; ses tests coupent un module
+  partout et changent chacun de ses octets, sans plus. Une cible de `fuzz/`
+  sur `shape::check`, avec le module de fusion pour graine.
+- [ ] **Les plafonds de forme n'ont été mesurés que sous Linux, dans le
+  cloud** (consigné le 27 décembre 2026, session v0.6.1-A). Relancer
+  `bench_host compile worst` sur le PC de Martin à la clôture de v0.6.1, et
+  après chaque changement de Wasmtime ou de `regalloc2` : attendu, une
+  vingtaine de secondes et moins de 300 Mio. Le `Cargo.lock` du banc n'est pas
+  suivi par Git : lancer d'abord `cargo update` dans `tools/bench_host`,
+  sans quoi il mesure les versions d'avant.
+- [ ] **Les plafonds de forme refusent des modules réels** (consigné le
+  27 décembre 2026, session v0.6.1-A, par le relecteur). PDFium (une
+  fonction de 308 Kio), MuPDF (9,9 Mio) et un décodeur AVIF sont refusés ;
+  resvg ne passe qu'à 5 % près. À reprendre quand la compilation aura son
+  processus à part, qui permettrait de relever les plafonds.
+- [ ] **Un test de compilation dépend de l'horloge** (consigné le
+  27 décembre 2026, session v0.6.1-A, par le relecteur).
+  `additions_between_branches_are_compiled_at_once` demande moins de 4 s en
+  release et 15 s en debug, là où il en prend une fraction ; une machine de
+  CI très chargée pourrait le faire échouer à tort.
 - [ ] **Un `fyp` ou une fenêtre tués pendant une écriture laissent leur
   fichier temporaire** (consigné le 6 décembre 2026, session v0.5.1-C1,
   par le testeur, D6 ; étendu à la fenêtre le 15 décembre 2026, session

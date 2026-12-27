@@ -2,9 +2,10 @@
 //!
 //! - [`discover`] finds `*/manifest.toml` and validates each manifest
 //!   before any code is read.
-//! - [`Host::load`] compiles the module's `module.wasm` and links it
-//!   against the few WASI functions the host implements itself; every
-//!   other import becomes a trap naming it.
+//! - [`Host::load`] refuses a `module.wasm` whose shape could cost too much
+//!   to compile, compiles it and links it against the few WASI functions
+//!   the host implements itself; every other import becomes a trap naming
+//!   it.
 //! - [`LoadedModule::run`] runs one action under the manifest's limits
 //!   (time, memory, output size) and passes the returned document through
 //!   [`revalidate`] before anyone sees it.
@@ -17,6 +18,7 @@
 mod budget;
 mod inert;
 mod sandbox;
+mod shape;
 mod wasi;
 
 #[cfg(feature = "fuzzing")]
@@ -93,6 +95,19 @@ pub enum HostError {
         module: String,
         /// Why.
         message: String,
+    },
+    /// Code whose shape could take the compiler minutes or gigabytes:
+    /// refused before any of it is compiled.
+    #[error("module {module} refused: too complex to compile, {limit}: {value}, above the {ceiling} this host allows")]
+    ModuleTooComplex {
+        /// Module identifier.
+        module: String,
+        /// What is counted, in words.
+        limit: &'static str,
+        /// The count when the host stopped counting.
+        value: u64,
+        /// What the host allows.
+        ceiling: u64,
     },
     /// The manifest asks for a permission this host cannot grant yet.
     #[error(
