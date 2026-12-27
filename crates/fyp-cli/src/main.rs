@@ -469,6 +469,9 @@ struct Parts<'d, 'a> {
     ranges: &'d [Range<usize>],
     /// One per range, `None` when it must be built again.
     kept: Vec<Option<Vec<u8>>>,
+    /// What no part carries (`ops::left_by_parts`); `None` when it could
+    /// not be counted.
+    left: Option<ops::Leftovers>,
 }
 
 impl<'d, 'a> Parts<'d, 'a> {
@@ -485,10 +488,11 @@ impl<'d, 'a> Parts<'d, 'a> {
             doc,
             ranges,
             kept: Vec::with_capacity(ranges.len()),
+            left: None,
         };
         let (mut total, mut held) = (0_usize, 0_usize);
         for (i, range) in ranges.iter().enumerate() {
-            let mut part = extract_range(doc, range)?;
+            let mut part = extract_range(doc, range)?.0;
             total = total.saturating_add(part.len());
             if total > most {
                 anyhow::bail!(
@@ -507,6 +511,9 @@ impl<'d, 'a> Parts<'d, 'a> {
             }
             parts.kept.push(fits.then_some(part));
         }
+        // Counting may meet a limit that no part meets: the parts are
+        // written all the same.
+        parts.left = ops::left_by_parts(doc, ranges).ok();
         Ok(parts)
     }
 
@@ -520,13 +527,79 @@ impl<'d, 'a> Parts<'d, 'a> {
     fn take(&mut self, i: usize) -> anyhow::Result<Vec<u8>> {
         match self.kept[i].take() {
             Some(part) => Ok(part),
-            None => Ok(extract_range(self.doc, &self.ranges[i])?),
+            None => Ok(extract_range(self.doc, &self.ranges[i])?.0),
         }
     }
 }
 
-fn extract_range(doc: &Document<'_>, range: &Range<usize>) -> fyp_core::Result<Vec<u8>> {
-    ops::extract_pages(doc, &range.clone().collect::<Vec<_>>())
+fn extract_range(
+    doc: &Document<'_>,
+    range: &Range<usize>,
+) -> fyp_core::Result<(Vec<u8>, ops::Leftovers)> {
+    ops::extract_pages_reporting(doc, &range.clone().collect::<Vec<_>>())
+}
+
+/// Say, on the standard error, what a copy of some pages did not carry
+/// over (`ops::Leftovers`): one line per family, nothing when everything
+/// was carried.
+fn say_leftovers(left: &ops::Leftovers) {
+    for line in leftover_lines(left) {
+        eprintln!("non repris   {line}");
+    }
+}
+
+fn leftover_lines(left: &ops::Leftovers) -> Vec<String> {
+    let counted = |count: usize, one: &str, many: &str| {
+        format!("{count} {}", if count > 1 { many } else { one })
+    };
+    let mut lines = Vec::new();
+    if left.fields > 0 {
+        lines.push(counted(
+            left.fields,
+            "champ de formulaire sans case sur une page gardée",
+            "champs de formulaire sans case sur une page gardée",
+        ));
+    }
+    if left.structure > 0 {
+        lines.push(counted(
+            left.structure,
+            "élément de structure sans contenu sur une page gardée (texte pour lecteurs d'écran)",
+            "éléments de structure sans contenu sur une page gardée (texte pour lecteurs d'écran)",
+        ));
+    }
+    if left.bookmarks > 0 {
+        lines.push(counted(
+            left.bookmarks,
+            "signet qui ne mène à aucune page gardée",
+            "signets qui ne mènent à aucune page gardée",
+        ));
+    }
+    if left.attachments {
+        lines.push("les pièces jointes du document".into());
+    }
+    if left.scripts {
+        lines.push("les scripts et actions du document".into());
+    }
+    if !left.entries.is_empty() {
+        // Names from the file: shown inert, and not without end.
+        let shown: Vec<String> = left
+            .entries
+            .iter()
+            .take(8)
+            .map(|entry| printable(&entry.chars().take(64).collect::<String>()))
+            .collect();
+        let more = left.entries.len() - shown.len();
+        lines.push(format!(
+            "des rubriques du document : {}{}",
+            shown.join(", "),
+            if more > 0 {
+                format!(" et {more} de plus")
+            } else {
+                String::new()
+            }
+        ));
+    }
+    lines
 }
 
 /// Most bytes the parts of one split take on the disk: each may carry the
@@ -742,9 +815,10 @@ fn main() -> anyhow::Result<()> {
                     })
                     .collect::<anyhow::Result<_>>()?
             };
-            let out = ops::merge_selected(&docs, &selections)
+            let (out, left) = ops::merge_selected_reporting(&docs, &selections)
                 .map_err(|e| anyhow::anyhow!("fusion : {e}"))?;
             write_result(&output, &out, force)?;
+            say_leftovers(&left);
         }
         Cmd::Pages { op } => match op {
             PagesCmd::Extract {
@@ -758,9 +832,10 @@ fn main() -> anyhow::Result<()> {
                 let bytes = read_input(&input)?;
                 let doc = open_input(&input, &bytes, &password)?;
                 let indices = parse_pages_once(&pages, page_count(&input, &doc)?)?;
-                let out = ops::extract_pages(&doc, &indices)
+                let (out, left) = ops::extract_pages_reporting(&doc, &indices)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
                 write_result(&output, &out, force)?;
+                say_leftovers(&left);
             }
             PagesCmd::Delete {
                 input,
@@ -773,9 +848,10 @@ fn main() -> anyhow::Result<()> {
                 let bytes = read_input(&input)?;
                 let doc = open_input(&input, &bytes, &password)?;
                 let indices = parse_pages_once(&pages, page_count(&input, &doc)?)?;
-                let out = ops::delete_pages(&doc, &indices)
+                let (out, left) = ops::delete_pages_reporting(&doc, &indices)
                     .map_err(|e| anyhow::anyhow!("{}: {e}", input.display()))?;
                 write_result(&output, &out, force)?;
+                say_leftovers(&left);
             }
             PagesCmd::Rotate {
                 input,
@@ -875,6 +951,12 @@ fn main() -> anyhow::Result<()> {
                 })?;
             }
             println!("{} fichier(s) dans {}", names.len(), output.display());
+            match &parts.left {
+                Some(left) => say_leftovers(left),
+                None => eprintln!(
+                    "non repris   ce que les parties ne reprennent pas du document n'a pas pu être compté"
+                ),
+            }
         }
         Cmd::Outline { path, password } => {
             let bytes = read_input(&path)?;
@@ -1139,6 +1221,47 @@ fn main() -> anyhow::Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn what_a_copy_left_is_said_family_by_family() {
+        assert!(leftover_lines(&ops::Leftovers::default()).is_empty());
+        let left = ops::Leftovers {
+            fields: 1,
+            structure: 2,
+            bookmarks: 3,
+            attachments: true,
+            scripts: true,
+            entries: vec!["/PieceInfo".into()],
+        };
+        assert_eq!(
+            leftover_lines(&left),
+            [
+                "1 champ de formulaire sans case sur une page gardée",
+                "2 éléments de structure sans contenu sur une page gardée (texte pour lecteurs d'écran)",
+                "3 signets qui ne mènent à aucune page gardée",
+                "les pièces jointes du document",
+                "les scripts et actions du document",
+                "des rubriques du document : /PieceInfo",
+            ]
+        );
+    }
+
+    /// The names of the entries come from the file: shown inert, cut, and
+    /// never more than eight of them.
+    #[test]
+    fn entry_names_from_the_file_are_cut_and_harmless() {
+        let mut entries = vec![format!("/\u{1b}[2J{}", "x".repeat(500))];
+        entries.extend((0..20).map(|i| format!("/K{i}")));
+        let left = ops::Leftovers {
+            entries,
+            ..ops::Leftovers::default()
+        };
+        let lines = leftover_lines(&left);
+        assert_eq!(lines.len(), 1);
+        assert!(!lines[0].contains('\u{1b}'));
+        assert!(lines[0].ends_with("/K6 et 13 de plus"), "{}", lines[0]);
+        assert!(lines[0].chars().count() < 200, "{}", lines[0]);
+    }
+
     /// Titles and addresses come from the file: nothing in them may move
     /// the cursor or clear the terminal.
     #[test]
@@ -1195,8 +1318,8 @@ mod tests {
         let bytes = std::fs::read(path).unwrap();
         let doc = Document::open(&bytes).unwrap();
         let ranges = [0..1, 0..12, 0..1];
-        let small = extract_range(&doc, &ranges[0]).unwrap().len();
-        let large = extract_range(&doc, &ranges[1]).unwrap().len();
+        let small = extract_range(&doc, &ranges[0]).unwrap().0.len();
+        let large = extract_range(&doc, &ranges[1]).unwrap().0.len();
         assert!(large > small);
         let parts = Parts::build(&doc, &ranges, 2 * small, usize::MAX, |_, _| Ok(())).unwrap();
         let kept: Vec<bool> = parts.kept.iter().map(Option::is_some).collect();
