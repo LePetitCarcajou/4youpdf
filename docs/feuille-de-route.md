@@ -166,9 +166,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 
 **Explicitement repoussé en 1.x** : conformité PDF/X, PDF/E, PDF/VT et
 correction assistée, signature PAdES (signer, pas seulement valider), OCR,
-rédaction irréversible, filigrane et numérotation des pages, macOS (sauf
-décision contraire, voir § 7), téléphone (écarté par Martin le 27 décembre
-2026), bascule éventuelle vers hayro.
+rédaction irréversible, filigrane et numérotation des pages, macOS (décidé
+par Martin le 27 décembre 2026, `docs/etude-linux-macos.md`), téléphone
+(écarté le même jour), bascule éventuelle vers hayro.
 
 ## 5. Les prochains jalons (horizon détaillé)
 
@@ -347,26 +347,26 @@ le processus de rendu.
 2. Linux, la fenêtre (1 session) : processus de rendu arrêté avec elle,
    gardien de la mémoire complété, liens web ouverts, PDFium en CI.
 3. Linux, les paquets (1 session) : AppImage et `.deb`.
-4. macOS, la fenêtre (1 session, si oui au § 7) : plafond de mémoire,
-   processus de rendu arrêté avec elle, liens web, touche Cmd, ouverture
-   depuis le Finder.
-5. macOS, le paquet (1 session, si oui au § 7) : `.dmg` signé et
-   notarisé, hors du Mac App Store, puis Homebrew.
-6. winget ; Flathub à part, son dossier devant être écrit par un humain.
-7. Traduction anglaise de l'interface ; accessibilité clavier et lecteur
+4. winget ; Flathub à part, son dossier devant être écrit par un humain.
+5. Traduction anglaise de l'interface ; accessibilité clavier et lecteur
    d'écran ; association comme lecteur par défaut.
-8. Documentation utilisateur.
+6. Documentation utilisateur.
 
 **1.0.0-rc — Palier de sortie**
 - Gel des fonctionnalités ; tous les critères du § 4 cochés ; revue de
   sécurité (externe si possible) ; round-trip du corpus bloquant ; banc de
   fidélité propre ; puis 1.0.0.
 
+**Après la 1.0 — macOS** *(`docs/etude-linux-macos.md`)*
+1. La fenêtre (1 session) : plafond de mémoire, processus de rendu arrêté
+   avec elle, liens web, touche Cmd, ouverture depuis le Finder.
+2. Le paquet (1 session) : `.dmg` signé et notarisé (99 $/an), hors du
+   Mac App Store, puis Homebrew.
+
 ## 7. Décisions ouvertes
 
 | Question | Options | Quand trancher |
 |---|---|---|
-| macOS pour la 1.0 ? | Recommandé : oui, en `.dmg` signé hors du Mac App Store (99 $/an ; `docs/etude-linux-macos.md`) ; ou 1.x | Avant le bloc E |
 | OCR en 1.0 ou 1.x ? | Proposé : 1.x (dépend du bloc A et des modules natifs) | Après le bloc A |
 | PAdES : signer en 1.0 ? | Proposé : valider seulement en 1.0, signer en 1.x | Avant le bloc D |
 | Impression | Rendu PDFium vers l'impression du système, ou autre | ADR au début du bloc B |

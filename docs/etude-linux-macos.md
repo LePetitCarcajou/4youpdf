@@ -16,8 +16,8 @@ propose un ordre. Les tâches vivent dans le bloc E de
 | Distribution conseillée | AppImage et `.deb` sur la page des versions ; Flathub ensuite, à part | `.dmg` signé sur la page des versions, puis Homebrew ; **pas** le Mac App Store |
 | Licence à changer | non | non, tant qu'on reste hors du Mac App Store |
 
-Ordre proposé : Linux d'abord (gratuit, vérifiable dans le cloud), macOS
-ensuite.
+Ordre : Linux pour la 1.0 (gratuit, vérifiable en partie dans le cloud),
+macOS après la 1.0 (décision de Martin, 27 décembre 2026).
 
 ## Linux
 
@@ -142,11 +142,11 @@ de l'App Store][notar]. Le certificat [demande une adhésion][devid], à
 
 Ceci est une lecture de textes publics, pas un avis de juriste.
 
-## Ce que Martin décide
+## Décisions
 
-1. **macOS dans la 1.0 ?** Recommandé : oui, hors du Mac App Store, avec
-   l'adhésion à 99 $ prise seulement à l'ouverture de la session du paquet.
-2. **Flathub**, plus tard : qui écrit le manifeste et parle aux relecteurs ?
+1. **macOS : après la 1.0** (Martin, 27 décembre 2026). Rien à payer à
+   Apple d'ici là ; les tarifs et règles ci-dessus seront à revérifier.
+2. **Flathub**, encore ouvert : qui écrit le manifeste et parle aux relecteurs ?
    Rien ne presse, la 1.0 n'en dépend pas.
 
 [t-appimage]: https://v2.tauri.app/distribute/appimage/
