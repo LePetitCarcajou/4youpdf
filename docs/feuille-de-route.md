@@ -273,8 +273,8 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
   signé invalide sa signature (`docs/sessions/v0.6.1-G.md`).
 - Session `copie-partielle-ressources`, dans le cloud : une page extraite
-  n'emporte pas les images ni les dessins des autres (brief : pull request
-  #37).
+  n'emporte pas les images ni les dessins des autres (brief :
+  `docs/sessions/copie-partielle-ressources.md`).
 - Fin : grille de `docs/paliers.md`.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
