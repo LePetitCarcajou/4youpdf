@@ -572,7 +572,7 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   engagée (`app/src/render/memory.rs`) passe tous les tests : le vrai
   travailleur ne peut pas engager de mémoire sans y écrire sur commande, et
   un test demanderait un faux processus natif.
-- [ ] **Des tests du service de rendu échouent sous charge** (consigné le
+- [x] **Des tests du service de rendu échouent sous charge** (consigné le
   4 octobre 2026, session v0.5.1-B, testeur, O4). Sous 16 processus qui
   tournent à vide, deux tests de la session v0.5.1-A, aux délais courts,
   échouent de temps en temps, sur `390eeec` comme sur l'arbre de la
@@ -584,6 +584,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   l'arbre de la session, 4 échecs, dont ces deux tests. Une CI sur deux
   cœurs peut les rencontrer. Piste : des délais qui ne dépendent pas
   de l'ordonnanceur (un faux travailleur qui attend un signal du test).
+  Fait le 27 décembre 2026, dans sa propre pull request. Pour
+  `a_silent_worker…`, la cause n'était pas un délai : le faux travailleur
+  « muet » lisait encore son entrée et sortait de lui-même quand le service
+  la fermait, parfois avant d'être tué. Il reste maintenant bloqué jusqu'à
+  ce qu'on le tue. Les délais des tests qui en attendent la fin passent à
+  2 s. Sous 20 processus à vide : 12 échecs sur 66 passages avant, aucun sur
+  138 après ; sans l'appel à `kill`, le test échoue toujours.
 - [ ] **Sous Linux, le gardien peut lire le `/proc/<pid>/status` d'un autre
   processus** (consigné le 4 octobre 2026, session v0.5.1-B, relecture, à
   la lecture du code ; non reproduit). Quand le gardien tue un travailleur,
