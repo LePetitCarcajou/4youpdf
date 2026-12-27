@@ -682,7 +682,9 @@ archive portable. Répartition :
   WebView2 dans le dossier `data` d'une copie portable, et s'arrête sur un
   message quand WebView2 manque ; la fenêtre n'admet aucune navigation
   hors de l'origine de l'interface (`on_navigation`), n'ouvre aucune
-  autre fenêtre (`on_new_window`) et ne télécharge rien (`on_download`).
+  autre fenêtre (`on_new_window`) et ne télécharge rien (`on_download`) ;
+  la page n'a ni les sélecteurs de fichiers du navigateur ni
+  de chemin vers le réseau (`BROWSER_ARGUMENTS`, Windows).
 - **Rendu (`app/src/render.rs` et `app/src/render/`)** : PDFium par
   `pdfium-render`, chargé à l'exécution, dans un processus à part
   (ADR 0008) : `fyp-app` relancé avec `--fyp-render-worker`, argument que

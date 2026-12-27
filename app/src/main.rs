@@ -645,6 +645,34 @@ fn keeps_webview2_browser_arguments() -> bool {
     cfg!(debug_assertions)
 }
 
+/// The arguments the application gives the browser of WebView2 (Windows
+/// only, ignored elsewhere). Setting them replaces wry's own. In order:
+///
+/// - wry 0.55's `--disable-features`, repeated; its autoplay argument is
+///   left out, the interface playing nothing;
+/// - the page has no file picker of the browser (`showSaveFilePicker`,
+///   `showOpenFilePicker`, `showDirectoryPicker`) nor file handles from a
+///   drop: they would write to the disk without a Rust command, and
+///   `on_download` does not see them. `FileSystemAccessAPI`, a feature of
+///   the browser, leaves them in place; this one is a feature of Blink;
+/// - the browser finds no host, by name or by address, nor a proxy of the
+///   machine: a navigation refused by `on_navigation`, a frame refused by
+///   the content security policy or a `preconnect` opened a connection
+///   before being stopped. The interface and its commands are answered
+///   inside the process, without a host;
+/// - WebRTC, which the policy does not govern, sends nothing by UDP; by TCP
+///   it meets the rule above. `--force-webrtc-ip-handling-policy`, the name
+///   Chrome documents, changes nothing here.
+///
+/// Checked in the real window by `tools/ui_smoke/navigation.py`, except for
+/// a proxy, measured once (`docs/sessions/v0.6.1-F-tests.md`).
+const BROWSER_ARGUMENTS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+    " --disable-blink-features=FileSystemAccessLocal",
+    " --host-resolver-rules=\"MAP * ~NOTFOUND\"",
+    " --webrtc-ip-handling-policy=disable_non_proxied_udp",
+);
+
 /// Open the main window described in `tauri.conf.json`, where `create` is
 /// `false` so that it opens here: under the title of this build
 /// ([`window_title`]), with its scripts ([`initialization_scripts`]), and
@@ -659,7 +687,8 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         .find(|window| window.label == "main")
         .ok_or("tauri.conf.json ne décrit pas la fenêtre « main »")?;
     let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?
-        .title(window_title(&config.title));
+        .title(window_title(&config.title))
+        .additional_browser_args(BROWSER_ARGUMENTS);
     for script in initialization_scripts() {
         window = window.initialization_script(*script);
     }
@@ -1283,6 +1312,23 @@ mod tests {
         ] {
             assert!(!source.contains(&opening));
         }
+    }
+
+    /// The page has no file picker of the browser and no way to the network,
+    /// and what wry turns off by default stays off: giving arguments
+    /// replaces wry's.
+    #[test]
+    fn the_browser_arguments_close_the_file_pickers_and_the_network() {
+        let arguments: Vec<&str> = BROWSER_ARGUMENTS.split(" --").collect();
+        assert_eq!(
+            arguments,
+            [
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+                "disable-blink-features=FileSystemAccessLocal",
+                "host-resolver-rules=\"MAP * ~NOTFOUND\"",
+                "webrtc-ip-handling-policy=disable_non_proxied_udp",
+            ]
+        );
     }
 
     /// A release build alone runs the script that keeps the native context

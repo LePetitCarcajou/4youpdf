@@ -1268,10 +1268,34 @@ une release sans menu contextuel natif.
 - **La fenêtre ne télécharge rien** (session v0.6.1-C) : `on_navigation` ne
   voit pas un téléchargement, et un lien `<a download>` cliqué par un script
   de la page écrivait dans Téléchargements sans rien demander. Un
-  `on_download` les refuse tous. Restent les sélecteurs de fichiers du
-  navigateur (`showSaveFilePicker`), qu'un script de la page peut encore
-  ouvrir et qui n'écrivent qu'au chemin choisi par l'utilisateur
-  (`docs/backlog-technique.md`).
+  `on_download` les refuse tous.
+- **La page n'a aucun sélecteur de fichiers du navigateur** (session
+  v0.6.1-F) : `showSaveFilePicker`, `showOpenFilePicker` et
+  `showDirectoryPicker` écrivaient ou lisaient sans commande Rust, sans
+  qu'`on_download` les voie. `BROWSER_ARGUMENTS` (`src/main.rs`) coupe la
+  fonction `FileSystemAccessLocal` de Blink : elles n'existent plus dans la
+  page, ni dans un cadre qu'elle crée. Donner des arguments remplace ceux de
+  wry : la constante répète son `--disable-features`, à comparer à chaque
+  mise à jour de wry, et laisse de côté `--autoplay-policy`, l'interface ne
+  jouant rien. Un champ `<input type="file">` ouvrirait encore la
+  boîte de lecture du système ; l'interface n'en a pas et il n'écrit rien.
+  `window.print()` ouvrirait l'aperçu d'impression : ces deux restes sont
+  dans `docs/charte.md` (« Manque »). WebView2 refuse un profil déjà ouvert avec
+  d'autres arguments : de deux copies dont les arguments diffèrent, sur le
+  même profil, la seconde n'affiche pas sa fenêtre.
+- **Aucun script de la page n'atteint le réseau par le navigateur**
+  (session v0.6.1-F). La
+  CSP et `on_navigation` ne suffisaient pas : WebRTC lui échappe, et une
+  navigation ou un cadre refusés, une préconnexion ou un préchargement
+  ouvraient quand même une connexion avant d'être arrêtés (mesuré sur la
+  boucle locale). `BROWSER_ARGUMENTS` lui retire tout hôte, par nom, par
+  adresse ou par un proxy de la machine (`--host-resolver-rules`), et
+  interdit l'UDP à WebRTC (`--webrtc-ip-handling-policy`). L'interface et
+  les commandes, servies à l'intérieur du processus, n'en dépendent pas.
+  Le cas du proxy a été mesuré une fois, hors de `navigation.py`
+  (`docs/sessions/v0.6.1-F-tests.md`). Le trafic propre de WebView2 n'est
+  pas mesuré (session v0.6.1-G). Windows seulement : ailleurs, ces arguments
+  sont ignorés.
 - **Le menu contextuel natif** de WebView2 ne s'ouvre jamais en release :
   `src/main.rs` injecte par `initialization_script` la constante
   `NO_NATIVE_CONTEXT_MENU`, un écouteur de `contextmenu` posé sur la fenêtre
@@ -1412,7 +1436,11 @@ lien vers une page supprimée ; puis `open_link` qui refuse pour de vrai
 l'interface après `location.href`, un lien de la page cliqué,
 `window.open` ou un formulaire envoyé ; enfin, sur une page agrandie, un
 appui sur un lien qui glisse déplace la page sans suivre le lien, et un
-appui immobile le suit.
+appui immobile le suit. Il vérifie aussi que la page n'a aucun sélecteur de
+fichiers du navigateur, que dix chemins vers le réseau n'atteignent pas
+l'écoute du script sur 127.0.0.1, qu'un `<a download>` n'écrit rien dans
+Téléchargements, et que les liens piégés de `links-trapped.pdf` n'ont pas de
+bandeau.
 
 `python tools/ui_smoke/render_worker.py`, dans les mêmes conditions et avec
 PDFium (`tools/fetch_pdfium.py`), tue le processus de rendu de la fenêtre

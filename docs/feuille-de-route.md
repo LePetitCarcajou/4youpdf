@@ -250,12 +250,17 @@ tourner dans le cloud.
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien
   (`docs/sessions/v0.6.1-C.md`). Faite.
+- Session F (27 décembre 2026, sur son PC ; les sélecteurs demandés par Martin, le réseau
+  ajouté par le coordinateur) : la page
+  n'a plus les sélecteurs de fichiers du navigateur, et son navigateur n'a
+  plus de réseau
+  (`docs/sessions/v0.6.1-F.md`). Faite, pull request #28.
 - Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
   qu'enregistrer un PDF signé invalide sa signature, garder les rapports
   de plantage de WebView2 sur la machine, stabiliser les tests du rendu
-  (`docs/sessions/v0.6.1-G.md`). À lancer après la pull request #28, qui
-  coupe le réseau de WebView2. Les lettres D à F sont aux sessions issues
-  de l'audit de sécurité.
+  (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
+  réseau de WebView2. Les lettres D et E sont aux sessions issues de
+  l'audit de sécurité.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 

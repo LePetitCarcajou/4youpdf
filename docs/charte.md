@@ -40,8 +40,12 @@ v0.6.0).
   passeront par un gestionnaire de paquets (bloc E).
 - Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
   pas de réseau.
-- La fenêtre ne peut charger aucune ressource ni ouvrir aucune connexion
-  hors de l'application (politique de sécurité du contenu, ADR 0007).
+- Un script de la page ne peut charger aucune ressource ni ouvrir aucune
+  connexion hors de l'application par le navigateur intégré : la politique
+  de sécurité du contenu (ADR 0007) en refuse une partie, et depuis le 27 décembre 2026 (session v0.6.1-F) le
+  navigateur ne lui trouve plus aucun hôte et WebRTC n'émet plus
+  (`BROWSER_ARGUMENTS`). `tools/ui_smoke/navigation.py` essaie dix chemins
+  depuis un script de la page, dans la fenêtre réelle, sous Windows.
 - Depuis le 10 décembre 2026, deux vérifications de la CI :
   `cargo deny check` refuse tout client HTTP, TLS ou WebSocket et les
   sockets de Tokio dans les dépendances des plateformes de bureau
@@ -62,6 +66,10 @@ v0.6.0).
   refuse tout téléchargement (`on_download`). Ce que ce contrôle ne voit
   pas : `docs/backlog-technique.md`, « Limites du contrôle d'un
   `mailto:` ».
+- Depuis le même jour (session v0.6.1-F), la page n'a plus
+  `showSaveFilePicker`, `showOpenFilePicker` ni `showDirectoryPicker`, par
+  lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
+  `navigation.py` le vérifie dans la fenêtre réelle.
 
 **Manque**
 - WebView2, le composant de Windows qui affiche la fenêtre, parle à
@@ -72,12 +80,16 @@ v0.6.0).
   s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
   bout du document affiché. Couper cet envoi : session v0.6.1-G
   (`docs/sessions/v0.6.1-G.md`).
-- Un script de la page pourrait ouvrir le sélecteur de fichiers du
-  navigateur (`showSaveFilePicker`, `showOpenFilePicker`,
-  `showDirectoryPicker`) sans passer par le côté Rust ; rien n'est lu ni
-  écrit sans que l'utilisateur choisisse un fichier ou un dossier, rien ne quitte la machine, et un PDF ne peut pas le déclencher
-  (`docs/backlog-technique.md`, « La page peut ouvrir les sélecteurs de
-  fichiers du navigateur »).
+- Un script glissé dans la page (un PDF ne peut pas en faire exécuter)
+  pourrait lire ou écrire sur un partage réseau
+  (`\\hôte\…`) par les commandes de l'application, qui acceptent tout chemin
+  (`docs/backlog-technique.md`, « Les commandes acceptent un chemin que
+  l'utilisateur n'a pas choisi »).
+- Un tel script pourrait aussi ouvrir l'aperçu d'impression, qui propose d'enregistrer
+  en PDF, et la boîte de lecture d'un champ `<input type="file">` ; rien
+  n'est lu ni écrit sans que l'utilisateur choisisse
+  (`docs/backlog-technique.md`, « Boîtes du navigateur que la page peut
+  encore ouvrir »).
 
 **Hors du logiciel livré** : les scripts de développement
 `tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de

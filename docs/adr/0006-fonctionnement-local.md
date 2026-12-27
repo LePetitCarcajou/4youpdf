@@ -178,7 +178,11 @@ ou d'un module qu'il a autorisé, dont le réseau est limité et visible.
   tient. La CSP ne couvre
   pas la navigation de la fenêtre elle-même : qu'elle soit refusée vers
   toute adresse extérieure est à vérifier et, au besoin, à imposer côté
-  Rust.
+  Rust. La CSP ne couvre pas non plus WebRTC, ni la connexion qu'ouvre une
+  navigation refusée : depuis le 27 décembre 2026 (session v0.6.1-F), aucun
+  script de la page n'atteint le réseau par le navigateur sous Windows
+  (`BROWSER_ARGUMENTS`, `app/src/main.rs`), vérifié par
+  `tools/ui_smoke/navigation.py`.
 - **Dépendances** : `deny.toml` interdira les clients HTTP, TLS et
   WebSocket (section `bans`), avec pour seule exception nommée le relais de
   l'hôte, le jour où il existera. Les cibles vérifiées par `cargo deny`
