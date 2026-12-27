@@ -583,24 +583,35 @@ fn text_from_a_module_is_bounded_and_inert() {
 
 #[test]
 fn tables_past_the_host_ceiling_are_refused() {
-    for wat in [
-        // One table of two million elements (the host allows 1 << 20).
-        r#"(module (table 2000000 funcref) (memory (export "memory") 1) (func (export "_start")))"#,
-        // Nine tables (the host allows 8).
-        r#"(module (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
-             (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
-             (memory (export "memory") 1) (func (export "_start")))"#,
-    ] {
-        let module = load(default_manifest(), wat).unwrap();
-        let err = run(&module, &[]).unwrap_err();
-        assert!(
-            matches!(
-                err,
-                HostError::MemoryExceeded { .. } | HostError::Trapped { .. }
-            ),
-            "{err}\n{wat}"
-        );
-    }
+    // One table of two million elements (the host allows 1 << 20).
+    let wat =
+        r#"(module (table 2000000 funcref) (memory (export "memory") 1) (func (export "_start")))"#;
+    let module = load(default_manifest(), wat).unwrap();
+    let err = run(&module, &[]).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            HostError::MemoryExceeded { .. } | HostError::Trapped { .. }
+        ),
+        "{err}"
+    );
+    // Nine tables (the host allows 8): refused at load.
+    let wat = r#"(module (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
+        (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref) (table 1 funcref)
+        (memory (export "memory") 1) (func (export "_start")))"#;
+    let err = load(default_manifest(), wat).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            HostError::ModuleTooComplex {
+                limit: "number of tables",
+                value: 9,
+                ceiling: 8,
+                ..
+            }
+        ),
+        "{err}"
+    );
 }
 
 #[test]
