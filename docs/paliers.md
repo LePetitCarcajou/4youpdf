@@ -74,6 +74,8 @@ sur une vérification faite pendant le palier.
 - [ ] Dette de sécurité traitée, ou reportée avec sa condition de
       déclenchement écrite.
 - [ ] `cargo deny check` vert, et chaque dépendance nouvelle justifiée.
+- [ ] PDFium à jour : version récente dans `tools/fetch_pdfium.py`, ou
+      raison écrite de garder l'ancienne.
 - [ ] Versions cohérentes : le tag passe
       `python tools/check_version.py --tag vX.Y.Z` (voir « Nommage »), qui
       exige qu'il nomme la version du workspace, et les propriétés de
