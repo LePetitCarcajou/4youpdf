@@ -1,7 +1,7 @@
 # Session copie-partielle-ressources — une page extraite n'emporte pas les images des autres
 
 **Type** : session de sécurité issue de l'audit du 27 décembre 2026, suite
-de v0.6.1-E ; jalon à fixer par Martin (recommandation plus bas) ·
+de v0.6.1-E ; palier v0.6.2, session 3 sur 3 (voir « Jalon ») ·
 **Lancement** : `/brief copie-partielle-ressources` · **Arrêt en phase
 1** : oui, la session mesure d'abord et Martin valide les décisions
 ci-dessous, qui ne sont que proposées · **Crates autorisés** : `fyp-core`
@@ -164,14 +164,14 @@ d'une page laissée qui reste, une ressource d'une page gardée perdue) :
 - La documentation promet-elle exactement ce que fait le code ? Le dépôt
   est public : décrire la correction, pas une recette.
 
-## Jalon recommandé
+## Jalon
 
-**v0.7.1, « protéger et ne rien perdre », en session D dans le cloud.**
-C'est le thème du palier, la session ne touche pas la fenêtre et peut
-tourner pendant la rampe du visuel. Le palier compterait alors quatre
-sessions, une de plus que la règle de la feuille de route : à Martin de
-dire s'il l'accepte ou s'il préfère un petit palier à part juste après la
-v0.6.1. Dans les deux cas, pas avant la publication de la v0.6.1.
+**v0.6.2, troisième session, dans le cloud** (placée par le coordinateur
+le 27 décembre 2026, à confirmer par Martin) : juste après la v0.6.1,
+avec la signature des modules et l'avertissement sur les PDF signés. Le
+palier garde ses trois sessions, et la limite est fermée plus tôt qu'en
+v0.7.1. La session ne touche pas la fenêtre. Pas avant la publication de
+la v0.6.1.
 
 ## Après la session (Martin)
 
