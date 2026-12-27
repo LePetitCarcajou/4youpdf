@@ -472,3 +472,13 @@ la liste une fois fait.
   machine. À cadrer avant de la prendre : où cette liste est rangée,
   comment l'effacer ou la couper, ce qu'on montre d'un fichier déplacé ou
   supprimé (`docs/maquettes/v0.7.0/README.md`).
+- [ ] **Images en PDF, et pages en images** (consigné le 27 décembre 2026,
+  revue de la feuille de route). Rien ne le prévoit. Proposé après la 1.0.
+- [ ] **Alléger un fichier trop lourd pour un courriel** (consigné le
+  27 décembre 2026, revue de la feuille de route). Suppose de réencoder les
+  images, donc une perte à montrer avant d'appliquer (ADR 0004). Proposé
+  après la 1.0.
+- [ ] **Palette de commandes Ctrl+K** (consigné le 27 décembre 2026, revue
+  de la feuille de route). L'ADR 0004, point 3, en fait l'accès principal
+  aux outils ; aucun jalon ne la portait. À placer quand les outils ne
+  tiendront plus dans la barre.
