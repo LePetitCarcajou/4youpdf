@@ -18,7 +18,7 @@ fyp-host = { path = "../../crates/fyp-host" }
 fyp-plugin-api = { path = "../../crates/fyp-plugin-api" }
 wat = "1"
 # Wasmtime's version: `inspect` reads a module as the host's validator does.
-wasmparser = "=0.254.0"
+wasmparser = "=0.254.2"
 memory-stats = "1"
 cpu-time = "1"
 
