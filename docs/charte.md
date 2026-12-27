@@ -91,7 +91,7 @@ v0.6.0).
   lu le 27 décembre 2026), il collecte toujours un minimum de données
   techniques, qu'aucune application ne peut couper. Ce qu'un service de
   Windows enverrait pour lui n'a pas été mesuré, ni ce qui se passe au-delà
-  d'environ une minute.
+  d'environ une minute et demie.
 - Les fonctions coupées pour qu'il ne se connecte pas au compte Microsoft ne
   sont pas documentées, et peuvent changer avec une version de WebView2
   (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le

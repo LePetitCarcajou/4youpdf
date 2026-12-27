@@ -9,10 +9,10 @@ Checks:
 - each crash leaves a dump and its record: without them, the script would
   see no attempt because there was no crash;
 - each record is closed, not waiting to be sent later;
-- no record has an attempt to send, nor an answer of the server.
-
+- no record has an attempt to send, nor an answer of the server;
 - no process of the application opened a TCP connection outside the machine
-  meanwhile (`connections.py`), whatever the records say.
+  meanwhile (`connections.py`), whatever the records say, and WebView2 was
+  among the processes watched.
 
 It does not see a crash that Windows handles itself, without WebView2.
 
@@ -122,6 +122,7 @@ def main():
         time.sleep(3)
         with urllib.request.urlopen(f"http://127.0.0.1:{base.PORT}/json/version", timeout=5) as r:
             browser = base.WebSocket(json.load(r)["webSocketDebuggerUrl"])
+        check("the watch follows WebView2", watch.follows_webview())
         crash(browser, "Browser.crashGpuProcess", 1)
         crash(page.ws, "Page.crash", 2)
         crash(browser, "Browser.crash", 3)

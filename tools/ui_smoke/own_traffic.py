@@ -7,15 +7,17 @@ it: this script reads the connections of the processes in the tables of
 Windows (`connections.py`, which says what it cannot see).
 
 What runs for real: the application, launched six times on one new profile
-with a made-up PDF; the last launch is watched for a minute.
+with a made-up PDF; the last launch is watched for a minute and a half.
 
 Checks:
 - the watch sees a connection of 50 ms made by a grandchild of this script;
-- each launch shows its page: WebView2 has a process of the page;
+- each launch shows its page (WebView2 has a process of the page), and the
+  watch follows WebView2;
 - no process of the application connects outside the machine.
 
-For a control, give the script a build older than the session: every launch
-but the first must fail. It needs Internet and, as far as is known, a
+For a control, give the script the build of the session v0.6.1-G: every
+launch but the first must fail (all of them with v0.6.0, or when one of the
+two features that matter is not cut). It needs Internet and, as far as is known, a
 Microsoft account in the Windows session: without them, an old build may
 pass too. The names of the features cut are not documented by Microsoft:
 run this again when WebView2 changes version.
@@ -27,7 +29,7 @@ Needs a development or release build that embeds the current interface:
     python tools/ui_smoke/own_traffic.py [path/to/fyp-app.exe]
 
 The profile is a new folder under target/ui_smoke/, never the one of the
-user. Windows only; about two and a half minutes. Exit status 1 when a
+user. Windows only; about three minutes. Exit status 1 when a
 check fails.
 """
 
@@ -45,7 +47,7 @@ from connections import Watch, processes, sees_a_short_connection  # noqa: E402
 check = base.check
 W = os.path.join(base.ROOT, "target", "ui_smoke", "own_traffic", str(os.getpid()))
 LAUNCHES = 6
-SHORT, LONG = 12, 65
+SHORT, LONG = 12, 90  # v0.6.0 made a request of Edge after 60 seconds
 
 
 def page_processes(root):
@@ -82,9 +84,9 @@ def main():
         watch = Watch(proc.pid)
         try:
             time.sleep(seconds)
-            shown = page_processes(proc.pid)
+            shown = page_processes(proc.pid) > 0 and watch.follows_webview()
             watch.stop()
-            check(f"launch {launch}: the page is shown", shown > 0 and proc.poll() is None)
+            check(f"launch {launch}: the page is shown and watched", shown and proc.poll() is None)
             check(f"launch {launch}: no connection in {seconds} s", not watch.outside(), str(watch.outside()))
         finally:
             watch.stop()
@@ -92,6 +94,7 @@ def main():
     shutil.rmtree(W, ignore_errors=True)
     failed = [name for name, ok in base.RESULTS if not ok]
     print(f"{len(base.RESULTS) - len(failed)}/{len(base.RESULTS)} checks pass")
+    print("without Internet or a Microsoft account in Windows, a faulty build passes too")
     sys.exit(1 if failed else 0)
 
 

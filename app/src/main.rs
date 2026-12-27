@@ -673,8 +673,9 @@ fn keeps_webview2_browser_arguments() -> bool {
 ///   (`oneauth.dll`), the last four names of `--disable-features`. From the
 ///   second launch on a profile, it opened a connection to Microsoft that
 ///   the rule on hosts does not see. In WebView2 159 the first and the last
-///   are needed together; users of other versions report the four.
-///   Microsoft documents none of them.
+///   are needed together; a user of version 158 reports the four. Without
+///   those two, the two others make it worse: the connection opens at the
+///   first launch. Microsoft documents none of them.
 ///
 /// Checked in the real window by `tools/ui_smoke/navigation.py`, by
 /// `crash_reports.py` for the crash reports and by `own_traffic.py` for the

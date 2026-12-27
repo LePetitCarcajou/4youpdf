@@ -2,9 +2,11 @@
 (session v0.6.1-H), read from the tables of Windows, without any right of
 administrator. Used by `own_traffic.py` and `crash_reports.py`.
 
-What it cannot see: a connection opened and closed between two readings (a
-few milliseconds apart), UDP, whose table names no peer, and what a service
-of Windows does for the application, the lookup of a name included.
+What it cannot see: a connection opened and closed between two readings
+(some ten milliseconds apart, and 50 more for a process that has just
+started), the children of a process that lived less than that, UDP, whose
+table names no peer, and what a service of Windows does for the application,
+the lookup of a name included.
 """
 
 import ctypes
@@ -19,7 +21,8 @@ import threading
 import time
 
 LISTEN = 2
-NAMES = ("fyp-app", "msedgewebview2.exe", "python")
+WEBVIEW = "msedgewebview2.exe"
+LONGEST_GAP = 1.0  # seconds without a reading past which seeing nothing proves nothing
 
 kernel = ctypes.WinDLL("kernel32", use_last_error=True)
 iphlpapi = ctypes.WinDLL("iphlpapi")
@@ -37,11 +40,16 @@ kernel.CreateToolhelp32Snapshot.restype = wt.HANDLE
 kernel.CreateToolhelp32Snapshot.argtypes = [wt.DWORD, wt.DWORD]
 kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wt.HANDLE, ctypes.c_void_p]
 kernel.CloseHandle.argtypes = [wt.HANDLE]
+kernel.OpenProcess.restype = wt.HANDLE
+kernel.OpenProcess.argtypes = [wt.DWORD, wt.BOOL, wt.DWORD]
+kernel.GetProcessTimes.argtypes = [wt.HANDLE] + [ctypes.POINTER(ctypes.c_uint64)] * 4
 
 
 def processes():
     """`{pid: (parent, name)}` of the whole machine."""
     snapshot = kernel.CreateToolhelp32Snapshot(2, 0)
+    if snapshot in (None, wt.HANDLE(-1).value):
+        raise RuntimeError(f"CreateToolhelp32Snapshot: {ctypes.get_last_error()}")
     entry = Entry()
     entry.size = ctypes.sizeof(entry)
     found = {}
@@ -50,7 +58,28 @@ def processes():
         found[entry.pid] = (entry.parent, entry.name)
         more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
     kernel.CloseHandle(snapshot)
+    if not found:
+        raise RuntimeError("the list of the processes is empty")
     return found
+
+
+def started(pid):
+    """When the process started, in the unit of Windows; None if it ended or
+    may not be asked."""
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    times = [ctypes.c_uint64() for _ in range(4)]
+    known = kernel.GetProcessTimes(handle, *(ctypes.byref(t) for t in times))
+    kernel.CloseHandle(handle)
+    return times[0].value if known else None
+
+
+def is_child(pid, parent):
+    """Windows keeps the number of a parent that ended, then gives it to
+    another program: a child is younger than its parent. In doubt, yes."""
+    child, parent = started(pid), started(parent)
+    return child is None or parent is None or child >= parent
 
 
 def connections():
@@ -92,8 +121,10 @@ class Watch:
     def __init__(self, root):
         self.root = root
         self.tree = {root: "root"}
+        self.strangers = set()
         self.seen = {}
         self.readings = 0
+        self.gap = 0.0
         self.error = None
         self.start = time.time()
         self.running = True
@@ -103,14 +134,18 @@ class Watch:
     def _run(self):
         try:
             last = 0.0
+            read = time.time()
             while self.running:
                 if time.time() - last > 0.05:
                     self._follow(processes())
                     last = time.time()
                 for pid, address, port in connections():
                     if pid in self.tree:
-                        self.seen.setdefault((pid, address, port), round(time.time() - self.start, 1))
+                        at = round(time.time() - self.start, 1)
+                        self.seen.setdefault((pid, address, port), (self.tree[pid], at))
                 self.readings += 1
+                self.gap = max(self.gap, time.time() - read)
+                read = time.time()
                 time.sleep(0.003)
         except Exception as error:  # reported by `outside`, never silent
             self.error = error
@@ -119,31 +154,42 @@ class Watch:
         """A process leaves the tree when it ends: Windows gives its number
         to another program."""
         self.tree = {pid: name for pid, name in self.tree.items() if pid in now}
+        self.strangers &= {(pid, parent) for pid, (parent, _) in now.items()}
         grown = True
         while grown:
             grown = False
             for pid, (parent, name) in now.items():
-                if parent in self.tree and pid not in self.tree and name.lower().startswith(NAMES):
+                if parent not in self.tree or pid in self.tree or (pid, parent) in self.strangers:
+                    continue
+                if is_child(pid, parent):
                     self.tree[pid] = name
                     grown = True
+                else:
+                    self.strangers.add((pid, parent))
 
     def stop(self):
         self.running = False
         self.thread.join(5)
+        if self.thread.is_alive():
+            self.error = self.error or "the reading did not stop"
+
+    def follows_webview(self):
+        """Whether WebView2 is among the processes read: if not, seeing no
+        connection proves nothing."""
+        return WEBVIEW in [name.lower() for name in self.tree.values()]
 
     def outside(self):
         """`(name, address, port, seconds)` of the connections that left the
         machine."""
         if self.error or not self.readings:
             raise RuntimeError(f"the connections were not read: {self.error}")
+        if self.gap > LONGEST_GAP:
+            raise RuntimeError(f"the connections were not read for {self.gap:.1f} s: run again on a quieter machine")
         return [
-            (self.names().get(pid, "ended"), address, port, at)
-            for (pid, address, port), at in self.seen.items()
+            (name, address, port, at)
+            for (_, address, port), (name, at) in self.seen.items()
             if is_outside(address)
         ]
-
-    def names(self):
-        return dict(self.tree)
 
 
 def sees_a_short_connection():

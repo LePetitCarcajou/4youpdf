@@ -1303,7 +1303,9 @@ une release sans menu contextuel natif.
   voit pas. Quatre fonctions ajoutées au `--disable-features` de
   `BROWSER_ARGUMENTS` l'empêchent. En version 159, `msOneAuthWAM` et
   `msForceOneAuthWAM` suffisent, ensemble ; les deux autres viennent
-  d'utilisateurs d'autres versions. Aucune n'est documentée : relancer
+  d'un utilisateur de la version 158. Si l'une des deux premières cessait
+  d'agir, les deux autres aggraveraient les choses : la connexion partirait
+  dès le premier lancement (mesuré). Aucune n'est documentée : relancer
   `tools/ui_smoke/own_traffic.py` quand WebView2 change de version. Windows
   seulement.
 - **Un plantage n'envoie pas de rapport à Microsoft** (session v0.6.1-G) :
@@ -1471,7 +1473,7 @@ vérifie qu'aucun de ses processus n'ouvre de connexion hors de la machine.
 Lancé sur un build sans l'argument, il envoie de vrais rapports à Microsoft.
 
 `python tools/ui_smoke/own_traffic.py` lance six fois l'application sur un
-même profil neuf, la dernière pendant une minute, et relève les connexions
+même profil neuf, la dernière pendant une minute et demie, et relève les connexions
 TCP de ses processus dans les tables de Windows (`connections.py`, qui dit ce
 qu'il ne voit pas) : aucune ne sort de la machine.
 
