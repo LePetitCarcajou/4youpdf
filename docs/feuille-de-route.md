@@ -4,8 +4,9 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 24 décembre 2026, rampe v0.6.0 close (version
-> 0.6.0, en attente du tag) ; prochain jalon : le palier v0.6.1. Ce que
+> Dernière mise à jour : 27 décembre 2026, rampe v0.6.0 close (version
+> 0.6.0, en attente du tag) ; prochain jalon : le palier v0.6.1, puis la
+> rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
 > `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
 > commandes à coller : `docs/reprise-pc.md`.
@@ -242,7 +243,27 @@ après le tag v0.6.0. Les deux sessions peuvent tourner dans le cloud.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
-### v0.7.0 — Rampe « calques » (2 sessions)
+### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
+Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
+austère et plus accueillante, qui reste un logiciel de travail. Il a
+approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
+ambiances (la claire par défaut, la sombre au choix), et les fait passer
+avant les calques, qui deviennent la v0.8.0 ; le confort de lecture
+devient la v0.9.0. Sur le PC, après le tag v0.6.1.
+- Session A : couleurs claires, barre d'outils aux boutons nommés, barre
+  de sélection, grille des pages (`docs/sessions/v0.7.0-A.md`).
+- Session B : lecture d'une page, signets et vignettes, écran d'accueil
+  (`docs/sessions/v0.7.0-B.md`).
+- Session C : thème sombre, au choix de l'utilisateur
+  (`docs/sessions/v0.7.0-C.md`).
+- Clôture : `docs/sessions/v0.7.0-cloture.md`.
+- Aucune commande Tauri nouvelle ; aucun état signalé par la couleur
+  seule ; seule chose retenue par la fenêtre, le thème choisi.
+- Fin : scripts de `tools/ui_smoke/` sur un bureau Windows invisible, rien
+  de coupé à la taille d'ouverture ni à la taille minimale, captures du
+  build release comparées aux maquettes.
+
+### v0.8.0 — Rampe « calques » (2 sessions)
 Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques
 d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
 d'un plan de salle.
@@ -266,7 +287,7 @@ d'un plan de salle.
 - Fin : tests noyau sur des fixtures à calques (dont des choix
   exclusifs) ; checklist manuelle sur un vrai plan.
 
-### v0.8.0 — Rampe « confort de lecture » (1 à 2 sessions)
+### v0.9.0 — Rampe « confort de lecture » (1 à 2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
   bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
   licence).
