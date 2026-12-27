@@ -77,16 +77,23 @@ v0.6.0).
   bout de son texte. `tools/ui_smoke/crash_reports.py` fait planter la
   fenêtre réelle et vérifie, dans le registre de WebView2, qu'aucun envoi
   n'est tenté (WebView2 159).
+- Depuis le même jour (session v0.6.1-H), WebView2 ne charge plus sa
+  connexion au compte Microsoft, sous Windows. Avant, dès le deuxième
+  lancement, elle ouvrait une connexion chiffrée vers Microsoft, sans action
+  de l'utilisateur et sans qu'on sache ce qu'elle envoyait.
+  `tools/ui_smoke/own_traffic.py` lance six fois la fenêtre réelle et ne voit
+  aucune connexion hors de la machine (WebView2 159).
 
 **Manque**
 - WebView2, le composant de Windows qui affiche la fenêtre, est à
   Microsoft. D'après Microsoft
   (<https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy>,
   lu le 27 décembre 2026), il collecte toujours un minimum de données
-  techniques, qu'aucune application ne peut couper. Mesuré ce jour-là :
-  rien ne sort au premier lancement, mais dès le deuxième WebView2 ouvre une
-  connexion chiffrée vers une adresse de Microsoft, sans plantage. Ni l'hôte
-  ni le contenu ne sont connus, et rien ne la coupe encore
+  techniques, qu'aucune application ne peut couper. Ce qu'un service de
+  Windows enverrait pour lui n'a pas été mesuré, ni ce qui se passe au-delà
+  d'environ une minute et demie.
+- Les fonctions coupées pour qu'il ne se connecte pas au compte Microsoft ne
+  sont pas documentées, et peuvent changer avec une version de WebView2
   (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le
   deuxième lancement »).
 - Un plantage que Windows traite lui-même, ou celui de 4YouPDF et non de
