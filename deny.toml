@@ -35,6 +35,12 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant, Linux only, via tauri-plugin-opener" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names, Linux only, via tauri-plugin-opener" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, Linux only, via tauri-plugin-opener" },
+    # A vulnerability, this one, in the same D-Bus client: a message on the
+    # bus can cut a program off from it. Corrected in zbus 6.9, which
+    # tauri-plugin-opener 2.5.3 does not take. `cargo tree --workspace -e all
+    # --target <each of the above>` shows no zbus: no build of ours has it.
+    # Remove this line as soon as the plugin takes zbus 6.9.
+    { id = "RUSTSEC-2026-0724", reason = "zbus, compiled in no build of ours, via tauri-plugin-opener" },
 ]
 
 [licenses]
