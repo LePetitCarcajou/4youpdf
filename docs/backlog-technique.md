@@ -1220,8 +1220,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   de contenu (opérateurs `Do`, `Tf`, `gs`, `cs`, `sh`, `BDC`, et les
   XObjects imbriqués) pour ne garder de `/Resources` que les noms dont la
   page se sert : le noyau n'a pas encore de lecteur de flux de contenu.
-  Session à part, à cadrer par un brief ; en attendant, `SECURITY.md` et
-  `CHANGELOG.md` le disent.
+  Session à part : brief `docs/sessions/copie-partielle-ressources.md`
+  (27 décembre 2026, palier v0.6.2) ; en attendant,
+  `SECURITY.md` et `CHANGELOG.md` le disent.
 - [ ] **Une copie partielle ne reprend pas les fils d'articles** (consigné
   le 27 décembre 2026, session v0.6.1-E). `/Threads` (ISO 32000-2, 12.4.3)
   n'est pas dans la liste des entrées qu'une copie partielle reprend du
