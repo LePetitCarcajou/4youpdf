@@ -1,4 +1,4 @@
-# Session copie-partielle-ressources — une page extraite n'emporte pas les images des autres
+# Session copie-partielle-ressources — une page extraite n'emporte ni les images ni le texte des autres
 
 **Type** : session de sécurité issue de l'audit du 27 décembre 2026, suite
 de v0.6.1-E ; palier v0.6.2, session 3 sur 3 (voir « Jalon ») ·
@@ -36,7 +36,11 @@ v0.6.1 passe d'abord.
 Quand l'utilisateur extrait la page 1 d'un document, le fichier ne
 contient plus l'image, la police ou le dessin que seule une autre page
 employait, même si les deux pages se partageaient une même réserve de
-ressources. C'est la dernière limite sérieuse de « j'extrais la page 1,
+ressources. Un dessin peut porter du texte : un formulaire XObject rangé
+dans la réserve commune peut contenir tout le texte d'une page laissée
+(constaté par le testeur de la clôture v0.6.1,
+`docs/sessions/v0.6.1-cloture-tests.md`, D1). Ce n'est donc pas une
+affaire de documents scannés seulement. C'est la dernière limite sérieuse de « j'extrais la page 1,
 j'envoie la page 1 » : des scanners et des imprimantes PDF écrivent une
 réserve commune à toutes les pages.
 
@@ -82,6 +86,8 @@ de quoi une page se sert, il lui faut :
 4. **L'utilisateur est prévenu dans les deux sens** : `Leftovers` et `fyp`
    disent combien de ressources n'ont pas été reprises, et nomment les
    pages dont la réserve n'a pas pu être réduite.
+   Tant qu'une réserve reste entière, `fyp` le dit : aujourd'hui il ne
+   dit rien (même compte rendu, D3).
 5. **Un nom employé mais absent de la réserve** est laissé tel quel (le
    fichier était déjà ainsi).
 6. **Les bornes de la copie partielle valent ici** : lecture sans
@@ -112,7 +118,9 @@ de quoi une page se sert, il lui faut :
 
 - Fixture `tests/fixtures/shared-resources.pdf` (trois pages, une réserve
   héritée du nœud `/Pages`, une image, une police et un formulaire par
-  page, marqués) : une copie de chaque sous-ensemble de pages ne contient
+  page, marqués, le formulaire de chaque page portant un texte) ; test
+  `a_form_xobject_only_another_page_draws_does_not_stay` dans
+  `crates/fyp-core/tests/partial.rs` : une copie de chaque sous-ensemble de pages ne contient
   que les marqueurs de ses pages, et chaque page gardée se dessine avec
   tout ce qu'elle emploie.
 - Un test par forme du tableau ci-dessus et par contenu imbriqué ; un
