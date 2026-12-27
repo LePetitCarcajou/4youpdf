@@ -93,9 +93,10 @@ côtés.
 
 ### Dettes connues, par ordre de gravité
 
-1. **Dette WASM** : compilation de module non bornée, modules non signés.
-   Acceptable tant qu'aucun module tiers n'est installable depuis un
-   fichier. → palier obligatoire avant le bloc C.
+1. **Dette WASM** : modules non signés. La compilation est bornée par la
+   forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
+   (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
+   installable depuis un fichier. → palier obligatoire avant le bloc C.
 2. **Processus de rendu aux droits de l'utilisateur : isolé, pas encore
    sandboxé.** Un défaut de PDFium exploité ne fait plus tomber la fenêtre
    et ne donne la main que sur ce processus, mais celui-ci lit et écrit
@@ -141,7 +142,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       release) : fait au palier v0.4.1, ADR 0007.
 - [x] Rendu isolé dans un processus séparé : fait au palier v0.5.1,
       ADR 0008 (ses droits restent ceux de l'utilisateur : § 3, dette n° 2).
-- [ ] Compilation des modules bornée, modules signés et vérifiés hors ligne.
+- [ ] Compilation des modules bornée (pour les formes connues, session
+      v0.6.1-A ; borne complète : un processus à part, ADR 0003),
+      modules signés et vérifiés hors ligne.
 - [ ] Fuzzing continu en CI ; politique de sécurité publiée (versions suivies).
 
 **Aux auteurs de modules**
@@ -243,7 +246,8 @@ Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
 condition du bloc C. C'est le prochain jalon. Les sessions A et B peuvent
 tourner dans le cloud.
 - Session A : plafonds de forme vérifiés avant de compiler un module
-  (`docs/sessions/v0.6.1-A.md`, dans le cloud).
+  (`docs/sessions/v0.6.1-A.md`, dans le cloud). Faite le 27 décembre 2026
+  (`docs/sessions/v0.6.1-A-rapport.md`).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau
   (`docs/sessions/v0.6.1-B.md`, dans le cloud).
 - Session C (27 décembre 2026, ajoutée par Martin, sur son PC) : un lien

@@ -118,7 +118,8 @@ les 10 ms.
   (`HostError::LimitAboveCeiling`). Par défaut 10 minutes, 4 Gio de mémoire
   (sans dépasser le budget commun ci-dessous) et 4 Gio de sortie (limite de
   wasm32). Sans ce plafond, `timeout_ms` acceptait 292 millions d'années.
-  Pile WebAssembly de 2 Mio, `module.wasm` de 64 Mio au plus.
+  Pile WebAssembly de 2 Mio, `module.wasm` de 8 Mio au plus, et de forme
+  bornée (« Limites connues », priorité 1).
 - Ce que partagent les exécutions d'un hôte (`budget.rs`, partagé par les
   clones de `Host`) : les limites d'un manifeste bornent une exécution, pas
   l'hôte. Au plus `max_concurrent_runs` exécutions à la fois (8 par défaut,
@@ -173,10 +174,11 @@ build release, avec `tools/bench_host` (commandes en tête de son
 
 ### Priorité 1
 
-**La compilation n'est pas bornée.** `Host::load` compile avec Cranelift
-sur le thread de l'appelant et sur tous les cœurs. Rien ne l'interrompt ; ni
-les plafonds ni le budget ne la couvrent. La limite de 64 Mio ne suffit
-pas, car le coût dépend de la forme du code et non de sa taille :
+**La compilation n'est bornée que par la forme du module.** `Host::load`
+compile avec Cranelift sur le thread de l'appelant. Rien ne l'interrompt ;
+ni les plafonds d'exécution ni le budget de mémoire ne la couvrent, et son
+coût dépend de la forme du code plus que de sa taille. Mesuré le
+2026-09-12, quand la seule borne était un `module.wasm` de 64 Mio :
 
 | `module.wasm` hostile | Temps | Mémoire engagée |
 |---|---|---|
@@ -187,31 +189,76 @@ pas, car le coût dépend de la forme du code et non de sa taille :
 | 8 fonctions de ce dernier type (58 Mio) | plus de 240 s sur 8 cœurs (arrêtée) | +2 Gio à l'arrêt |
 | 1 000 000 de fonctions de code mort (58 Mio) | 11,7 s, 95 s de CPU | +5,3 Gio |
 
-Selon la taille d'une seule fonction :
+Depuis `fyp-host` 0.4.0 (session v0.6.1-A, 27 décembre 2026), trois choses
+bornent ce coût. Mesures de cette section : Linux, dans le cloud, 4 cœurs,
+Wasmtime 48.0.12 ; à confirmer sur le PC de mesure.
 
-| Motif | 64 Kio | 256 Kio | 1 Mio | 7,3 Mio |
-|---|---|---|---|---|
-| boucle de `if`/`else` sur 1 000 locales | 0,3 s, +296 Mio | 1,4 s, +1,2 Gio | 9 s, +4,7 Gio | plus de 240 s |
-| blocs imbriqués | | 0,1 s, +181 Mio | 0,46 s, +716 Mio | 4,6 s, +5,5 Gio |
+**L'hôte parcourt le module une fois avant de le compiler**
+(`crates/fyp-host/src/shape.rs`) et refuse une forme au-delà de ses
+plafonds, que liste `docs/plugin-manifest.md`
+(`HostError::ModuleTooComplex`, qui nomme le plafond). Le parcours est
+linéaire : 7 ms sur le module de fusion, moins de 100 ms sur chaque module
+juste au-dessus d'un plafond. Tous les modules du tableau sont refusés.
+Les cinq plafonds prévus d'abord (taille, imbrication et locales d'une
+fonction, nombre de fonctions, cibles d'un `br_table`) ne suffisaient pas :
+1 024 `br_if` au hasard hors de 500 blocs, avec 500 locales modifiées,
+prenaient 104 s pour 24 Kio ; un segment d'éléments de 4 millions d'entrées
+(3,8 Mio) faisait avorter l'hôte faute de mémoire ; 65 536 globales
+initialisées par `ref.func` faisaient paniquer Cranelift. D'où les autres :
 
-Et selon le nombre de fonctions de code mort (58 octets chacune) : 100 000
-en 0,9 s (9 s de CPU, +546 Mio), 250 000 en 2,2 s (+1,3 Gio), 1 000 000 en
-11,7 s (+5,3 Gio). Le temps croît plus vite que la taille pour le premier
-motif ; la mémoire, d'environ 4,6 Gio par Mio de ce motif, se multiplie par
-le nombre de fonctions compilées en parallèle.
+- les déclarations du module, la pile d'opérandes, les boucles, les
+  branchements, les appels, les instructions ;
+- les valeurs que les branchements fusionnent : une par locale qui a pu
+  changer sur un des chemins qui se rejoignent. Ce compte sépare les modules
+  hostiles des vrais, qui ont beaucoup de branchements mais peu de locales
+  modifiées sous chacun ;
+- les appels et les boucles, multipliés par les valeurs gardées en vie : en
+  tête de chaque boucle, l'hôte fait vérifier par un appel si le temps est
+  écoulé, et tout ce qui est en vie peut être sauvé autour. 430 fonctions de
+  1 020 boucles vides sur 500 locales (3,3 Mio) prenaient 113 s ;
+- le travail estimé du module, qui additionne ce que les plafonds d'une
+  fonction bornent chacun de son côté ;
+- un bloc typé par un type de fonction, refusé : aucun des modules publics
+  examinés n'en contient, et 32 Kio de boucles qui en reçoivent quatre
+  valeurs prenaient 2,5 Gio.
 
-Un module de moins de 64 Mio peut donc faire avorter l'hôte faute de
-mémoire, ou l'occuper plusieurs minutes sur tous ses cœurs, avant
-d'exécuter la moindre instruction. Un plafond de taille par fonction ne
-suffit pas à le borner : seize fonctions de 1 Mio compilées en parallèle
-demanderaient environ 75 Gio. Pour comparer, le module de fusion : 546 Kio,
-529 fonctions, 19,6 Kio pour la plus grande, imbrication 60, 54 locales.
-À faire, dans cet ordre : compilation hors du thread de l'interface ;
-compilation dans un processus séparé, avec plafond de mémoire et de temps
-du système, qu'on peut tuer (seule façon de borner Cranelift), puis
-cache de l'artefact compilé ; plafonds structurels vérifiés avant par un
-parcours linéaire (taille d'une fonction, imbrication, nombre de fonctions
-et de locales), et `module.wasm` plafonné bien plus bas que 64 Mio.
+**L'optimiseur de Cranelift est coupé** (`OptLevel::None`). Il peut recopier
+une chaîne de calculs dans chaque branche qui en lit la fin : 38 Kio
+d'additions et de `if`, sous tous les plafonds, prenaient plus de 40 s et
+5 Gio ; 0,1 s et 30 Mio sans lui. Un module arrive déjà optimisé par son
+propre compilateur : fusionner deux documents de 10 Mio prend de 0 à 10 %
+de temps en plus selon les documents. L'autre allocateur de registres
+(`SinglePass`), plus prévisible, est écarté : Wasmtime le déconseille pour
+un usage de sécurité.
+`regalloc2` passe à 0.15.4, qui corrige un coût quadratique sur les valeurs
+fusionnées (3,2 s à 0,2 s sur 10 Kio) ; ne pas revenir à une version plus
+ancienne.
+
+**La compilation se fait sur un seul cœur** : un module ne peut plus occuper
+toute la machine en se découpant en fonctions. Charger le module de fusion
+passe de 0,24 à 0,73 s. Une panique de Cranelift est rattrapée et vaut un
+refus du module.
+
+Résultat, sur quelque 2 000 fonctions hostiles, tirées au hasard sous les
+plafonds puis cherchées pour être les plus longues ou les plus gourmandes :
+aucune ne dépasse 2 s ni 360 Mio. Le module accepté le plus long qu'on ait
+mesuré en entier (`bench_host compile worst`, 8 Mio) prend 19 s et
++203 Mio ; le plus gourmand, 4,6 s et +398 Mio. Multiplier le temps des
+autres fonctions par le nombre que les plafonds laissent passer ne donne pas
+plus de 20 s. L'objectif était une minute et 1 Gio.
+
+Parmi une trentaine de modules publiés sur npm, qpdf, Tesseract, SQLite,
+HarfBuzz et resvg passent, en 4,4 s au plus, resvg à 5 % du plafond de
+travail ; PDFium (une fonction de 308 Kio), MuPDF (9,9 Mio) et un décodeur
+AVIF sont refusés.
+
+Ce qui reste : ces plafonds bornent les formes mesurées, ils ne prouvent
+rien d'une forme que personne n'a essayée ni d'un autre Wasmtime. La seule
+borne complète est de compiler dans un processus séparé, qu'on peut tuer,
+avec un plafond de mémoire et de temps du système. Elle demande son propre
+ADR ; garder l'artefact compilé en cache demanderait
+`Module::deserialize`, `unsafe` dans Wasmtime, donc interdit ici. D'ici là,
+charger un module hors du thread de l'interface.
 
 **Pas de signature, pas de provenance** (point 5 de la décision, non
 implémenté). Le chargement vérifie la syntaxe et la cohérence du manifeste
