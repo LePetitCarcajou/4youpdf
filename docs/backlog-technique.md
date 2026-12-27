@@ -369,13 +369,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   des octets que personne n'a encore validés ; ses tests coupent un module
   partout et changent chacun de ses octets, sans plus. Une cible de `fuzz/`
   sur `shape::check`, avec le module de fusion pour graine.
-- [ ] **Les plafonds de forme n'ont été mesurés que sous Linux, dans le
-  cloud** (consigné le 27 décembre 2026, session v0.6.1-A). Relancer
-  `bench_host compile worst` sur le PC de Martin à la clôture de v0.6.1, et
-  après chaque changement de Wasmtime ou de `regalloc2` : attendu, une
-  vingtaine de secondes et moins de 300 Mio. Le `Cargo.lock` du banc n'est pas
-  suivi par Git : lancer d'abord `cargo update` dans `tools/bench_host`,
-  sans quoi il mesure les versions d'avant.
+- [ ] **Remesurer les plafonds de forme à chaque changement de Wasmtime**
+  ou de `regalloc2` (consigné le 27 décembre 2026, session v0.6.1-A ; réduit
+  à la clôture du palier v0.6.1). Référence, `bench_host compile worst` :
+  19 s sous Linux dans le cloud, 13,6 s et 202 Mio sur le PC de Martin.
+  Le `Cargo.lock` du banc n'est pas suivi par Git : lancer d'abord
+  `cargo update` dans `tools/bench_host`, sans quoi il mesure les versions
+  d'avant.
 - [ ] **Les plafonds de forme refusent des modules réels** (consigné le
   27 décembre 2026, session v0.6.1-A, par le relecteur). PDFium (une
   fonction de 308 Kio), MuPDF (9,9 Mio) et un décodeur AVIF sont refusés ;
@@ -1246,13 +1246,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   déjà présent avant la session), et un préfixe de libellé d'une page
   laissée reste lisible. Les réduire aux pages gardées est une opération
   à part.
-- [ ] **Mesurer la copie partielle sur le corpus** (consigné le 27 décembre
-  2026, session v0.6.1-E). Le corpus ne se télécharge pas depuis une
-  session dans le cloud (hôtes non autorisés) : le brief demandait le
-  nombre de fichiers dont l'extraction de la page 1 retire quelque chose,
-  par famille. À faire sur le PC : `cargo test -p fyp-core --test corpus`,
-  puis une boucle `fyp pages extract <fichier> 1` qui compte les lignes
-  « non repris ».
 - [ ] **Copie partielle : ce que des fichiers hors norme font encore
   passer ou perdre** (consigné le 27 décembre 2026, session v0.6.1-E,
   second tour du testeur et relecture). Aucun de ces cas n'est écrit par un
@@ -1376,3 +1369,16 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   dépôts, si bien que le relevé du corpus ne se compare plus au précédent.
   Ajouter une option qui prend les commits inscrits dans
   `tests/corpus/SOURCES.md`.
+- [ ] **`tools/release_smoke.ps1` ne trouve pas la fenêtre sur un bureau
+  invisible** (consigné le 27 décembre 2026, clôture du palier v0.6.1,
+  essais sur le PC). Il lit `MainWindowTitle`, revenu vide : Windows y
+  ajoute au processus une fenêtre visible sans titre
+  (`UAC_InputIndicatorOverlayWnd`). Chercher la fenêtre par son titre parmi
+  toutes celles du processus. En attendant, ses deux contrôles de fenêtre
+  échouent à tort sur ce bureau.
+- [ ] **Une copie partielle garde les numéros libres de l'original**
+  (consigné le 27 décembre 2026, clôture du palier v0.6.1, essais sur le
+  PC). Une page extraite d'un PDF balisé de 274 pages pèse 778 Ko pour
+  72 objets : sa table garde 32 311 entrées libres. Aucun contenu n'y
+  reste, seulement du poids. Renuméroter les objets à l'écriture, ou écrire
+  la table sans ces entrées.
