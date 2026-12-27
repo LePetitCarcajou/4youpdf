@@ -1295,12 +1295,17 @@ une release sans menu contextuel natif.
   Le cas du proxy a été mesuré une fois, hors de `navigation.py`
   (`docs/sessions/v0.6.1-F-tests.md`). La même règle arrête des demandes que
   WebView2 faisait pour lui-même, notamment à `config.edge.skype.com` et
-  `edge.microsoft.com` (session v0.6.1-G), mais pas toutes : dès le deuxième
-  lancement sur un même profil, son processus principal ouvre une connexion
-  vers une adresse de Microsoft, sans passer par la règle
-  (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le
-  deuxième lancement »). Windows seulement : ailleurs, ces arguments sont
-  ignorés.
+  `edge.microsoft.com` (session v0.6.1-G). Windows seulement : ailleurs, ces
+  arguments sont ignorés.
+- **WebView2 ne se connecte pas au compte Microsoft** (session v0.6.1-H) :
+  dès le deuxième lancement sur un même profil, son processus principal
+  chargeait `oneauth.dll` et ouvrait une connexion que la règle des hôtes ne
+  voit pas. Quatre fonctions ajoutées au `--disable-features` de
+  `BROWSER_ARGUMENTS` l'empêchent. En version 159, `msOneAuthWAM` et
+  `msForceOneAuthWAM` suffisent, ensemble ; les deux autres viennent
+  d'utilisateurs d'autres versions. Aucune n'est documentée : relancer
+  `tools/ui_smoke/own_traffic.py` quand WebView2 change de version. Windows
+  seulement.
 - **Un plantage n'envoie pas de rapport à Microsoft** (session v0.6.1-G) :
   les rapports partent d'un processus à part (`crashpad-handler`), qui
   ignore la règle des hôtes. `BROWSER_ARGUMENTS` porte
@@ -1461,8 +1466,14 @@ bandeau.
 
 `python tools/ui_smoke/crash_reports.py` fait planter trois fois WebView2
 (processus graphique, page, navigateur), sur un profil neuf et un PDF
-fabriqué, et lit dans le registre de WebView2 qu'aucun envoi n'est tenté.
+fabriqué, lit dans le registre de WebView2 qu'aucun envoi n'est tenté, et
+vérifie qu'aucun de ses processus n'ouvre de connexion hors de la machine.
 Lancé sur un build sans l'argument, il envoie de vrais rapports à Microsoft.
+
+`python tools/ui_smoke/own_traffic.py` lance six fois l'application sur un
+même profil neuf, la dernière pendant une minute, et relève les connexions
+TCP de ses processus dans les tables de Windows (`connections.py`, qui dit ce
+qu'il ne voit pas) : aucune ne sort de la machine.
 
 `python tools/ui_smoke/render_worker.py`, dans les mêmes conditions et avec
 PDFium (`tools/fetch_pdfium.py`), tue le processus de rendu de la fenêtre
