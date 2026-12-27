@@ -784,32 +784,49 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   Complété le 27 décembre 2026 (session v0.6.1-C, relecteur) : le palier
   compte trois sessions ; la reprise doit citer v0.6.1-C, faite sur le PC,
   et les briefs `v0.6.1-A.md` et `v0.6.1-B.md` disent encore « session 1
-  sur 2 » et « 2 sur 2 ». Complété le même jour (session v0.6.1-D) : le
-  palier en compte quatre, citer aussi v0.6.1-D, faite sur le PC.
+  sur 2 » et « 2 sur 2 ». Complété le même jour (session v0.6.1-F) : le
+  palier en compte davantage, citer aussi v0.6.1-F, faite sur le PC.
 - [x] **La page peut ouvrir les sélecteurs de fichiers du navigateur**
   (consigné le 27 décembre 2026, session v0.6.1-C, testeur). Fait le même
-  jour, session v0.6.1-D : `BROWSER_ARGUMENTS` (`app/src/main.rs`) coupe
+  jour, session v0.6.1-F : `BROWSER_ARGUMENTS` (`app/src/main.rs`) coupe
   `FileSystemAccessLocal`, et `navigation.py` vérifie que ces fonctions
   n'existent plus dans la page. `--disable-features=FileSystemAccessAPI`,
   envisagé ici, ne change rien (mesuré).
-- [ ] **La page peut émettre sur le réseau par WebRTC** (consigné le
-  27 décembre 2026, session v0.6.1-D, relecteur, puis mesuré). Un script de
-  la page crée un `RTCPeerConnection` avec un serveur STUN : le paquet part
-  (reçu sur la boucle locale), `connect-src` ne le régit pas. Contredit la
-  promesse 2 de la charte pour du code glissé dans la page ; un PDF ne peut
-  pas le déclencher. À traiter en premier : retirer `RTCPeerConnection` de
-  la page et de ses cadres, chercher les autres chemins (WebTransport,
-  préconnexion, DNS), ajouter la mesure à `navigation.py` et compléter
-  l'ADR 0006 (« Vérification »), qui compte sur la CSP sans citer WebRTC.
+- [x] **La page peut émettre sur le réseau par WebRTC** (consigné le
+  27 décembre 2026, session v0.6.1-F, relecteur, puis mesuré). Fait dans la
+  même session : la navigation, un cadre, un formulaire, `preconnect` et
+  `prerender` ouvraient aussi une connexion avant d'être refusés ;
+  `BROWSER_ARGUMENTS` les ferme tous, `navigation.py` le vérifie. Le testeur
+  a essayé 48 autres chemins (WebTransport, DNS, TURN…) : aucun n'aboutit.
+  Non essayés : `PresentationRequest`, reconnaissance vocale,
+  géolocalisation, candidats `.local`.
+- [ ] **Les commandes acceptent un chemin que l'utilisateur n'a pas choisi**
+  (consigné le 27 décembre 2026, session v0.6.1-F, testeur).
+  `save_document` et `open_document` appelées par un script de la page
+  écrivent et lisent `\\127.0.0.1\E$\…` : le document ouvert pourrait partir
+  vers un partage réseau. Un PDF ne peut pas le déclencher. Remède possible :
+  n'admettre que les chemins rendus par un sélecteur, un dépôt ou la ligne de
+  commande (test `a_command_refuses_a_path_the_user_did_not_choose`) ;
+  refuser tout `\\…` priverait qui range ses PDF sur un partage. À cadrer par
+  un brief.
+- [ ] **Les contrôles de navigation de `navigation.py` visent example.org**
+  (consigné le 27 décembre 2026, session v0.6.1-F, relecteur).
+  `location.href`, le lien, le formulaire et `window.open` : un build
+  défectueux sortirait vraiment de la machine. Leur donner une écoute de
+  127.0.0.1, comme `check_network`.
+- [ ] **Le réseau de la fenêtre n'est coupé que sous Windows** (consigné le
+  27 décembre 2026, session v0.6.1-F). `additional_browser_args` est ignoré
+  par WKWebView et WebKitGTK : mesurer les mêmes chemins et trouver le remède
+  de chaque système avant de livrer la fenêtre sous Linux ou macOS.
 - [ ] **Boîtes du navigateur que la page peut encore ouvrir** (consigné le
-  27 décembre 2026, session v0.6.1-D, testeur). `window.print()` ouvre
+  27 décembre 2026, session v0.6.1-F, testeur). `window.print()` ouvre
   l'aperçu d'impression, qui propose « Enregistrer au format PDF », et un
   clic de script sur `<input type="file">` la boîte de lecture. L'utilisateur
   choisit toujours, et un PDF ne peut pas les déclencher. Avec le remède,
   vérifier dans `navigation.py` qu'aucune cible `edge://print` n'apparaît.
 - [ ] **Deux copies aux arguments WebView2 différents sur le même profil :
   la seconde n'affiche rien** (consigné le 27 décembre 2026, session
-  v0.6.1-D). WebView2 refuse un profil déjà ouvert avec d'autres arguments :
+  v0.6.1-F). WebView2 refuse un profil déjà ouvert avec d'autres arguments :
   le programme tourne sans fenêtre ni message. Mesuré entre un build d'avant
   et d'après `BROWSER_ARGUMENTS` ; deux copies du même build s'ouvrent.
   Le modèle d'installeur de Tauri demande de fermer l'ancienne
@@ -818,10 +835,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   développement et une copie portable sans dossier `data/` accessible en
   écriture (support en lecture seule, lancement depuis le zip). Au minimum,
   un message comme celui de WebView2 manquant ; il couvrirait aussi une
-  fenêtre absente vue une fois par le testeur après une copie tuée, non
+  fenêtre absente vue deux fois par le testeur après une copie tuée, non
   reproduite en six essais.
 - [ ] **Rien n'avertit quand wry change ses arguments par défaut** (consigné
-  le 27 décembre 2026, session v0.6.1-D, relecteur). `BROWSER_ARGUMENTS`
+  le 27 décembre 2026, session v0.6.1-F, relecteur). `BROWSER_ARGUMENTS`
   (`app/src/main.rs`) recopie le `--disable-features` de wry 0.55.1 et son
   test compare la constante à elle-même. Un test qui lit la version de wry
   dans `Cargo.lock` et échoue quand elle change obligerait à comparer.
@@ -841,7 +858,7 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   lancé à la main, verrait disparaître le `.on_download(|_, _| false)`
   d'`open_main_window` (`app/src/main.rs`). Un test qui lit la source, comme
   celui qui garde l'absence d'`open_devtools(`, le tiendrait à chaque
-  `cargo test`. Complété le même jour (session v0.6.1-D, testeur et
+  `cargo test`. Complété le même jour (session v0.6.1-F, testeur et
   relecteur) : même trou pour `.additional_browser_args(BROWSER_ARGUMENTS)`,
   que seuls clippy (constante inutilisée) et `navigation.py` verraient
   disparaître.

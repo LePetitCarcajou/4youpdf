@@ -40,9 +40,13 @@ v0.6.0).
   passeront par un gestionnaire de paquets (bloc E).
 - Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
   pas de réseau.
-- La fenêtre ne peut charger aucune ressource ni ouvrir aucune connexion
-  web (`fetch`, WebSocket…) hors de l'application (politique de sécurité du
-  contenu, ADR 0007) ; WebRTC lui échappe, voir « Manque ».
+- Un script de la page ne peut charger aucune ressource ni ouvrir aucune
+  connexion par le navigateur intégré
+  hors de l'application : la politique de sécurité du contenu (ADR 0007) en
+  refuse une partie, et depuis le 27 décembre 2026 (session v0.6.1-F) le
+  navigateur ne lui trouve plus aucun hôte et WebRTC n'émet plus
+  (`BROWSER_ARGUMENTS`). `tools/ui_smoke/navigation.py` essaie dix chemins
+  depuis un script de la page, dans la fenêtre réelle, sous Windows.
 - Depuis le 10 décembre 2026, deux vérifications de la CI :
   `cargo deny check` refuse tout client HTTP, TLS ou WebSocket et les
   sockets de Tokio dans les dépendances des plateformes de bureau
@@ -63,16 +67,19 @@ v0.6.0).
   refuse tout téléchargement (`on_download`). Ce que ce contrôle ne voit
   pas : `docs/backlog-technique.md`, « Limites du contrôle d'un
   `mailto:` ».
-- Depuis le même jour (session v0.6.1-D), la page n'a plus
+- Depuis le même jour (session v0.6.1-F), la page n'a plus
   `showSaveFilePicker`, `showOpenFilePicker` ni `showDirectoryPicker`, par
   lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
   `navigation.py` le vérifie dans la fenêtre réelle.
 
 **Manque** (il y faudrait un script dans la page ; un PDF ne peut pas en
 faire exécuter)
-- La page pourrait émettre sur le réseau par WebRTC, que la politique de
-  sécurité du contenu n'arrête pas (`docs/backlog-technique.md`, « La page
-  peut émettre sur le réseau par WebRTC »).
+- Un script de la page pourrait lire ou écrire sur un partage réseau
+  (`\\hôte\…`) par les commandes de l'application, qui acceptent tout chemin
+  (`docs/backlog-technique.md`, « Les commandes acceptent un chemin que
+  l'utilisateur n'a pas choisi »).
+- Ce que WebView2 envoie de lui-même n'est pas mesuré ici : session
+  v0.6.1-G.
 - La page pourrait ouvrir l'aperçu d'impression, qui propose d'enregistrer
   en PDF, et la boîte de lecture d'un champ `<input type="file">` ; rien
   n'est lu ni écrit sans que l'utilisateur choisisse
