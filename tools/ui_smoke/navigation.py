@@ -28,6 +28,9 @@ Checks:
   a file of the interface) writes nothing to the Downloads folder. Files
   that a faulty build writes there, `fyp-navigation-<pid>-…` only, are
   deleted;
+- the page, and a frame it creates, have no file picker of the browser
+  (`showSaveFilePicker` and the two others) nor file handles from a drop
+  (session v0.6.1-D); none is called: a faulty build would open a dialog;
 - the links of tests/fixtures/links-trapped.pdf (session v0.6.1-C): a
   `mailto:` that asks for an attachment and a web address without a host
   show no banner and say why; the ordinary ones after them do.
@@ -177,6 +180,20 @@ def downloads_folder():
     except OSError:
         return os.path.join(os.path.expanduser("~"), "Downloads")
 
+
+PICKERS = r"""
+(() => {
+  const names = ["showSaveFilePicker", "showOpenFilePicker", "showDirectoryPicker"];
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const found = [["page", window], ["frame", frame.contentWindow]].flatMap(([where, w]) => [
+    ...names.filter((name) => name in w).map((name) => `${where}: ${name}`),
+    ...("getAsFileSystemHandle" in w.DataTransferItem.prototype ? [`${where}: getAsFileSystemHandle`] : []),
+  ]);
+  frame.remove();
+  return found;
+})()
+"""
 
 DOWNLOADS = {
     "data": "'data:text/plain,x'",
@@ -353,6 +370,10 @@ def main():
                 wait=True,
             )
             check(f"open_link refuses {refused}", isinstance(r, str) and r.startswith("adresse non ouverte"), str(r))
+
+        # The page has no way of its own to the files.
+        pickers = page.js(PICKERS)
+        check("the page has no file picker of the browser", pickers == [], str(pickers))
 
         # The window never navigates.
         before = targets()

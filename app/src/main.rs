@@ -645,6 +645,19 @@ fn keeps_webview2_browser_arguments() -> bool {
     cfg!(debug_assertions)
 }
 
+/// The arguments the application gives the browser of WebView2 (Windows
+/// only, ignored elsewhere). Setting them replaces wry's own, so the first
+/// one repeats wry 0.55's `--disable-features`; its autoplay argument is
+/// left out, the interface playing nothing. The second one takes the file
+/// pickers of the browser away from the page (`showSaveFilePicker`,
+/// `showOpenFilePicker`, `showDirectoryPicker`) and the file handles of a
+/// drop: they would write to the disk without a Rust command, and
+/// `on_download` does not see them. `FileSystemAccessAPI`, a feature of the
+/// browser, leaves them in place; this one is a feature of Blink, checked in
+/// the real window by `tools/ui_smoke/navigation.py`.
+const BROWSER_ARGUMENTS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+     --disable-blink-features=FileSystemAccessLocal";
+
 /// Open the main window described in `tauri.conf.json`, where `create` is
 /// `false` so that it opens here: under the title of this build
 /// ([`window_title`]), with its scripts ([`initialization_scripts`]), and
@@ -659,7 +672,8 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         .find(|window| window.label == "main")
         .ok_or("tauri.conf.json ne décrit pas la fenêtre « main »")?;
     let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), config)?
-        .title(window_title(&config.title));
+        .title(window_title(&config.title))
+        .additional_browser_args(BROWSER_ARGUMENTS);
     for script in initialization_scripts() {
         window = window.initialization_script(*script);
     }
@@ -1283,6 +1297,20 @@ mod tests {
         ] {
             assert!(!source.contains(&opening));
         }
+    }
+
+    /// The page has no file picker of the browser, and what wry turns off by
+    /// default stays off: giving arguments replaces wry's.
+    #[test]
+    fn the_browser_arguments_take_the_file_pickers_away_and_keep_those_of_wry() {
+        let arguments: Vec<&str> = BROWSER_ARGUMENTS.split(' ').collect();
+        assert_eq!(
+            arguments,
+            [
+                "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
+                "--disable-blink-features=FileSystemAccessLocal",
+            ]
+        );
     }
 
     /// A release build alone runs the script that keeps the native context
