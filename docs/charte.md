@@ -55,17 +55,21 @@ v0.6.0).
   part, dans un bandeau ; seul le bouton « Ouvrir dans le navigateur » le
   confie au navigateur du système, par un seul appel au système, après une
   nouvelle vérification côté Rust (`http`, `https` et `mailto` seulement).
+- Depuis le 27 décembre 2026 (session v0.6.1-C), un lien `mailto:` qui
+  demande de joindre un fichier (`attach=`, `attachment=`, déguisements
+  connus compris) est refusé, avec tout paramètre de sa requête étranger à
+  un message ordinaire ; une adresse web sans site aussi, et la fenêtre
+  refuse tout téléchargement (`on_download`). Ce que ce contrôle ne voit
+  pas : `docs/backlog-technique.md`, « Limites du contrôle d'un
+  `mailto:` ».
 
 **Manque**
-- Un lien `mailto:` est transmis tel quel : un paramètre `attach=` pourrait
-  demander à un client de messagerie de joindre un fichier local, qui
-  quitterait la machine après le clic sur « Ouvrir dans la messagerie »
-  (`docs/backlog-technique.md`, « Un lien `mailto:` peut demander de
-  joindre un fichier local »).
-- La page de la fenêtre peut écrire dans Téléchargements par un lien
-  `<a download>` ; un PDF ne peut pas le déclencher, seul un script de la
-  page le pourrait (`docs/backlog-technique.md`, « La page peut écrire
-  dans Téléchargements par `<a download>` »).
+- Un script de la page pourrait ouvrir le sélecteur de fichiers du
+  navigateur (`showSaveFilePicker`, `showOpenFilePicker`,
+  `showDirectoryPicker`) sans passer par le côté Rust ; rien n'est lu ni
+  écrit sans que l'utilisateur choisisse un fichier ou un dossier, rien ne quitte la machine, et un PDF ne peut pas le déclencher
+  (`docs/backlog-technique.md`, « La page peut ouvrir les sélecteurs de
+  fichiers du navigateur »).
 
 **Hors du logiciel livré** : les scripts de développement
 `tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de

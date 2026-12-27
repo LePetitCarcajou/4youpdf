@@ -982,8 +982,10 @@ et les liens que le noyau sait lire (`fyp_core::navigation`) :
   `mailto`) l'ouvre ; `Fermer` ou Échap ferment le bandeau sans rien ouvrir.
 - **L'ouverture** passe par la commande `open_link`, qui revérifie
   l'adresse quoi que la page envoie (`http`, `https`, `mailto`, ASCII
-  visible, 8 Kio au plus ; `javascript:`, `file:` et le reste refusés)
-  puis la confie au système d'un seul appel (`ShellExecuteExW`, par
+  visible, 8 Kio au plus ; `javascript:`, `file:` et le reste refusés ;
+  une adresse web sans site et un courriel qui demande une pièce jointe
+  aussi, voir ci-dessous) puis la confie au système d'un seul appel
+  (`ShellExecuteExW`, par
   `tauri-plugin-opener` appelé depuis Rust seulement), jamais à un
   interpréteur de commandes qui relirait `%`, `&` ou `|`. Windows bâtit
   ensuite la ligne de commande du programme associé au schéma, souvent
@@ -991,6 +993,21 @@ et les liens que le noyau sait lire (`fyp_core::navigation`) :
   refus des espaces garde tout le reste dans le même argument, si bien
   qu'aucune option ne s'y glisse. La page n'a aucune permission du module.
   Hors de Windows, l'ouverture est refusée avec un message.
+- **Une adresse web sans site** (`http:///C:/x`, `https://:443/`,
+  `http://moi@/`) n'est pas suivie : le bandeau n'aurait aucun site à
+  montrer, et de `http:///C:/x` un navigateur saute les barres et prend le
+  mot suivant (`c`) pour site. L'hôte se lit comme dans le bandeau
+  (`has_host`, `src/links.rs`).
+- **Un `mailto:` n'emporte que ce qui écrit un message** : `to`, `cc`,
+  `bcc`, `subject`, `body`, `keywords`, `in-reply-to`, `references`
+  (RFC 6068). Certaines messageries ont lu `attach=` ou `attachment=` comme
+  un fichier de la machine à joindre : une adresse qui le demande, même
+  déguisé (casse, `%XX` une ou plusieurs fois, glissé dans un autre champ),
+  est refusée entière plutôt que réécrite, pour que l'adresse ouverte reste
+  celle du fichier ; de même tout autre paramètre, tel qu'il est écrit dans
+  la requête, et une adresse encodée plus de quatre fois sur elle-même. Un
+  courriel dont le texte cite une adresse web portant
+  `?attachment=…` est donc refusé aussi.
 - **Une cible non suivie** (action `/Launch`, adresse `javascript:`,
   destination introuvable…) reste visible : signet grisé, lien sans effet,
   la raison dans sa bulle et, au clic, dans la barre d'état.
@@ -1248,6 +1265,13 @@ une release sans menu contextuel natif.
   sans port ni nom d'utilisateur, et un `on_new_window` refuse toute autre
   fenêtre (`window.open`, `target="_blank"`). Un lien web passe par
   `open_link`, jamais par la fenêtre (« Signets et liens »).
+- **La fenêtre ne télécharge rien** (session v0.6.1-C) : `on_navigation` ne
+  voit pas un téléchargement, et un lien `<a download>` cliqué par un script
+  de la page écrivait dans Téléchargements sans rien demander. Un
+  `on_download` les refuse tous. Restent les sélecteurs de fichiers du
+  navigateur (`showSaveFilePicker`), qu'un script de la page peut encore
+  ouvrir et qui n'écrivent qu'au chemin choisi par l'utilisateur
+  (`docs/backlog-technique.md`).
 - **Le menu contextuel natif** de WebView2 ne s'ouvre jamais en release :
   `src/main.rs` injecte par `initialization_script` la constante
   `NO_NATIVE_CONTEXT_MENU`, un écouteur de `contextmenu` posé sur la fenêtre
