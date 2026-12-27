@@ -484,8 +484,7 @@ avec une erreur nette hors limites.
     compris, jusque dans les liens et les signets qui la nommaient. Un
     élément de structure vide qui ne dit pas sa page (une cellule vide)
     reste sous un élément qui reste, réduit à `/Type`, `/S`, `/P`, `/K`,
-    `/ID` et `/Lang`.
-    et `/StructTreeRoot` ne gardent que leurs entrées connues ;
+    `/ID` et `/Lang`. `/AcroForm` et `/StructTreeRoot` ne gardent que leurs entrées connues ;
     `/ParentTree`, `/IDTree` et `/Names /Dests` sont réécrits en une seule
     feuille, avec les seules entrées qui restent ; les signets gardés sont
     reliés et comptés de nouveau.

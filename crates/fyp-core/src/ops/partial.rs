@@ -1372,10 +1372,23 @@ fn unname(object: &mut Object, names: &HashSet<Vec<u8>>) {
 /// document's. The action may be an object that a link of a kept page
 /// uses too: the item gets its own, and the object is left as it is.
 /// Returns whether something went.
-fn disarm(out: &mut Out, num: u32, budget: &mut Budget) -> Result<bool> {
+fn disarm(out: &mut Out, num: u32, nodes: &HashSet<u32>, budget: &mut Budget) -> Result<bool> {
+    // What is no action (another item of the outline, an object that says
+    // no kind of action) is not copied into the item: it may be on its
+    // way out, and the reference to it goes with it.
+    let item = dict_of(out, num);
+    if item
+        .and_then(|item| entry_num(item, "A"))
+        .is_some_and(|action| nodes.contains(&action))
+    {
+        return Ok(false);
+    }
     let Some(action) = entry_dict(out, num, "A") else {
         return Ok(false);
     };
+    if !matches!(action.get(&name("S")), Some(Object::Name(_))) {
+        return Ok(false);
+    }
     let script = is_named(action, "S", "JavaScript");
     if !script && !action.contains_key(&name("Next")) && !action.contains_key(&name("JS")) {
         return Ok(false);
@@ -1440,8 +1453,9 @@ fn prune_outline(
     let tree = grow(out, vec![root], budget, |out, num, claimed| {
         chain(out, num, spared, claimed)
     })?;
+    let nodes: HashSet<u32> = tree.order.iter().copied().collect();
     for num in &tree.order {
-        left.scripts |= disarm(out, *num, budget)?;
+        left.scripts |= disarm(out, *num, &nodes, budget)?;
     }
     // What of each item still leads somewhere: its destination, its
     // action, its structure element (table 151).

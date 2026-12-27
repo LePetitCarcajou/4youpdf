@@ -1464,6 +1464,30 @@ fn a_bookmark_that_shares_its_action_with_a_kept_link_leaves_it_whole() {
     }
 }
 
+/// The action of a bookmark may be no action at all: nothing of another
+/// bookmark is copied into it.
+#[test]
+fn a_bookmark_whose_action_is_another_bookmark_takes_nothing_of_it() {
+    for (second, script) in [
+        ("/Dest [4 0 R /Fit]", "null"),
+        ("/A 11 0 R", "<< /S /JavaScript /JS (LEAK-JS) >>"),
+    ] {
+        let file = two_pages(
+            "/Outlines 7 0 R",
+            "",
+            "",
+            &[
+                "<< /Type /Outlines /First 8 0 R /Last 10 0 R /Count 3 >>",
+                "<< /Title (KEEP-FIRST) /Parent 7 0 R /Next 9 0 R /A 9 0 R >>",
+                &format!("<< /Title (LEAK-BM) /Parent 7 0 R /Prev 8 0 R /Next 10 0 R {second} >>"),
+                "<< /Title (KEEP-LAST) /Parent 7 0 R /Prev 9 0 R /Dest [3 0 R /Fit] >>",
+                script,
+            ],
+        );
+        first_page_alone(second, &file);
+    }
+}
+
 /// A note of a page left out goes whatever type it says: the reply of a
 /// kept page does not bring it back.
 #[test]

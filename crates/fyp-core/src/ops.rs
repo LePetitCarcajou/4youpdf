@@ -69,7 +69,7 @@
 //! annotations, outlines, named destinations and form fields are). In a
 //! partial copy, an article thread (`/Threads`, and the `/B` of its pages)
 //! and the document parts (`/DPartRoot`, and the `/DPart` of its pages)
-//! are left whole rather than pruned node by node. A page
+//! are left out whole rather than pruned node by node. A page
 //! listed twice in a page tree is taken once. A page a selection takes
 //! twice gives two page objects that share their content, their resources
 //! and their annotations, and a reference from elsewhere (a destination,

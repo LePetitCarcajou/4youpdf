@@ -1148,7 +1148,7 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `Leftovers::entries` les nomme. De même le découpage d'impression
   (`/DPartRoot`, et le `/DPart` de chaque page ; ISO 32000-2, 14.12) : un
   fichier PDF/VT extrait perd son découpage, métadonnées `/DPM` des pages
-  gardées comprises (relecture de la reprise).
+  gardées comprises (27 décembre 2026, relecture de la reprise).
 - [ ] **Une copie partielle garde les calques et les libellés de pages du
   document entier** (consigné le 27 décembre 2026, session v0.6.1-E).
   `/OCProperties` reste entier : le nom d'un calque qui ne servait qu'à
@@ -1181,9 +1181,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     nœuds qu'une page gardée atteint par `/Resources` (un `/Properties`
     qui nomme un élément), `/Contents`, `/Group` ou `/Thumb` n'est pas
     nettoyé sous ce nœud ; un nœud `/DPart` qu'une page gardée nomme
-    autrement que par `/DPart` ramène la chaîne et ses `/DPM` ; un signet dont
-    le `/S` de l'action est indirect, ou qui porte un `/AA`, garde son
-    script ; un lien dont le `/Dest` est une chaîne indirecte garde le nom
+    autrement que par `/DPart` ramène la chaîne et ses `/DPM` ; un signet qui porte un `/AA` garde son script, et un signet dont
+    le `/S` de l'action est indirect garde une action `/JavaScript` vidée
+    de son script ; un lien dont le `/Dest` est une chaîne indirecte garde le nom
     d'une destination retirée ; une annotation d'une page laissée sans
     `/Rect`, et sans `/Subtype` ou d'un `/Type` autre que `/Annot`, n'est
     pas reconnue, et la réponse d'une page gardée la ramène.
@@ -1203,6 +1203,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     `unname` retire un `/Dest` qui n'est pas un nom connu de tout
     dictionnaire, données privées comprises ; un lien dont le nom
     n'existait déjà pas dans la source part avec son `/Contents`.
+    Un objet à `/Rect` qui n'est pas une annotation (numéro réemployé),
+    listé dans le `/Annots` des seules pages laissées et nommé autrement
+    par une page gardée, vaut `null` quel que soit son `/Type`.
   - Compte rendu : un signet déjà mort dans la source est compté parmi
     ceux « qui ne mènent à aucune page gardée », ce qui est exact mais ne
     dit pas qu'il l'était avant.
@@ -1260,4 +1263,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `/C` et `/NS` partent : une cellule fusionnée vide ne tient plus les
   colonnes de sa ligne pour un lecteur d'écran. Garder de `/A` les
   attributs `/O /Table` sans texte, ainsi que `/C` et `/NS`.
+- [ ] **La copie de l'action d'un signet n'a pas de test de budget**
+  (consigné le 27 décembre 2026, session v0.6.1-E, relecture du correctif
+  de la reprise). `disarm` (`ops/partial.rs`) donne à chaque signet sa
+  propre action et la débite du budget ; aucun test n'échoue si le débit
+  est retiré. Ajouter un test où de nombreux signets partagent une action
+  lourde à `/Next` et où l'extraction rend `LimitExceeded`.
 
