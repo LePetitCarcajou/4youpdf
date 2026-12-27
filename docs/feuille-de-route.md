@@ -4,8 +4,10 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 24 décembre 2026, rampe v0.6.0 close (version
-> 0.6.0, en attente du tag) ; prochain jalon : le palier v0.6.1. Ce que
+> Dernière mise à jour : 27 décembre 2026, rampe v0.6.0 close (version
+> 0.6.0, publiée le même jour) ; prochain jalon : le palier v0.6.1, puis la
+> rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre des
+> versions revu le même jour avec Martin (§ 5). Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
 > `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
 > commandes à coller : `docs/reprise-pc.md`.
@@ -122,6 +124,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 - [ ] Imprimer.
 - [ ] Naviguer : signets, liens internes, ajustement à la largeur, plein écran (signets et liens : faits en v0.6.0).
 - [ ] Remplir un formulaire et l'enregistrer.
+- [ ] Écrire du texte sur une page et y poser l'image de sa signature
+      (ajouté par Martin le 27 décembre 2026).
+- [ ] Être averti avant de modifier un PDF signé électroniquement (v0.6.1-G).
 - [x] Opérations de pages complètes depuis l'interface : fusion par plages,
       extraction, découpage, rotation, réordonnancement, suppression
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
@@ -231,10 +236,10 @@ clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est 
 backlog (vue de destination non appliquée, liste figée des seconds
 niveaux…).
 
-### v0.6.1 — Palier « modules bornés et signés » (4 sessions)
+### v0.6.1 — Palier « modules bornés et signés »
 Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
-condition du bloc C, avant la rampe « calques ». C'est le prochain jalon,
-après le tag v0.6.0. Les sessions A et B peuvent tourner dans le cloud.
+condition du bloc C. C'est le prochain jalon. Les sessions A et B peuvent
+tourner dans le cloud.
 - Session A : plafonds de forme vérifiés avant de compiler un module
   (`docs/sessions/v0.6.1-A.md`, dans le cloud).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau
@@ -243,16 +248,79 @@ après le tag v0.6.0. Les sessions A et B peuvent tourner dans le cloud.
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien
   (`docs/sessions/v0.6.1-C.md`). Faite.
-- Session F (27 décembre 2026, demandée par Martin, sur son PC) : la page
+- Session F (27 décembre 2026, sur son PC ; les sélecteurs demandés par Martin, le réseau
+  ajouté par le coordinateur) : la page
   n'a plus les sélecteurs de fichiers du navigateur, et son navigateur n'a
   plus de réseau
-  (`docs/sessions/v0.6.1-F.md`). Faite.
+  (`docs/sessions/v0.6.1-F.md`). Faite, pull request #28.
+- Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
+  qu'enregistrer un PDF signé invalide sa signature, garder les rapports
+  de plantage de WebView2 sur la machine, stabiliser les tests du rendu
+  (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
+  réseau de WebView2. Les lettres D et E sont aux sessions issues de
+  l'audit de sécurité.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
-### v0.7.0 — Rampe « calques » (2 sessions)
-Demandée par Martin le 6 décembre 2026 : cocher et décocher les calques
-d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
+### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
+Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
+austère et plus accueillante, qui reste un logiciel de travail. Il a
+approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
+ambiances (la claire par défaut, la sombre au choix), et les fait passer
+avant les calques. Sur le PC, après le tag v0.6.1.
+- Session A : couleurs claires, barre d'outils aux boutons nommés, barre
+  de sélection, grille des pages (`docs/sessions/v0.7.0-A.md`).
+- Session B : lecture d'une page, signets et vignettes, écran d'accueil
+  (`docs/sessions/v0.7.0-B.md`).
+- Session C : thème sombre, au choix de l'utilisateur
+  (`docs/sessions/v0.7.0-C.md`).
+- Clôture : `docs/sessions/v0.7.0-cloture.md`.
+- Aucune commande Tauri nouvelle ; aucun état signalé par la couleur
+  seule ; seule chose retenue par la fenêtre, le thème choisi.
+- Fin : scripts de `tools/ui_smoke/` sur un bureau Windows invisible, rien
+  de coupé à la taille d'ouverture ni à la taille minimale, captures du
+  build release comparées aux maquettes.
+
+### v0.7.1 — Palier « consolidation du visuel » (1 à 2 sessions)
+Ajouté le 27 décembre 2026, avec l'accord de Martin sur l'ordre des
+versions : aucun palier n'était prévu entre la v0.7.0 et la v0.9.0.
+- La CI lance `tools/build_ui.py` à chaque pull request : types et tests de
+  l'interface, qui ne tournent qu'au moment d'une release
+  (`docs/backlog-technique.md`, « Vérifier l'interface dans la CI »).
+- Lecteur d'écran : signets et vignettes annoncés comme des boutons.
+- Défauts de la fenêtre notés au backlog : titre sans le nom du document,
+  Échap qui ferme trop de bandeaux, fusion qui perd calques et structure
+  d'accessibilité sans le dire.
+- La charte relue promesse par promesse contre le code, comme à chaque
+  palier. Fin : grille de `docs/paliers.md`.
+
+### v0.8.0 — Rampe « confort de lecture » (1 à 2 sessions)
+- Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
+  bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
+  licence).
+- Documents récents à l'accueil, à cadrer d'abord (`docs/backlog-ui.md`) :
+  la liste reste sur la machine, s'efface et se coupe.
+- Fin : checklist manuelle ; rien de modifié dans `render.rs` hors besoin
+  démontré.
+
+### v0.9.0 — Rampe « imprimer » (à découper à son ouverture)
+Avancée du bloc B le 27 décembre 2026 : presque tout le monde imprime.
+- D'abord un ADR sur l'approche (§ 7), puis Ctrl+P et le bouton.
+- Fin : une impression réelle ou vers un fichier, comparée à la page
+  affichée ; choix des pages et de l'orientation.
+
+Un palier suit chacune de ces deux rampes si la dette le demande, et au
+plus tard la v0.9.0.
+
+### v0.10.0 et suivantes — Le texte (bloc A)
+Rechercher, sélectionner et copier. Le découpage est celui du bloc A (§ 6) :
+plus d'une rampe, chacune suivie de son palier. Les numéros suivants
+glissent d'autant.
+
+### Rampe « calques » (2 sessions), après le texte
+Demandée par Martin le 6 décembre 2026, placée après la lecture,
+l'impression et le texte le 27 décembre 2026 ; numéro donné à
+l'ouverture. Cocher et décocher les calques d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
 d'un plan de salle.
 - Noyau : lire les calques (`/OCProperties` : groupes `/OCGs`, leur nom,
   la configuration par défaut `/D` avec `/BaseState`, `/ON`, `/OFF`,
@@ -273,13 +341,6 @@ d'un plan de salle.
   (`docs/backlog-ui.md`, « Dire ce qu'une fusion ne reprend pas »).
 - Fin : tests noyau sur des fixtures à calques (dont des choix
   exclusifs) ; checklist manuelle sur un vrai plan.
-
-### v0.8.0 — Rampe « confort de lecture » (1 à 2 sessions)
-- Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
-  bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
-  licence).
-- Fin : checklist manuelle ; rien de modifié dans `render.rs` hors besoin
-  démontré.
 
 ## 6. Au-delà : les blocs jusqu'à la 1.0 (ordre indicatif)
 
@@ -304,10 +365,14 @@ dépôt : un palier à lui seul. Depuis v0.5.1, la copie de PDFium vit dans
 le processus de rendu.
 
 **Bloc B — Interagir avec le document**
-1. Impression (approche à décider par un ADR).
+1. Impression : avancée en v0.9.0 (§ 5).
 2. Annotations de balisage : surligner, souligner, barrer, note
    (ISO 32000-2, 12.5.6).
 3. Remplir un formulaire AcroForm et l'enregistrer.
+   - Écrire du texte n'importe où sur une page, pour un formulaire sans
+     champs, comme un papier scanné.
+   - Poser l'image de sa signature manuscrite. Ce n'est pas une signature
+     électronique, et l'interface le dit. L'image reste sur la machine.
 4. Protéger par mot de passe (chiffrement AES-256 à l'écriture).
 5. Enregistrement atomique garanti : acquis au palier v0.5.1.
 

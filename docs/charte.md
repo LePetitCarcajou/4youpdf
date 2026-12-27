@@ -41,9 +41,8 @@ v0.6.0).
 - Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
   pas de réseau.
 - Un script de la page ne peut charger aucune ressource ni ouvrir aucune
-  connexion par le navigateur intégré
-  hors de l'application : la politique de sécurité du contenu (ADR 0007) en
-  refuse une partie, et depuis le 27 décembre 2026 (session v0.6.1-F) le
+  connexion hors de l'application par le navigateur intégré : la politique
+  de sécurité du contenu (ADR 0007) en refuse une partie, et depuis le 27 décembre 2026 (session v0.6.1-F) le
   navigateur ne lui trouve plus aucun hôte et WebRTC n'émet plus
   (`BROWSER_ARGUMENTS`). `tools/ui_smoke/navigation.py` essaie dix chemins
   depuis un script de la page, dans la fenêtre réelle, sous Windows.
@@ -72,15 +71,21 @@ v0.6.0).
   lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
   `navigation.py` le vérifie dans la fenêtre réelle.
 
-**Manque** (il y faudrait un script dans la page ; un PDF ne peut pas en
-faire exécuter)
-- Un script de la page pourrait lire ou écrire sur un partage réseau
+**Manque**
+- WebView2, le composant de Windows qui affiche la fenêtre, parle à
+  Microsoft pour son propre compte. D'après Microsoft
+  (<https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy>,
+  lu le 27 décembre 2026 ; rien n'a été mesuré ici), il envoie toujours un
+  minimum de données techniques, qu'aucune application ne peut couper, et,
+  s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
+  bout du document affiché. Couper cet envoi : session v0.6.1-G
+  (`docs/sessions/v0.6.1-G.md`).
+- Un script glissé dans la page (un PDF ne peut pas en faire exécuter)
+  pourrait lire ou écrire sur un partage réseau
   (`\\hôte\…`) par les commandes de l'application, qui acceptent tout chemin
   (`docs/backlog-technique.md`, « Les commandes acceptent un chemin que
   l'utilisateur n'a pas choisi »).
-- Ce que WebView2 envoie de lui-même n'est pas mesuré ici : session
-  v0.6.1-G.
-- La page pourrait ouvrir l'aperçu d'impression, qui propose d'enregistrer
+- Un tel script pourrait aussi ouvrir l'aperçu d'impression, qui propose d'enregistrer
   en PDF, et la boîte de lecture d'un champ `<input type="file">` ; rien
   n'est lu ni écrit sans que l'utilisateur choisisse
   (`docs/backlog-technique.md`, « Boîtes du navigateur que la page peut
@@ -156,6 +161,11 @@ fermée qui ne voit que ce que l'hôte lui donne.
 **Manque**
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
   PDF/UA au bloc D.
+- Enregistrer un PDF signé électroniquement rend sa signature invalide,
+  sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
+  Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
+- Une fusion perd les calques et la structure d'accessibilité des fichiers
+  ajoutés, sans le dire (`docs/backlog-ui.md`) : palier v0.7.1.
 - Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.
 - Réécriture sans perte de tout le corpus rendue bloquante en CI : critère
   de la 1.0.
