@@ -41,7 +41,8 @@ v0.6.0).
 - Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
   pas de réseau.
 - La fenêtre ne peut charger aucune ressource ni ouvrir aucune connexion
-  hors de l'application (politique de sécurité du contenu, ADR 0007).
+  web (`fetch`, WebSocket…) hors de l'application (politique de sécurité du
+  contenu, ADR 0007) ; WebRTC lui échappe, voir « Manque ».
 - Depuis le 10 décembre 2026, deux vérifications de la CI :
   `cargo deny check` refuse tout client HTTP, TLS ou WebSocket et les
   sockets de Tokio dans les dépendances des plateformes de bureau
@@ -62,14 +63,21 @@ v0.6.0).
   refuse tout téléchargement (`on_download`). Ce que ce contrôle ne voit
   pas : `docs/backlog-technique.md`, « Limites du contrôle d'un
   `mailto:` ».
+- Depuis le même jour (session v0.6.1-D), la page n'a plus
+  `showSaveFilePicker`, `showOpenFilePicker` ni `showDirectoryPicker`, par
+  lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
+  `navigation.py` le vérifie dans la fenêtre réelle.
 
-**Manque**
-- Un script de la page pourrait ouvrir le sélecteur de fichiers du
-  navigateur (`showSaveFilePicker`, `showOpenFilePicker`,
-  `showDirectoryPicker`) sans passer par le côté Rust ; rien n'est lu ni
-  écrit sans que l'utilisateur choisisse un fichier ou un dossier, rien ne quitte la machine, et un PDF ne peut pas le déclencher
-  (`docs/backlog-technique.md`, « La page peut ouvrir les sélecteurs de
-  fichiers du navigateur »).
+**Manque** (il y faudrait un script dans la page ; un PDF ne peut pas en
+faire exécuter)
+- La page pourrait émettre sur le réseau par WebRTC, que la politique de
+  sécurité du contenu n'arrête pas (`docs/backlog-technique.md`, « La page
+  peut émettre sur le réseau par WebRTC »).
+- La page pourrait ouvrir l'aperçu d'impression, qui propose d'enregistrer
+  en PDF, et la boîte de lecture d'un champ `<input type="file">` ; rien
+  n'est lu ni écrit sans que l'utilisateur choisisse
+  (`docs/backlog-technique.md`, « Boîtes du navigateur que la page peut
+  encore ouvrir »).
 
 **Hors du logiciel livré** : les scripts de développement
 `tools/fetch_*.py` téléchargent le corpus de test, PDFium, les outils de

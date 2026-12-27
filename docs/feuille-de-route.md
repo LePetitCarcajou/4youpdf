@@ -231,7 +231,7 @@ clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est 
 backlog (vue de destination non appliquée, liste figée des seconds
 niveaux…).
 
-### v0.6.1 — Palier « modules bornés et signés » (3 sessions)
+### v0.6.1 — Palier « modules bornés et signés » (4 sessions)
 Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
 condition du bloc C, avant la rampe « calques ». C'est le prochain jalon,
 après le tag v0.6.0. Les sessions A et B peuvent tourner dans le cloud.
@@ -243,6 +243,9 @@ après le tag v0.6.0. Les sessions A et B peuvent tourner dans le cloud.
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien
   (`docs/sessions/v0.6.1-C.md`). Faite.
+- Session D (27 décembre 2026, demandée par Martin, sur son PC) : la page
+  n'a plus les sélecteurs de fichiers du navigateur
+  (`docs/sessions/v0.6.1-D.md`). Faite.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 

@@ -784,18 +784,47 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   Complété le 27 décembre 2026 (session v0.6.1-C, relecteur) : le palier
   compte trois sessions ; la reprise doit citer v0.6.1-C, faite sur le PC,
   et les briefs `v0.6.1-A.md` et `v0.6.1-B.md` disent encore « session 1
-  sur 2 » et « 2 sur 2 ».
-- [ ] **La page peut ouvrir les sélecteurs de fichiers du navigateur**
-  (consigné le 27 décembre 2026, session v0.6.1-C, testeur). Un script de
-  la page peut appeler `showSaveFilePicker`, `showOpenFilePicker` ou
-  `showDirectoryPicker` : une boîte native s'ouvre et le fichier choisi est
-  écrit sans commande Rust. `on_download` ne les voit pas. Pas atteignable
-  depuis un PDF (il faut du script dans la page), et la CSP garde tout sur
-  la machine. Remède à trancher : couper la fonction de WebView2 par ses
-  arguments (`--disable-features=FileSystemAccessAPI`, à vérifier, sans
-  casser `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` dont se servent les
-  scripts), avec dans `navigation.py` un contrôle que ces fonctions
-  n'existent pas dans la page.
+  sur 2 » et « 2 sur 2 ». Complété le même jour (session v0.6.1-D) : le
+  palier en compte quatre, citer aussi v0.6.1-D, faite sur le PC.
+- [x] **La page peut ouvrir les sélecteurs de fichiers du navigateur**
+  (consigné le 27 décembre 2026, session v0.6.1-C, testeur). Fait le même
+  jour, session v0.6.1-D : `BROWSER_ARGUMENTS` (`app/src/main.rs`) coupe
+  `FileSystemAccessLocal`, et `navigation.py` vérifie que ces fonctions
+  n'existent plus dans la page. `--disable-features=FileSystemAccessAPI`,
+  envisagé ici, ne change rien (mesuré).
+- [ ] **La page peut émettre sur le réseau par WebRTC** (consigné le
+  27 décembre 2026, session v0.6.1-D, relecteur, puis mesuré). Un script de
+  la page crée un `RTCPeerConnection` avec un serveur STUN : le paquet part
+  (reçu sur la boucle locale), `connect-src` ne le régit pas. Contredit la
+  promesse 2 de la charte pour du code glissé dans la page ; un PDF ne peut
+  pas le déclencher. À traiter en premier : retirer `RTCPeerConnection` de
+  la page et de ses cadres, chercher les autres chemins (WebTransport,
+  préconnexion, DNS), ajouter la mesure à `navigation.py` et compléter
+  l'ADR 0006 (« Vérification »), qui compte sur la CSP sans citer WebRTC.
+- [ ] **Boîtes du navigateur que la page peut encore ouvrir** (consigné le
+  27 décembre 2026, session v0.6.1-D, testeur). `window.print()` ouvre
+  l'aperçu d'impression, qui propose « Enregistrer au format PDF », et un
+  clic de script sur `<input type="file">` la boîte de lecture. L'utilisateur
+  choisit toujours, et un PDF ne peut pas les déclencher. Avec le remède,
+  vérifier dans `navigation.py` qu'aucune cible `edge://print` n'apparaît.
+- [ ] **Deux copies aux arguments WebView2 différents sur le même profil :
+  la seconde n'affiche rien** (consigné le 27 décembre 2026, session
+  v0.6.1-D). WebView2 refuse un profil déjà ouvert avec d'autres arguments :
+  le programme tourne sans fenêtre ni message. Mesuré entre un build d'avant
+  et d'après `BROWSER_ARGUMENTS` ; deux copies du même build s'ouvrent.
+  Le modèle d'installeur de Tauri demande de fermer l'ancienne
+  (`CheckIfAppIsRunning`, lu, non essayé) et une copie portable a son profil.
+  Restent, à côté d'une version installée ouverte, un build de
+  développement et une copie portable sans dossier `data/` accessible en
+  écriture (support en lecture seule, lancement depuis le zip). Au minimum,
+  un message comme celui de WebView2 manquant ; il couvrirait aussi une
+  fenêtre absente vue une fois par le testeur après une copie tuée, non
+  reproduite en six essais.
+- [ ] **Rien n'avertit quand wry change ses arguments par défaut** (consigné
+  le 27 décembre 2026, session v0.6.1-D, relecteur). `BROWSER_ARGUMENTS`
+  (`app/src/main.rs`) recopie le `--disable-features` de wry 0.55.1 et son
+  test compare la constante à elle-même. Un test qui lit la version de wry
+  dans `Cargo.lock` et échoue quand elle change obligerait à comparer.
 - [ ] **Limites du contrôle d'un `mailto:`** (consigné le 27 décembre 2026,
   session v0.6.1-C, testeur). `mail_parameters` (`app/src/links.rs`) cherche
   `attach` à chaque niveau de décodage, mais sa liste de paramètres admis ne
@@ -812,7 +841,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   lancé à la main, verrait disparaître le `.on_download(|_, _| false)`
   d'`open_main_window` (`app/src/main.rs`). Un test qui lit la source, comme
   celui qui garde l'absence d'`open_devtools(`, le tiendrait à chaque
-  `cargo test`.
+  `cargo test`. Complété le même jour (session v0.6.1-D, testeur et
+  relecteur) : même trou pour `.additional_browser_args(BROWSER_ARGUMENTS)`,
+  que seuls clippy (constante inutilisée) et `navigation.py` verraient
+  disparaître.
 - [ ] **Les scripts de `tools/ui_smoke/` prennent le clavier** (consigné le
   27 décembre 2026, session v0.6.1-C, Martin). Chaque lancement ouvre la
   vraie fenêtre au premier plan et gêne qui travaille sur le PC. Lancés sur
