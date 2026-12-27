@@ -187,7 +187,9 @@ git push origin v0.6.0
   jamais le mettre dans le dépôt ni l'envoyer à qui que ce soit. Seul le
   fichier `4youpdf.pub` (la clé publique) ira dans le code, par une
   petite session.
-- Puis la rampe v0.7.0 (calques), dont les briefs restent à écrire.
+- Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
+  puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). Les calques
+  deviennent la v0.8.0 ; leurs briefs restent à écrire.
 
 ## Si quelque chose bloque
 
