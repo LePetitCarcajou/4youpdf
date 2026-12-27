@@ -1050,3 +1050,26 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   de 131, annoncés « Fresh », à partir d'une copie de la session précédente.
   Remède : donner à chaque copie son propre `CARGO_TARGET_DIR`, et l'écrire
   dans la consigne du testeur.
+- [ ] **Sous Linux, un test du rendu échoue dès que PDFium est là**
+  (consigné le 27 décembre 2026, étude Linux et macOS ; reproduit quatre fois
+  sur `239dfbf`, Ubuntu 24.04). `an_encrypted_document_is_drawn_again_after_a_restart`
+  (`app/tests/render_worker.rs`) attend que `kill -0` ne voie plus le
+  travailleur tué ; il reste un « zombie » jusqu'à la demande suivante, qui
+  le relève. La CI ne le voit pas, faute de PDFium. À faire avant de lui en
+  donner : que `alive` tienne un zombie pour mort.
+- [ ] **Hors de Windows, un lien web ne s'ouvre pas** (consigné le
+  27 décembre 2026, étude Linux et macOS). `open_in_browser`
+  (`app/src/main.rs`) y refuse toujours. À décider avant de livrer Linux ou
+  macOS : `tauri-plugin-opener` amène sous Linux un client D-Bus visé par
+  RUSTSEC-2026-0724, ignoré dans `deny.toml` parce qu'aucun build ne le
+  compile ; l'employer rendrait cette raison fausse.
+- [ ] **Les scripts de `tools/ui_smoke/` ne pilotent que Windows** (consigné
+  le 27 décembre 2026, étude Linux et macOS). Ils passent par le port de
+  débogage de WebView2. À trouver avant de livrer Linux ou macOS : un autre
+  moyen de piloter la fenêtre.
+- [ ] **Avant de livrer macOS : touche Cmd, et processus de rendu orphelin**
+  (consigné le 27 décembre 2026, étude Linux et macOS, à la lecture du
+  code). Le zoom au clavier (`zoom.ts`) et la sélection multiple
+  (`main.ts`) ne lisent que `ctrlKey`. Et comme sous Linux, rien n'arrête
+  un travailleur en plein dessin quand la fenêtre meurt : seul le Job de
+  Windows le fait.

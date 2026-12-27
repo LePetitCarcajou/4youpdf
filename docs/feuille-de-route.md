@@ -154,9 +154,10 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 
 **Distribution — ressembler à VLC**
 - [ ] Installeur Windows signé (piste : SignPath Foundation, gratuit pour le
-      libre) ; paquet Linux (Flatpak ou AppImage).
-- [ ] Distribution par un gestionnaire de paquets (winget, Flathub) qui
-      porte les mises à jour, puisque le cœur n'a pas de réseau.
+      libre) ; paquets Linux (AppImage et `.deb`).
+- [ ] Distribution par un gestionnaire de paquets qui porte les mises à
+      jour, puisque le cœur n'a pas de réseau : winget. Flathub est
+      souhaité, sans que la 1.0 en dépende (`docs/etude-linux-macos.md`).
 - [ ] Interface en français et en anglais ; entièrement utilisable au
       clavier ; testée avec un lecteur d'écran.
 - [ ] Peut devenir le lecteur PDF par défaut ; écran « À propos » avec
@@ -166,7 +167,8 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 **Explicitement repoussé en 1.x** : conformité PDF/X, PDF/E, PDF/VT et
 correction assistée, signature PAdES (signer, pas seulement valider), OCR,
 rédaction irréversible, filigrane et numérotation des pages, macOS (sauf
-décision contraire, voir § 7), bascule éventuelle vers hayro.
+décision contraire, voir § 7), téléphone (écarté par Martin le 27 décembre
+2026), bascule éventuelle vers hayro.
 
 ## 5. Les prochains jalons (horizon détaillé)
 
@@ -340,13 +342,20 @@ le processus de rendu.
 2. Rapport de conformité PDF/UA.
 3. Validation des signatures PAdES (hors ligne, et dit comme tel).
 
-**Bloc E — Distribution**
+**Bloc E — Distribution** *(Linux et macOS : `docs/etude-linux-macos.md`)*
 1. Installeur Windows signé.
-2. Paquet Linux.
-3. winget / Flathub.
-4. Traduction anglaise de l'interface ; accessibilité clavier et lecteur
+2. Linux, la fenêtre (1 session) : processus de rendu arrêté avec elle,
+   gardien de la mémoire complété, liens web ouverts, PDFium en CI.
+3. Linux, les paquets (1 session) : AppImage et `.deb`.
+4. macOS, la fenêtre (1 session, si oui au § 7) : plafond de mémoire,
+   processus de rendu arrêté avec elle, liens web, touche Cmd, ouverture
+   depuis le Finder.
+5. macOS, le paquet (1 session, si oui au § 7) : `.dmg` signé et
+   notarisé, hors du Mac App Store, puis Homebrew.
+6. winget ; Flathub à part, son dossier devant être écrit par un humain.
+7. Traduction anglaise de l'interface ; accessibilité clavier et lecteur
    d'écran ; association comme lecteur par défaut.
-5. Documentation utilisateur.
+8. Documentation utilisateur.
 
 **1.0.0-rc — Palier de sortie**
 - Gel des fonctionnalités ; tous les critères du § 4 cochés ; revue de
@@ -357,7 +366,7 @@ le processus de rendu.
 
 | Question | Options | Quand trancher |
 |---|---|---|
-| macOS pour la 1.0 ? | Oui (signature Apple payante, 99 $/an) ou 1.x | Avant le bloc E |
+| macOS pour la 1.0 ? | Recommandé : oui, en `.dmg` signé hors du Mac App Store (99 $/an ; `docs/etude-linux-macos.md`) ; ou 1.x | Avant le bloc E |
 | OCR en 1.0 ou 1.x ? | Proposé : 1.x (dépend du bloc A et des modules natifs) | Après le bloc A |
 | PAdES : signer en 1.0 ? | Proposé : valider seulement en 1.0, signer en 1.x | Avant le bloc D |
 | Impression | Rendu PDFium vers l'impression du système, ou autre | ADR au début du bloc B |
