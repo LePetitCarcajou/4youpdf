@@ -10,9 +10,11 @@ Node.
   interface logic, which need no DOM (tools/build_ui.py).
 
 esbuild and tsgo come from the npm registry as platform packages that hold a
-single executable; QuickJS-ng from its GitHub release, checked against the
-SHA-256 pinned below. They land in app/.tools/ (ignored by Git) with their
-licences. Versions are pinned below; run again after changing them.
+single executable; QuickJS-ng from its GitHub release. Each download is
+checked against the SHA-256 pinned below before anything of it is unpacked:
+an archive that changed on the registry stops the script. They land in
+app/.tools/ (ignored by Git) with their licences. Versions are pinned below;
+bump a version and its SHA-256 together, deliberately.
 """
 
 import hashlib
@@ -26,6 +28,22 @@ import urllib.request
 ESBUILD_VERSION = "0.28.2"
 TSGO_VERSION = "7.0.0-dev.20260707.2"
 QUICKJS_VERSION = "0.16.2"
+# SHA-256 of the npm archives of those versions, as downloaded when they
+# were pinned; each matched the `dist.integrity` the registry publishes.
+NPM_SHA256 = {
+    "win32-x64-0.28.2.tgz": "7286c3611b6f1f4c4d9ec90adcbc478407ff0d28ead96567f361d53e67613e19",
+    "win32-arm64-0.28.2.tgz": "b3cffeaa165134f7da679c8619266953afd5f41641a254615a57e757f67c7336",
+    "linux-x64-0.28.2.tgz": "9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6",
+    "linux-arm64-0.28.2.tgz": "a96dbfa41d3ef5dbd1ef22b1c10d5187be9267e86093a870f06402a7ec931596",
+    "darwin-x64-0.28.2.tgz": "abb6a7a895aaf2cc0df36fecc3bf0042479ffec51a643a056d54e9109f27db55",
+    "darwin-arm64-0.28.2.tgz": "1980cde09749094452b20d36ff267585ccb3f72749c7bc97291cd9996ccf5a2a",
+    "native-preview-win32-x64-7.0.0-dev.20260707.2.tgz": "d46d4a1c2990f81c92953eddcbb66ca38c6532d30ca6b96769888e2e453afe56",
+    "native-preview-win32-arm64-7.0.0-dev.20260707.2.tgz": "def601bf4a9ec3fcda5d943a7a8635069355e09c5dfe9b8e4228c825ed5fd1f7",
+    "native-preview-linux-x64-7.0.0-dev.20260707.2.tgz": "5e6ee1052190526ae0ac277b2fb52ba0c7e880619201493bd5342976a0b33eb6",
+    "native-preview-linux-arm64-7.0.0-dev.20260707.2.tgz": "ebd9e2f6d7483151ad856faefac5d796de65bda5bdbcbda4cabc3e911910b638",
+    "native-preview-darwin-x64-7.0.0-dev.20260707.2.tgz": "caa4135832fa9d6b321d7c6d48b8726054af3e3cdda5de461c43f33d49f1dfd4",
+    "native-preview-darwin-arm64-7.0.0-dev.20260707.2.tgz": "a6d0b46d71358db2d602324c553366a58fa1d031f5dfa12c09a35b6be17fe503",
+}
 # SHA-256 of the executables of the QuickJS-ng release, as published with it.
 QUICKJS_SHA256 = {
     "qjs-windows-x86_64.exe": "7b27412de844403545bd151fbe49191b4d5b91a9e15b5db7c863fea54639a82b",
@@ -52,9 +70,17 @@ def platform_suffix():
 
 def download(package, version):
     name = package.split("/")[1]
-    url = f"https://registry.npmjs.org/{package}/-/{name}-{version}.tgz"
+    archive = f"{name}-{version}.tgz"
+    url = f"https://registry.npmjs.org/{package}/-/{archive}"
     print(f"{package} {version}: {url}")
-    return urllib.request.urlopen(url, timeout=300).read()
+    expected = NPM_SHA256.get(archive)
+    if expected is None:
+        sys.exit(f"{archive}: no SHA-256 pinned in NPM_SHA256")
+    data = urllib.request.urlopen(url, timeout=300).read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != expected:
+        sys.exit(f"{archive}: SHA-256 {digest}, expected {expected}")
+    return data
 
 
 def fetch_esbuild(suffix, exe):
