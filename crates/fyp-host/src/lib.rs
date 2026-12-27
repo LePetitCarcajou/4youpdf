@@ -2,7 +2,10 @@
 //!
 //! - [`discover`] finds `*/manifest.toml` and validates each manifest
 //!   before any code is read.
-//! - [`Host::load`] refuses a `module.wasm` whose shape could cost too much
+//! - [`Host::load`] refuses a module that the key of the project did not
+//!   sign, unless its caller asked for the developer mode
+//!   ([`Host::accept_unsigned`]).
+//! - It refuses a `module.wasm` whose shape could cost too much
 //!   to compile, compiles it and links it against the few WASI functions
 //!   the host implements itself; every other import becomes a trap naming
 //!   it.
@@ -19,6 +22,7 @@ mod budget;
 mod inert;
 mod sandbox;
 mod shape;
+mod signature;
 mod wasi;
 
 #[cfg(feature = "fuzzing")]
@@ -27,6 +31,7 @@ pub use wasi::fuzzing;
 
 pub use fyp_plugin_api::exchange::ParamValue;
 pub use sandbox::{revalidate, Host, HostLimits, LoadedModule, RunOutput, MODULE_FILE};
+pub use signature::{SignatureProblem, SIGNATURE_FILE};
 
 use fyp_plugin_api::{Manifest, ManifestError};
 use std::fs::File;
@@ -37,17 +42,16 @@ use std::path::{Path, PathBuf};
 /// else is checked: a real manifest is a few KiB.
 pub const MAX_MANIFEST_BYTES: u64 = 1 << 20;
 
-/// A module found on disk whose manifest passed static validation.
+/// A module found on disk whose manifest passed static validation. Nothing
+/// says yet who made it: its identifier is only what it calls itself, until
+/// [`Host::load`] or [`DiscoveredModule::check_signature`] has checked its
+/// signature.
 #[derive(Debug, Clone)]
 pub struct DiscoveredModule {
     /// Directory containing `manifest.toml`.
     pub dir: PathBuf,
     /// Parsed manifest.
     pub manifest: Manifest,
-    /// What the caller of [`discover`] said about the directory. Nothing
-    /// is verified: modules are not signed yet (ADR 0003, « Limites
-    /// connues »), and [`Host::load`] treats every module the same.
-    pub trusted: bool,
 }
 
 /// Errors while discovering, loading or running a module. None of them
@@ -82,6 +86,16 @@ pub enum HostError {
         id: String,
         /// Directories of the modules declaring it.
         dirs: Vec<PathBuf>,
+    },
+    /// The key of the project did not sign the module, and the host is not
+    /// in developer mode ([`Host::accept_unsigned`]). None of its code was
+    /// compiled.
+    #[error("module {module} refused: {problem}")]
+    Unsigned {
+        /// Identifier the module gives itself.
+        module: String,
+        /// Why it does not count as signed.
+        problem: SignatureProblem,
     },
     /// The WebAssembly engine could not be configured.
     #[error("cannot start the WebAssembly engine: {0}")]
@@ -291,7 +305,10 @@ fn stderr_suffix(diagnostics: &str) -> String {
 /// Identifiers are unique in the result: modules sharing one are all
 /// refused ([`HostError::DuplicateId`]). A caller combining several roots
 /// must check the same across them.
-pub fn discover(root: &Path, trusted: bool) -> (Vec<DiscoveredModule>, Vec<HostError>) {
+///
+/// Signatures are not checked here: an unsigned module is found like any
+/// other, and refused by [`Host::load`].
+pub fn discover(root: &Path) -> (Vec<DiscoveredModule>, Vec<HostError>) {
     let mut ok = Vec::new();
     let mut errors = Vec::new();
     let entries = match std::fs::read_dir(root) {
@@ -318,7 +335,7 @@ pub fn discover(root: &Path, trusted: bool) -> (Vec<DiscoveredModule>, Vec<HostE
             }
         };
         let manifest = match Manifest::from_toml(&text)
-            .and_then(|m| m.validate(trusted).map(|()| m))
+            .and_then(|m| m.validate(false).map(|()| m))
             .and_then(|m| inert::check_manifest(&m).map(|()| m))
         {
             Ok(m) => m,
@@ -330,11 +347,7 @@ pub fn discover(root: &Path, trusted: bool) -> (Vec<DiscoveredModule>, Vec<HostE
                 continue;
             }
         };
-        ok.push(DiscoveredModule {
-            dir,
-            manifest,
-            trusted,
-        });
+        ok.push(DiscoveredModule { dir, manifest });
     }
     ok.sort_by(|a, b| a.manifest.id.cmp(&b.manifest.id).then(a.dir.cmp(&b.dir)));
     let mut unique: Vec<DiscoveredModule> = Vec::with_capacity(ok.len());
@@ -357,7 +370,7 @@ pub fn discover(root: &Path, trusted: bool) -> (Vec<DiscoveredModule>, Vec<HostE
     (unique, errors)
 }
 
-/// `manifest.toml`, refused past [`MAX_MANIFEST_BYTES`] without reading on.
+/// The text of `manifest.toml`, refused past [`MAX_MANIFEST_BYTES`] without reading on.
 fn read_manifest(path: &Path) -> Result<String, HostError> {
     let io = |source| HostError::Io {
         path: path.to_path_buf(),
@@ -390,7 +403,7 @@ mod tests {
     #[test]
     fn discovers_in_repo_plugins() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        let (found, errors) = discover(&root, true);
+        let (found, errors) = discover(&root);
         assert!(errors.is_empty(), "{errors:?}");
         assert!(found
             .iter()

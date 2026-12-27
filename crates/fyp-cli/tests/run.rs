@@ -32,9 +32,10 @@ fn run_merge_goes_through_the_wasm_module() {
     let output = dir.join("fusion.pdf");
     let a = root.join("tests/fixtures/minimal.pdf");
     let b = root.join("tests/fixtures/objstm.pdf");
+    // The module just built is not signed by the project: developer mode.
     let result = Command::new(env!("CARGO_BIN_EXE_fyp"))
         .current_dir(&root)
-        .args(["run", "merge"])
+        .args(["run", "merge", "--allow-unsigned"])
         .arg(&a)
         .arg(&b)
         .arg("-o")
@@ -79,9 +80,9 @@ fn install(root: &Path, name: &str, manifest: &str) {
     std::fs::write(dir.join("module.wasm"), idle).unwrap();
 }
 
-/// `fyp run merge` on two fixtures with the modules of `modules`: whether
-/// it succeeded, and its standard error.
-fn run_with_modules(modules: &Path, output: &Path) -> (bool, String) {
+/// `fyp run merge` on two fixtures with the modules of `modules` and the
+/// other `options`: whether it succeeded, and its standard error.
+fn run_with_modules(modules: &Path, output: &Path, options: &[&str]) -> (bool, String) {
     let a = root().join("tests/fixtures/minimal.pdf");
     let result = Command::new(env!("CARGO_BIN_EXE_fyp"))
         .args(["run", "merge"])
@@ -91,6 +92,7 @@ fn run_with_modules(modules: &Path, output: &Path) -> (bool, String) {
         .arg(output)
         .arg("--modules")
         .arg(modules)
+        .args(options)
         .output()
         .unwrap();
     (
@@ -120,7 +122,7 @@ fn host_refusals_say_what_is_wrong_and_what_to_change() {
     assert!(greedy_manifest.contains("86400000"), "{merge}");
     let greedy = dir.join("greedy");
     install(&greedy, "greedy", &greedy_manifest);
-    let (ok, stderr) = run_with_modules(&greedy, &output);
+    let (ok, stderr) = run_with_modules(&greedy, &output, &["--allow-unsigned"]);
     assert!(!ok);
     shown(
         &stderr,
@@ -138,12 +140,58 @@ fn host_refusals_say_what_is_wrong_and_what_to_change() {
     let twins = dir.join("twins");
     install(&twins, "twin-a", &twin);
     install(&twins, "twin-b", &twin);
-    let (ok, stderr) = run_with_modules(&twins, &output);
+    let (ok, stderr) = run_with_modules(&twins, &output, &["--allow-unsigned"]);
     assert!(!ok);
     shown(
         &stderr,
         &["org.example.twin", "twin-a", "twin-b", "aucun n'est chargé"],
     );
     assert!(!output.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn an_unsigned_module_needs_the_developer_mode_which_says_so() {
+    let dir = std::env::temp_dir().join(format!("fyp-run-unsigned-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let merge = std::fs::read_to_string(root().join("plugins/merge/manifest.toml")).unwrap();
+    // The identifier of the merge module, on code that is not its own.
+    install(&dir, "impostor", &merge);
+    let output = dir.join("out.pdf");
+
+    let (ok, stderr) = run_with_modules(&dir, &output, &[]);
+    assert!(!ok);
+    for part in [
+        "org.fouryoupdf.merge",
+        "n'est pas signé par le projet 4YouPDF",
+        "Rien n'a été exécuté",
+        "--allow-unsigned",
+    ] {
+        assert!(stderr.contains(part), "{part:?} missing from:\n{stderr}");
+    }
+
+    // In developer mode it runs, after a warning; this one answers nothing.
+    let (ok, stderr) = run_with_modules(&dir, &output, &["--allow-unsigned"]);
+    assert!(!ok);
+    for part in ["ATTENTION", "mode développeur", "ended without writing"] {
+        assert!(stderr.contains(part), "{part:?} missing from:\n{stderr}");
+    }
+    assert!(!output.exists());
+
+    let listed = || {
+        let listed = Command::new(env!("CARGO_BIN_EXE_fyp"))
+            .arg("modules")
+            .arg(&dir)
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&listed.stdout).into_owned()
+    };
+    assert!(listed().contains("non signé"), "{}", listed());
+    // Each file at fault is named as itself.
+    let signature = dir.join("impostor/module.minisig");
+    std::fs::create_dir(&signature).unwrap();
+    assert!(listed().contains("signature illisible"), "{}", listed());
+    std::fs::remove_file(dir.join("impostor/module.wasm")).unwrap();
+    assert!(listed().contains("module.wasm illisible"), "{}", listed());
     let _ = std::fs::remove_dir_all(&dir);
 }

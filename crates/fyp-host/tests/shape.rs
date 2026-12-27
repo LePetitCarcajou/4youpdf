@@ -237,14 +237,18 @@ fn body_of(size: usize) -> Vec<u8> {
 }
 
 fn load(wasm: &[u8]) -> Result<(), HostError> {
-    Host::new().unwrap().load_bytes(manifest(), wasm).map(drop)
+    Host::new()
+        .unwrap()
+        .accept_unsigned()
+        .load_bytes(manifest(), wasm)
+        .map(drop)
 }
 
 /// Loads `wasm`, which must be refused before compilation, and returns the
 /// ceiling it is past. The walk is measured on an optimized build, as the
 /// host ships; a debug build only checks that nothing is compiled.
 fn refusal(wasm: &[u8]) -> (&'static str, u64, u64) {
-    let host = Host::new().unwrap();
+    let host = Host::new().unwrap().accept_unsigned();
     let started = Instant::now();
     let result = host.load_bytes(manifest(), wasm);
     let elapsed = started.elapsed();
@@ -753,7 +757,10 @@ fn the_size_of_a_module_is_bounded() {
         wasm
     };
     load(&padded(8 << 20)).unwrap();
-    let (host, past) = (Host::new().unwrap(), padded((8 << 20) + 1));
+    let (host, past) = (
+        Host::new().unwrap().accept_unsigned(),
+        padded((8 << 20) + 1),
+    );
     let started = Instant::now();
     let refused = host.load_bytes(manifest(), &past).unwrap_err();
     assert!(started.elapsed() < Duration::from_millis(100));
@@ -818,7 +825,7 @@ fn the_hostile_modules_of_the_adr_are_refused() {
             dead(100_000),
         ),
     ];
-    let host = Host::new().unwrap();
+    let host = Host::new().unwrap().accept_unsigned();
     for (name, expected, wasm) in hostile {
         let started = Instant::now();
         let result = host.load_bytes(manifest(), &wasm);
@@ -856,7 +863,7 @@ fn a_damaged_module_is_an_error_not_a_panic() {
     }
     .encode();
     load(&wasm).unwrap();
-    let host = Host::new().unwrap();
+    let host = Host::new().unwrap().accept_unsigned();
     for len in 0..wasm.len() {
         // A module that stops between two sections may still be valid, but
         // not a command.

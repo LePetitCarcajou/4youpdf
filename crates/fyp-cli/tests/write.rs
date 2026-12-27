@@ -136,7 +136,15 @@ fn every_writing_command_refuses_an_existing_file_without_force() {
     if modules_built() {
         refuses_then_replaces(
             "run merge",
-            &[p("run"), p("merge"), &minimal, &mixed, p("-o"), &out],
+            &[
+                p("run"),
+                p("merge"),
+                p("--allow-unsigned"),
+                &minimal,
+                &mixed,
+                p("-o"),
+                &out,
+            ],
             &out,
         );
     }
