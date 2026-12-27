@@ -457,7 +457,8 @@ avec une erreur nette hors limites.
 
 Pertes connues, par construction de cette première version : à la fusion,
 seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
-`/OCProperties` et les préférences d'affichage du premier document sont
+`/OCProperties`, les pièces jointes du catalogue (`/Names
+/EmbeddedFiles`) et les préférences d'affichage du premier document sont
 conservés (pages, ressources, annotations, signets, destinations nommées et
 champs des autres le sont). L'arbre des structures d'un document extrait
 garde des entrées `/Pg null` pour les pages supprimées. Une page demandée

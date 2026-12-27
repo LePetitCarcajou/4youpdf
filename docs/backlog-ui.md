@@ -327,6 +327,35 @@ la liste une fois fait.
   préférences d'affichage n'en valent pas un. Le côté Rust peut le savoir
   sans toucher au noyau (`Document::catalog`) au moment où le sélecteur
   compte les pages.
+- [ ] **Une fusion perd les pièces jointes des fichiers ajoutés** (consigné
+  le 27 décembre 2026, en comparant la norme au projet ; palier v0.7.1).
+  Vérifié avec `fyp merge` sur deux fichiers ayant chacun une pièce
+  jointe : seule celle du premier reste, sans avertissement. La fenêtre
+  passe par la même fonction, `ops::merge_selected`, qui ne garde que
+  l'arbre `/Names /EmbeddedFiles` du premier catalogue (ISO 32000-2, 7.7.4
+  et 7.11.4). Extraction et `fyp rewrite` les gardent. À faire : reprendre
+  l'arbre de chaque fichier, comme `/Dests`, sans qu'un nom en double en
+  écrase un autre ; regarder aussi `/AF` au catalogue (14.13).
+- [ ] **Voir et enregistrer les pièces jointes** (consigné le 27 décembre
+  2026 ; rampe v0.9.0). Rien ne les montre. Une facture Factur-X est un PDF
+  qui porte ses données en pièce jointe. Une pièce jointe peut être
+  dangereuse : 4YouPDF ne l'ouvre et ne la lance jamais, l'enregistre
+  seulement sur demande, nettoie le nom proposé et borne la taille décodée.
+  À couvrir : `/EmbeddedFiles` (7.11.4), les annotations de fichier joint
+  (12.5.6.15) et les fichiers associés (14.13).
+- [ ] **Lister les commentaires déjà présents** (consigné le 27 décembre
+  2026 ; rampe v0.9.0). Le bloc B prévoit d'ajouter une note, rien ne
+  prévoyait de lire celles des autres : auteur, date, texte, réponses
+  (12.5.6.2), et un clic mène à la page.
+- [ ] **Voir et effacer les informations du fichier** (consigné le
+  27 décembre 2026 ; rampe v0.9.0). Auteur, titre, dates, logiciel :
+  dictionnaire d'informations et flux de métadonnées (14.3), à effacer
+  ensemble. L'interface devra dire ce que cela n'efface pas : le contenu
+  des pages, les commentaires, les métadonnées propres aux images.
+- [ ] **Montrer les numéros de page imprimés** (consigné le 27 décembre
+  2026 ; rampe v0.8.0). La fenêtre ne connaît que le rang dans le fichier ;
+  `/PageLabels` (12.4.2) donne « iv » ou « A-3 ». À cadrer : ce que
+  comprend le champ du numéro de page quand les deux diffèrent.
 - [ ] **L'aperçu d'une fusion ne voit pas un fichier changé depuis son
   choix** (consigné le 23 septembre 2026, en relisant la rampe v0.5.0,
   session C). Le bandeau compte les pages de chaque fichier quand il est

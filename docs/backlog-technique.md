@@ -713,6 +713,14 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   à chaque page affichée, prend 62 ms (ouverture 10 ms, liste des pages
   25 ms, liens 27 ms), sous la borne de 100 ms par page du brief ; la vue
   ne la demande qu'une fois par page. 360 ms dans le build de dev.
+- [ ] **Lire la compression Brotli** (consigné le 27 décembre 2026, en
+  comparant la norme au projet). La PDF Association a publié en août 2026
+  une extension de PDF 2.0 qui ajoute le filtre `BrotliDecode`
+  (<https://pdfa.org/no-excuses-brotli-compression-advances-pdf/>).
+  `filters.rs` ne le connaît pas. À faire quand de tels fichiers
+  circuleront : choisir un décodeur sans `unsafe` chez nous (dépendance
+  nouvelle, à autoriser), avec les mêmes plafonds de mémoire que
+  `FlateDecode`, et vérifier que la version de PDFium livrée le lit.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
   2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
   `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
