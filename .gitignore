@@ -15,6 +15,8 @@
 /app/gen
 # Built by tools/build_modules.py from each module's crate
 /plugins/*/module.wasm
+# Written by tools/sign_modules.py, for the module.wasm of that build
+/plugins/*/module.minisig
 *.log
 .DS_Store
 
