@@ -21,6 +21,11 @@ const DEPTH: usize = 64;
 /// Fixtures built with destinations to no page (tests/fixtures/README.md).
 const SOURCES_WITH_DEAD_DESTINATIONS: [&str; 1] = ["dest-missing-page.pdf"];
 
+/// Fixtures whose pages point at what belongs to several pages (a form
+/// field, a structure element): a copy of some pages changes what a kept
+/// page reaches, on purpose. `tests/partial.rs` checks them.
+const SOURCES_FOR_PARTIAL_COPIES: [&str; 2] = ["leftovers.pdf", "leftovers-loose.pdf"];
+
 fn fixture(name: &str) -> Vec<u8> {
     let path = tests_dir().join("fixtures").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -74,7 +79,10 @@ fn sources() -> Vec<(String, Vec<u8>)> {
                 );
                 return None;
             }
-            Some((path.file_name()?.to_string_lossy().into_owned(), bytes))
+            if SOURCES_FOR_PARTIAL_COPIES.contains(&name.as_str()) {
+                return None;
+            }
+            Some((name, bytes))
         })
         .collect();
     out.extend(corpus_files());
@@ -771,8 +779,8 @@ fn links_to_dropped_pages_are_cleaned() {
     assert_eq!(dangling_references(&doc), Vec::<String>::new());
 
     // Keep page 3 only: its link to page 4 goes, the note stays; the
-    // outline item loses its destination; named destinations to page 4
-    // are forgotten.
+    // outline item to page 4 goes; named destinations to page 4 are
+    // forgotten.
     let out = ops::extract_pages(&doc, &[0]).expect("extract");
     let again = check_output("links", &out, 1);
     let page = &ops::pages(&again).unwrap()[0];
@@ -787,22 +795,10 @@ fn links_to_dropped_pages_are_cleaned() {
         Some(&Object::Name(Name::new("Text")))
     );
     let catalog = again.catalog().unwrap();
-    let item = again
-        .resolve(
-            again
-                .resolve(catalog.get(&Name::new("Outlines")).unwrap())
-                .unwrap()
-                .as_dict()
-                .unwrap()
-                .get(&Name::new("First"))
-                .unwrap(),
-        )
-        .unwrap();
-    assert!(item.as_dict().unwrap().get(&Name::new("Dest")).is_none());
-    assert_eq!(
-        item.as_dict().unwrap().get(&Name::new("Title")),
-        Some(&Object::String(b"page four".to_vec()))
-    );
+    // The outline item led to page 4 and nowhere else: it goes with it,
+    // title included, and an outline left empty goes too.
+    assert!(!out.windows(9).any(|w| w == b"page four"));
+    assert!(!catalog.contains_key(&Name::new("Outlines")));
     let names = again
         .resolve(catalog.get(&Name::new("Names")).unwrap())
         .unwrap();
