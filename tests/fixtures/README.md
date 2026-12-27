@@ -148,6 +148,32 @@ par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
   Produit et lu par `app/src/links.rs` (`generate_links_trapped`, ignoré,
   puis `the_trapped_links_of_a_file_are_not_followed`), et ouvert par
   `tools/ui_smoke/navigation.py`.
+- `leftovers.pdf` — trois pages, et tout ce qu'un PDF peut ranger hors de
+  ses pages : formulaire (un champ par page, un champ dont les deux cases
+  sont sur les pages 1 et 2, un champ sans case, `/CO`, `/XFA`), structure
+  balisée (un élément par page, un élément à cheval sur les pages 1 et 2,
+  `/ParentTree`, `/IDTree`), signets (un par page, dont un par destination
+  nommée et un titre de chapitre), pièce jointe du document et pièce jointe
+  posée sur la page 2, script d'ouverture, `/PieceInfo`, `/Names /Pages`,
+  métadonnées XMP. Chaque donnée porte un marqueur qui dit à quelle page
+  elle tient : `MARK-P2-FIELD` à la page 2, `MARK-P1P2-…` aux pages 1 et
+  2, `MARK-DOC-…` au document entier, `MARK-ANY-…` à ce que toute copie
+  garde. Une copie de quelques pages a les marqueurs de ses pages et aucun
+  autre. Produit et lu par `crates/fyp-core/tests/partial.rs`
+  (`generate_leftovers`, ignoré, puis les tests qui lisent la fixture), lu aussi
+  par `crates/fyp-cli/tests/write.rs`.
+- `leftovers-loose.pdf` — deux pages, et les mêmes arbres écrits comme
+  des fichiers réels ou hostiles les écrivent : formulaire qui ne liste
+  qu'une partie de ses champs, champ écrit sur place, signature qui nomme
+  le catalogue, note qui répond à une note de l'autre page, destinations
+  nommées dans un arbre à `/Limits` et à feuille indirecte, structure à
+  références sans `/Type`, élément écrit sur place, cellule vide, élément
+  que seul `/ParentTree` nomme, signet à script, signet hors de la chaîne,
+  `/OpenAction` suivi d'un script. `KEEP-…` tient à la page 1, `LEAK-…` à
+  la page 2 ou au document. Produit et lu par
+  `crates/fyp-core/tests/partial.rs` (`generate_leftovers_loose`, ignoré,
+  puis `the_loose_fixture_keeps_its_first_page_and_nothing_of_the_other`) ;
+  les autres formes du même fichier de tests sont fabriquées en mémoire.
 
 Table de cas, pas un PDF :
 

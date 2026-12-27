@@ -65,9 +65,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   deux messages de l'échange, `host_wasi` entre dans la CI ; `parse_object`
   et `quick_info` restent. Ne sont toujours pas atteints, ou pas
   directement :
-  - `ops::extract_pages`, `ops::delete_pages` et `ops::split`, que la cible
-    n'appelle pas ; ils partagent le `Builder` de `merge` et `rotate`, ce
-    qui ne vaut pas couverture ;
+  - `ops::split`, que la cible n'appelle pas (`extract_pages` et
+    `delete_pages` y sont depuis le 27 décembre 2026, session v0.6.1-E, sur
+    une page sur deux ; `split` passe par le même chemin qu'elles) ;
   - `fyp-crypto` appelé seul, avec des clés, des sels et des vecteurs
     d'initialisation arbitraires : ses primitives ne tournent que sur les
     dictionnaires `/Encrypt` que le fuzz dérive des amorces ;
@@ -323,16 +323,12 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `CONTRIBUTING.md` demandent l'anglais pour le code et les commits ;
   git-cliff les reprend tels quels dans les notes de la Release v0.4.0, où
   ils voisinent avec des sujets anglais. Rien ne le vérifie dans la CI.
-- [ ] **Un champ de formulaire dont la page part reste dans `/Fields`**
-  (consigné le 20 septembre 2026, en ajoutant la sélection de pages à la
-  fusion). Quand `ops` laisse tomber une page — suppression, extraction, ou
-  désormais une page qu'une sélection de fusion ne prend pas — le widget
-  qui était sur elle n'est plus dans aucun `/Annots`, mais reste listé dans
-  `/AcroForm /Fields` avec un `/P` à `null` (ISO 32000-2, 12.7.4.1). Rien
-  n'est faux et aucun lecteur ne l'affiche : c'est du poids mort, et un
-  `/P` qui ne mène nulle part. `clean_dead_destinations` décide déjà sur un
-  instantané ; il pourrait retirer ces entrées en descendant l'arbre des
-  champs par `/Kids` et en supprimant un nœud devenu sans enfant.
+- [x] **Un champ de formulaire dont la page part reste dans `/Fields`**
+  (consigné le 20 septembre 2026, fermé le 27 décembre 2026, session
+  v0.6.1-E). Ce n'était pas du poids mort : le champ gardait sa valeur.
+  Une copie partielle retire désormais le champ qui n'a plus de case sur
+  une page gardée (`ops/partial.rs`, `docs/architecture.md`, « Copie
+  partielle »).
 - [ ] **Une page qu'une fusion prend deux fois partage ses annotations**
   (consigné le 20 septembre 2026, en ajoutant la sélection de pages à la
   fusion). `ops::merge_selected` écrit un objet page par occurrence mais
@@ -712,12 +708,16 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   vérifier l'empreinte.
 - [ ] **Les opérations de pages recopient les destinations déjà mortes de
   la source** (consigné le 6 décembre 2026, session v0.6.0-A, fixture
-  `dest-missing-page.pdf`). `ops` ne retire que les destinations vers une
-  page qu'il laisse tomber ; une destination qui, dans la source, vise un
-  objet absent, un objet qui n'est pas une page ou un numéro hors du
-  document (ISO 32000-2, 12.3.2.2) passe telle quelle dans le résultat.
-  `crates/fyp-core/tests/ops.rs` écarte donc les sources qui en ont.
-  `clean_dead_destinations` pourrait les traiter comme les autres.
+  `dest-missing-page.pdf` ; réduit le 27 décembre 2026, session v0.6.1-E).
+  Une copie partielle retire désormais les signets, les destinations
+  nommées, les liens par nom et l'`/OpenAction` qui ne mènent à aucune
+  page gardée ; un lien dont la destination explicite était déjà morte
+  (`/Dest [99 0 R /Fit]`, objet absent ou qui n'est pas une page) y passe
+  encore. Reste aussi la copie complète (rotation, fusion entière, extraction de toutes les
+  pages) : une destination qui, dans la source, vise un objet absent, un
+  objet qui n'est pas une page ou un numéro hors du document (ISO 32000-2,
+  12.3.2.2) y passe telle quelle. `crates/fyp-core/tests/ops.rs` écarte
+  donc les sources qui en ont.
 - [ ] **Le lexer lit un nombre à lettres en retirant les lettres**
   (consigné le 6 décembre 2026, session v0.6.0-A). `1e9`, que la syntaxe
   PDF ne connaît pas (ISO 32000-2, 7.3.3), donne le réel `19` : la lecture
@@ -1212,3 +1212,150 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   l'hôte refuse, et perd l'ancienne (écrire à côté, puis `os.replace`). Et
   quelques erreurs restent des traces Python : `module.minisig` qui est un
   dossier, `--minisign` non exécutable.
+- [ ] **Une copie partielle garde ce qu'une page gardée partage avec une
+  page laissée** (consigné le 27 décembre 2026, session v0.6.1-E, testeur
+  D13). Quand deux pages ont le même dictionnaire `/Resources` (hérité du
+  nœud `/Pages`, ou partagé par référence : des scanners et des
+  imprimantes PDF écrivent ainsi), extraire la page 1 emporte l'image, la
+  police ou le formulaire XObject de la page 2 : l'objet est atteignable
+  depuis la page gardée, que son flux de contenu le dessine ou non. C'est
+  la limite la plus sérieuse de la copie partielle : « j'envoie la page
+  1 » n'est pas vrai pour ces fichiers. La fermer demande de lire les flux
+  de contenu (opérateurs `Do`, `Tf`, `gs`, `cs`, `sh`, `BDC`, et les
+  XObjects imbriqués) pour ne garder de `/Resources` que les noms dont la
+  page se sert : le noyau n'a pas encore de lecteur de flux de contenu.
+  Session à part, à cadrer par un brief ; en attendant, `SECURITY.md` et
+  `CHANGELOG.md` le disent.
+- [ ] **Une copie partielle ne reprend pas les fils d'articles** (consigné
+  le 27 décembre 2026, session v0.6.1-E). `/Threads` (ISO 32000-2, 12.4.3)
+  n'est pas dans la liste des entrées qu'une copie partielle reprend du
+  catalogue, et une page gardée perd son `/B` : un fil dont toutes les
+  perles sont sur des pages gardées est perdu avec les autres. Le nettoyer
+  perle par perle (`/B` des pages, chaîne `/N` `/V`) demande le même
+  élagage que les signets. De même, les modèles de pages (`/Names
+  /Pages`, `/Templates`), les présentations alternatives et les données
+  privées d'autres logiciels (`/PieceInfo`) ne sont pas repris :
+  `Leftovers::entries` les nomme. De même le découpage d'impression
+  (`/DPartRoot`, et le `/DPart` de chaque page ; ISO 32000-2, 14.12) : un
+  fichier PDF/VT extrait perd son découpage, métadonnées `/DPM` des pages
+  gardées comprises (27 décembre 2026, relecture de la reprise).
+- [ ] **Une copie partielle garde les calques et les libellés de pages du
+  document entier** (consigné le 27 décembre 2026, session v0.6.1-E).
+  `/OCProperties` reste entier : le nom d'un calque qui ne servait qu'à
+  une page laissée reste lisible dans le fichier. `/PageLabels` reste tel
+  quel : ses plages ne suivent pas les pages gardées (défaut d'affichage
+  déjà présent avant la session), et un préfixe de libellé d'une page
+  laissée reste lisible. Les réduire aux pages gardées est une opération
+  à part.
+- [ ] **Mesurer la copie partielle sur le corpus** (consigné le 27 décembre
+  2026, session v0.6.1-E). Le corpus ne se télécharge pas depuis une
+  session dans le cloud (hôtes non autorisés) : le brief demandait le
+  nombre de fichiers dont l'extraction de la page 1 retire quelque chose,
+  par famille. À faire sur le PC : `cargo test -p fyp-core --test corpus`,
+  puis une boucle `fyp pages extract <fichier> 1` qui compte les lignes
+  « non repris ».
+- [ ] **Copie partielle : ce que des fichiers hors norme font encore
+  passer ou perdre** (consigné le 27 décembre 2026, session v0.6.1-E,
+  second tour du testeur et relecture). Aucun de ces cas n'est écrit par un
+  logiciel connu ; chacun a sa reproduction dans
+  `docs/sessions/v0.6.1-E-tests.md` ou `v0.6.1-E-relecture.md`.
+  - Fuites : un champ que ni `/Fields` ni le `/Parent` d'une case gardée
+    n'atteignent, mais qu'une action d'une case gardée (`/ResetForm`,
+    `/SubmitForm`, `/Hide`) ou `/CO` nomme, est recopié avec sa valeur ; un
+    élément de structure hors de l'arbre, nommé par le seul `/Ref` d'un
+    élément gardé, garde son texte ; un objet `/Type /Page` retiré de
+    l'arbre des pages mais encore visé par un lien d'une page gardée est
+    recopié avec son contenu (déjà vrai avant la session, copies complètes
+    comprises) ; un élément en trop dans le tableau d'`/OpenAction` est
+    recopié ; un arbre (formulaire, structure, signets) ou l'un de ses
+    nœuds qu'une page gardée atteint par `/Resources` (un `/Properties`
+    qui nomme un élément), `/Contents`, `/Group` ou `/Thumb` n'est pas
+    nettoyé sous ce nœud ; un nœud `/DPart` qu'une page gardée nomme
+    autrement que par `/DPart` ramène la chaîne et ses `/DPM` ; un signet qui porte un `/AA` garde son script, et un signet dont
+    le `/S` de l'action est indirect garde une action `/JavaScript` vidée
+    de son script ; un lien dont le `/Dest` est une chaîne indirecte garde le nom
+    d'une destination retirée ; une annotation d'une page laissée sans
+    `/Rect`, et sans `/Subtype` ou d'un `/Type` autre que `/Annot`, n'est
+    pas reconnue, et la réponse d'une page gardée la ramène.
+  - Pertes : un arbre (champs, structure, signets) qui nomme l'action ou
+    l'apparence d'une annotation gardée les efface ; un champ lui-même
+    listé dans le `/Annots` d'une page laissée, et parent d'une case d'une
+    page gardée, perd son nom et sa valeur ; un élément d'une page gardée
+    que seul `/ParentTree` nomme, ou dont ni lui ni un élément au-dessus ne
+    dit la page, part (sauf vide, sous un élément qui reste) ; un signet
+    dont la destination donne la page par son numéro (`/Dest [0 /Fit]`)
+    part, comme un lien par nom vers une telle destination ; un signet qui
+    a à la fois un `/Dest` vers une page gardée et un script (interdit,
+    ISO 32000-2, table 151) part en entier ; un arbre (champs, structure) qui nomme ce qu'une page gardée porte hors
+    `/Contents`, `/Resources`, `/Group` et `/Thumb` (`/AA`, `/PieceInfo`,
+    `/OutputIntents`, `/BoxColorInfo`, `/SeparationInfo`, `/VP`, `/Trans`)
+    l'efface ;
+    `unname` retire un `/Dest` qui n'est pas un nom connu de tout
+    dictionnaire, données privées comprises ; un lien dont le nom
+    n'existait déjà pas dans la source part avec son `/Contents`.
+    Un objet à `/Rect` qui n'est pas une annotation (numéro réemployé),
+    listé dans le `/Annots` des seules pages laissées et nommé autrement
+    par une page gardée, vaut `null` quel que soit son `/Type`.
+  - Compte rendu : un signet déjà mort dans la source est compté parmi
+    ceux « qui ne mènent à aucune page gardée », ce qui est exact mais ne
+    dit pas qu'il l'était avant.
+- [ ] **`ops::left_by_parts` reconstruit une partie pour compter**
+  (consigné le 27 décembre 2026, session v0.6.1-E, relecture). Ce
+  qu'aucune partie d'un découpage ne porte est compté en construisant une
+  copie de plus (les pages que les parties prennent ensemble), jetée
+  aussitôt ; sur un document dont cette copie dépasse le budget, `fyp` dit
+  seulement que le compte n'a pas pu être fait. `ops::split` ne rend pas ce
+  compte lui-même : la fenêtre, qui découpe par `ops::extract_pages`,
+  devra appeler `left_by_parts`. Compter sans écrire les octets, et le
+  rendre depuis `split`, avant la session `app/` qui l'affichera.
+- [ ] **`partial::fresh` numérote hors du compteur du `Builder`** (consigné
+  le 27 décembre 2026, session v0.6.1-E, relecture). Un objet sorti d'un
+  dictionnaire pour devenir un nœud prend « plus grand numéro de `out` +
+  1 », sans avancer `Builder::next`. C'est sûr tant que `prune` est la
+  dernière étape qui alloue, et tant qu'aucun numéro alloué ne manque à
+  `out` : `merge_outlines` en laisse un quand aucune source n'a de chaîne
+  de signets. À passer par `alloc`.
+- [ ] **Un découpage dont le compte dépasse le budget n'a pas de test**
+  (consigné le 27 décembre 2026, session v0.6.1-E, testeur R1). Le cas
+  (150 pages portant chacune 4 Mo dans un object stream compressé) demande
+  un compresseur que les tests de `fyp-cli` n'ont pas, sans dépendance
+  nouvelle : vérifié à la main avec la sonde du testeur. Une fixture de
+  400 Ko, ou `flate2` en dépendance de test, le fixerait.
+- [ ] **`ops::split` et `ops::left_by_parts` matérialisent les plages avant
+  de les vérifier** (consigné le 27 décembre 2026, session v0.6.1-E,
+  seconde relecture). Une plage `0..usize::MAX` donnée par l'appelant est
+  collectée (`Vec`, `BTreeSet`) avant `check_bounds` : mémoire épuisée au
+  lieu d'`Error::NoSuchPage`. `fyp` et la fenêtre valident avant ; un
+  module qui embarque le noyau, non. Vérifier `range.end <= count` d'abord.
+- [ ] **`Leftovers` n'est pas `#[non_exhaustive]`** (consigné le 27 décembre
+  2026, session v0.6.1-E, seconde relecture). Structure publique à champs
+  publics : lui ajouter une famille (fils d'articles, calques) cassera qui
+  la construit ou la déstructure. À marquer avant la session `app/` qui
+  l'affichera.
+- [ ] **Aucun test de copie partielle sur un flux compressé** (consigné le
+  27 décembre 2026, session v0.6.1-E, seconde relecture). Les tests de
+  `crates/fyp-core/tests/partial.rs` cherchent leurs marqueurs dans les
+  octets bruts ; le brief disait « flux décodés compris ». Ni object stream
+  ni contenu `/FlateDecode` en copie partielle n'est couvert dans le dépôt
+  (les sondes du testeur passent). Même empêchement que « Un découpage
+  dont le compte dépasse le budget n'a pas de test ».
+- [ ] **`ops` et `ops/partial.rs` citent la norme par numéro nu** (consigné
+  le 27 décembre 2026, session v0.6.1-E, seconde relecture). « (12.3.3) »,
+  « (table 357) » au lieu de « ISO 32000-2, 12.3.3 » que demande
+  `CLAUDE.md` ; `ops.rs` le faisait avant la session, `partial.rs` a suivi
+  après une première citation complète en tête de fichier. À reprendre
+  d'un coup dans les deux fichiers.
+- [ ] **Une cellule vide gardée perd ses attributs de tableau** (consigné
+  le 27 décembre 2026, session v0.6.1-E, relecture de la reprise). Un
+  élément de structure vide qui ne dit pas sa page est réduit à `/Type`,
+  `/S`, `/P`, `/K`, `/ID` et `/Lang` (`ops/partial.rs`, `HOLLOW`). Sur un
+  fichier conforme, `/A` (`/ColSpan`, `/RowSpan`, `/Scope`, `/Headers`),
+  `/C` et `/NS` partent : une cellule fusionnée vide ne tient plus les
+  colonnes de sa ligne pour un lecteur d'écran. Garder de `/A` les
+  attributs `/O /Table` sans texte, ainsi que `/C` et `/NS`.
+- [ ] **La copie de l'action d'un signet n'a pas de test de budget**
+  (consigné le 27 décembre 2026, session v0.6.1-E, relecture du correctif
+  de la reprise). `disarm` (`ops/partial.rs`) donne à chaque signet sa
+  propre action et la débite du budget ; aucun test n'échoue si le débit
+  est retiré. Ajouter un test où de nombreux signets partagent une action
+  lourde à `/Next` et où l'extraction rend `LimitExceeded`.

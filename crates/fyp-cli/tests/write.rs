@@ -259,3 +259,213 @@ fn a_page_typed_twice_is_refused_from_one_and_nothing_is_written() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+fn holds(bytes: &[u8], marker: &str) -> bool {
+    bytes.windows(marker.len()).any(|w| w == marker.as_bytes())
+}
+
+/// `leftovers.pdf` marks every piece of data with the page it holds to
+/// (`tests/fixtures/README.md`).
+#[test]
+fn a_copy_of_some_pages_leaves_the_rest_out_and_says_so() {
+    let dir = temp_dir("leftovers");
+    let source = fixture("leftovers.pdf");
+    let said = |output: &Output| String::from_utf8_lossy(&output.stderr).into_owned();
+
+    let one = dir.join("one.pdf");
+    let output = fyp(&[
+        Path::new("pages"),
+        Path::new("extract"),
+        &source,
+        Path::new("1"),
+        Path::new("-o"),
+        &one,
+    ]);
+    assert!(output.status.success(), "{}", said(&output));
+    let bytes = std::fs::read(&one).unwrap();
+    assert!(holds(&bytes, "MARK-P1-FIELD"));
+    for marker in ["MARK-P2", "MARK-P3", "MARK-DOC"] {
+        assert!(!holds(&bytes, marker), "{marker} was left in");
+    }
+    let text = said(&output);
+    for line in [
+        "non repris   3 champs de formulaire sans case sur une page gardée",
+        "non repris   2 éléments de structure sans contenu sur une page gardée",
+        "non repris   3 signets qui ne mènent à aucune page gardée",
+        "non repris   les pièces jointes du document",
+        "non repris   les scripts et actions du document",
+        "non repris   des rubriques du document : /Names/Pages, /PieceInfo, /AcroForm/XFA",
+    ] {
+        assert!(text.contains(line), "« {line} » missing from:\n{text}");
+    }
+
+    let rest = dir.join("rest.pdf");
+    let output = fyp(&[
+        Path::new("pages"),
+        Path::new("delete"),
+        &source,
+        Path::new("1"),
+        Path::new("-o"),
+        &rest,
+    ]);
+    assert!(output.status.success(), "{}", said(&output));
+    let bytes = std::fs::read(&rest).unwrap();
+    assert!(holds(&bytes, "MARK-P2-FIELD") && holds(&bytes, "MARK-P3-FIELD"));
+    assert!(!holds(&bytes, "MARK-P1-") && !holds(&bytes, "MARK-DOC"));
+    assert!(said(&output).contains("non repris"));
+
+    let parts = dir.join("parts");
+    let output = fyp(&[
+        Path::new("split"),
+        &source,
+        Path::new("--every"),
+        Path::new("1"),
+        Path::new("-o"),
+        &parts,
+    ]);
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(said(&output).contains("non repris"));
+    let files = names(&parts);
+    assert_eq!(files.len(), 3);
+    for (i, name) in files.iter().enumerate() {
+        let bytes = std::fs::read(parts.join(name)).unwrap();
+        for page in 1..=3 {
+            assert_eq!(
+                holds(&bytes, &format!("MARK-P{page}-CONTENT")),
+                page == i + 1,
+                "{name}, page {page}"
+            );
+        }
+        assert!(!holds(&bytes, "MARK-DOC"), "{name}");
+    }
+
+    // Every page: nothing is left, nothing is said.
+    let whole = dir.join("whole.pdf");
+    let output = fyp(&[
+        Path::new("pages"),
+        Path::new("extract"),
+        &source,
+        Path::new("1-3"),
+        Path::new("-o"),
+        &whole,
+    ]);
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(!said(&output).contains("non repris"), "{}", said(&output));
+    assert!(holds(
+        &std::fs::read(&whole).unwrap(),
+        "MARK-DOC-ATTACHMENT"
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A split says what none of its parts holds, and only that.
+#[test]
+fn a_split_says_what_no_part_holds() {
+    let dir = temp_dir("split-leftovers");
+    let source = fixture("leftovers.pdf");
+    let split = |ranges: &str, tag: &str| {
+        let output = fyp(&[
+            Path::new("split"),
+            &source,
+            Path::new("--ranges"),
+            Path::new(ranges),
+            Path::new("-o"),
+            &dir.join(tag),
+        ]);
+        let text = String::from_utf8_lossy(&output.stderr).into_owned();
+        assert!(output.status.success(), "{text}");
+        text
+    };
+    // Pages 2 and 3 are in no part: what held to them is said.
+    let text = split("1", "one");
+    for line in [
+        "non repris   3 champs de formulaire",
+        "non repris   2 éléments de structure",
+        "non repris   3 signets",
+        "non repris   les pièces jointes du document",
+    ] {
+        assert!(text.contains(line), "« {line} » missing from:\n{text}");
+    }
+    // Every page is in a part: what belongs to no page is left, the
+    // field that has no widget included.
+    let text = split("1,2-3", "all");
+    assert!(
+        text.contains("non repris   les pièces jointes du document"),
+        "{text}"
+    );
+    assert!(
+        text.contains("non repris   1 champ de formulaire sans case"),
+        "{text}"
+    );
+    for word in ["structure", "signet"] {
+        assert!(!text.contains(word), "{text}");
+    }
+    // A part is the whole document: nothing is left.
+    for (ranges, tag) in [("1-3,1", "whole"), ("1,1-3", "whole-last")] {
+        let text = split(ranges, tag);
+        assert!(!text.contains("non repris"), "{ranges}: {text}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A tree of attachments with nothing in it is not an attachment left.
+#[test]
+fn an_empty_tree_of_attachments_is_not_said_left() {
+    let dir = temp_dir("empty-names");
+    let source = dir.join("in.pdf");
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [] >> /JavaScript << >> >> >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 9 9] >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+        "<< /Type /Page /Parent 2 0 R >>",
+    ];
+    let mut file = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(file.len());
+        file.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+    }
+    let startxref = file.len();
+    file.extend_from_slice(b"xref\n0 5\n0000000000 65535 f \n");
+    for offset in offsets {
+        file.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+    }
+    file.extend_from_slice(
+        format!("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{startxref}\n%%EOF\n").as_bytes(),
+    );
+    std::fs::write(&source, file).unwrap();
+    let output = fyp(&[
+        Path::new("pages"),
+        Path::new("extract"),
+        &source,
+        Path::new("1"),
+        Path::new("-o"),
+        &dir.join("out.pdf"),
+    ]);
+    let text = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{text}");
+    assert!(!text.contains("non repris"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_merge_of_some_pages_says_what_it_left() {
+    let dir = temp_dir("merge-leftovers");
+    let output = fyp(&[
+        Path::new("merge"),
+        &fixture("minimal.pdf"),
+        &fixture("leftovers.pdf"),
+        Path::new("--pages"),
+        Path::new("all"),
+        Path::new("--pages"),
+        Path::new("2"),
+        Path::new("-o"),
+        &dir.join("out.pdf"),
+    ]);
+    let text = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{text}");
+    assert!(text.contains("non repris   "), "{text}");
+    let bytes = std::fs::read(dir.join("out.pdf")).unwrap();
+    assert!(holds(&bytes, "MARK-P2-FIELD") && !holds(&bytes, "MARK-P1-FIELD"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

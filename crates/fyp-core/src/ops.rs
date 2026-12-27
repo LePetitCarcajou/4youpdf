@@ -9,11 +9,49 @@
 //!   same thing whatever tree it came from;
 //! - only the objects reachable from the kept pages, the catalog and the
 //!   information dictionary are copied, under new numbers, so two
-//!   documents never collide and nothing dropped is carried along;
+//!   documents never collide and nothing unreachable is carried along
+//!   (what a partial copy removes on top of that is below);
 //! - a reference to a page that is not kept becomes `null`, then the
 //!   structures that carried it are cleaned: a link annotation without a
 //!   destination is dropped, a `/Dest` or `/GoTo` action to a dropped page
 //!   is removed, a named destination to a dropped page is forgotten.
+//!
+//! A partial copy is an output that leaves out at least one page of one of
+//! its sources: an extraction, a deletion, a part of a split, a merge that
+//! selects. It holds nothing that held to the pages left out only, nor
+//! what describes the whole document without being on a page (`partial`):
+//!
+//! - the catalog is copied entry by entry from a closed list; an entry
+//!   outside of it (`/PieceInfo`, private data of another program) is
+//!   left, as are the attachments of the document (`/Names
+//!   /EmbeddedFiles`, `/Collection`, `/AF`; ISO 32000-2, 7.11.4) and its
+//!   scripts (`/OpenAction` other than a jump to a kept page, `/AA`,
+//!   `/Names /JavaScript`; 12.6.4.17) and its article threads; a
+//!   reference to the catalog of a source, or to one of its threads, is
+//!   `null`;
+//! - an annotation of a page left out is `null` wherever a kept page names
+//!   it, and a kept page loses its article beads (`/B`, 12.4.3) and
+//!   its document part (`/DPart`, 14.12);
+//! - a form field with no widget on a kept page goes, value included, and
+//!   `/XFA`, which holds the whole form in one block (12.7);
+//! - a structure element with no content on a kept page goes, with its
+//!   `/ActualText` and `/Alt`, and the parent and identifier trees name
+//!   only the elements that stay (14.7);
+//! - a bookmark that led to a page left out, and has no item under it
+//!   that still leads somewhere, goes with its title (12.3.3); a
+//!   bookmark that stays keeps no script, nor an action after its own;
+//! - a named destination to a page left out goes, name included, from
+//!   the links and the bookmarks that named it too (12.3.2.4).
+//!
+//! What stays: `/Metadata` and the information dictionary, which describe
+//! the file; a bookmark that never led anywhere, with its title; what is
+//! on a kept page, whatever it holds (an attachment
+//! annotation, a hidden layer); and what a kept page shares with a page
+//! left out, an image in a `/Resources` dictionary common to both
+//! included: the content streams are not read. `/PageLabels` and
+//! `/OCProperties` are copied whole. The `_reporting` functions return
+//! what was left as a [`Leftovers`], for the caller to say so. A copy that
+//! keeps every page of every source carries everything, as before.
 //!
 //! [`merge`] takes every page of every document. [`merge_selected`] takes
 //! the pages a [`Selection`] names, in the order it names them: a page may
@@ -28,12 +66,19 @@
 //! catalog of the first document only, so when merging, `/PageLabels`,
 //! `/StructTreeRoot`, `/Metadata`, `/OCProperties` and viewer preferences
 //! of the other documents are not carried over (their pages, resources,
-//! annotations, outlines, named destinations and form fields are). A page
+//! annotations, outlines, named destinations and form fields are). In a
+//! partial copy, an article thread (`/Threads`, and the `/B` of its pages)
+//! and the document parts (`/DPartRoot`, and the `/DPart` of its pages)
+//! are left out whole rather than pruned node by node. A page
 //! listed twice in a page tree is taken once. A page a selection takes
 //! twice gives two page objects that share their content, their resources
 //! and their annotations, and a reference from elsewhere (a destination,
 //! an annotation's `/P`) names the last of the copies. Page indices are
 //! 0-based.
+
+mod partial;
+
+pub use partial::Leftovers;
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -221,6 +266,15 @@ pub fn merge(documents: &[Document<'_>]) -> Result<Vec<u8>> {
 /// pages; a page left out goes as [`delete_pages`] drops one. At least one
 /// page must be taken.
 pub fn merge_selected(documents: &[Document<'_>], selections: &[Selection]) -> Result<Vec<u8>> {
+    merge_selected_reporting(documents, selections).map(|(bytes, _)| bytes)
+}
+
+/// [`merge_selected`], with what the copy did not carry over when a
+/// selection leaves a page out ([`Leftovers`]).
+pub fn merge_selected_reporting(
+    documents: &[Document<'_>],
+    selections: &[Selection],
+) -> Result<(Vec<u8>, Leftovers)> {
     if documents.is_empty() {
         return Err(operation("no document to merge"));
     }
@@ -258,6 +312,15 @@ pub fn merge_selected(documents: &[Document<'_>], selections: &[Selection]) -> R
 /// order. Reordering is extracting in another order. Every index must
 /// exist and appear once.
 pub fn extract_pages(doc: &Document<'_>, indices: &[usize]) -> Result<Vec<u8>> {
+    extract_pages_reporting(doc, indices).map(|(bytes, _)| bytes)
+}
+
+/// [`extract_pages`], with what the copy did not carry over when it leaves
+/// a page out ([`Leftovers`]).
+pub fn extract_pages_reporting(
+    doc: &Document<'_>,
+    indices: &[usize],
+) -> Result<(Vec<u8>, Leftovers)> {
     let mut builder = Builder::new(std::slice::from_ref(doc))?;
     check_selection(indices, builder.sources[0].pages.len(), false)?;
     let keep: Vec<(usize, usize)> = indices.iter().map(|&p| (0, p)).collect();
@@ -267,6 +330,14 @@ pub fn extract_pages(doc: &Document<'_>, indices: &[usize]) -> Result<Vec<u8>> {
 /// The document without the pages at `indices` (0-based). At least one
 /// page must remain.
 pub fn delete_pages(doc: &Document<'_>, indices: &[usize]) -> Result<Vec<u8>> {
+    delete_pages_reporting(doc, indices).map(|(bytes, _)| bytes)
+}
+
+/// [`delete_pages`], with what the copy did not carry over ([`Leftovers`]).
+pub fn delete_pages_reporting(
+    doc: &Document<'_>,
+    indices: &[usize],
+) -> Result<(Vec<u8>, Leftovers)> {
     let mut builder = Builder::new(std::slice::from_ref(doc))?;
     let count = builder.sources[0].pages.len();
     check_selection(indices, count, true)?;
@@ -295,23 +366,25 @@ pub fn rotate(doc: &Document<'_>, indices: &[usize], degrees: i32) -> Result<Vec
     check_selection(indices, count, true)?;
     let selected: BTreeSet<usize> = indices.iter().copied().collect();
     let keep: Vec<(usize, usize)> = (0..count).map(|p| (0, p)).collect();
-    builder.build(&keep, doc.version(), |position, page| {
-        if !selected.contains(&position) {
-            return;
-        }
-        let rotate = Name::new("Rotate");
-        let current = match page.get(&rotate) {
-            Some(Object::Integer(i)) => i32::try_from(*i).unwrap_or(0),
-            Some(Object::Real(f)) => *f as i32,
-            _ => 0,
-        };
-        let turned = (current + degrees).rem_euclid(360);
-        if turned == 0 {
-            page.remove(&rotate);
-        } else {
-            page.insert(rotate, Object::Integer(i64::from(turned)));
-        }
-    })
+    builder
+        .build(&keep, doc.version(), |position, page| {
+            if !selected.contains(&position) {
+                return;
+            }
+            let rotate = Name::new("Rotate");
+            let current = match page.get(&rotate) {
+                Some(Object::Integer(i)) => i32::try_from(*i).unwrap_or(0),
+                Some(Object::Real(f)) => *f as i32,
+                _ => 0,
+            };
+            let turned = (current + degrees).rem_euclid(360);
+            if turned == 0 {
+                page.remove(&rotate);
+            } else {
+                page.insert(rotate, Object::Integer(i64::from(turned)));
+            }
+        })
+        .map(|(bytes, _)| bytes)
 }
 
 /// One document per range of `ranges` (0-based, end excluded), each
@@ -345,6 +418,27 @@ fn split_within(doc: &Document<'_>, ranges: &[Range<usize>], cap: usize) -> Resu
         parts.push(part);
     }
     Ok(parts)
+}
+
+/// What no part of a split of `doc` into `ranges` carries: nothing when a
+/// part takes every page; otherwise what a copy of the pages the parts
+/// take together leaves, as a partial copy does. It costs the building of
+/// one more part, and may meet a limit that no part meets: the split
+/// itself does not depend on it.
+pub fn left_by_parts(doc: &Document<'_>, ranges: &[Range<usize>]) -> Result<Leftovers> {
+    let mut builder = Builder::new(std::slice::from_ref(doc))?;
+    let count = builder.sources[0].pages.len();
+    let taken: BTreeSet<usize> = ranges.iter().flat_map(Clone::clone).collect();
+    let taken: Vec<usize> = taken.into_iter().collect();
+    check_bounds(&taken, count)?;
+    if taken.is_empty() || ranges.iter().any(|range| range.len() >= count) {
+        return Ok(Leftovers::default());
+    }
+    builder.as_partial = true;
+    let keep: Vec<(usize, usize)> = taken.into_iter().map(|p| (0, p)).collect();
+    builder
+        .build(&keep, doc.version(), |_, _| {})
+        .map(|(_, left)| left)
 }
 
 /// Ranges of `every` pages covering `page_count` pages, the last one
@@ -412,6 +506,9 @@ struct Builder<'d, 'a> {
     /// one is read.
     idle_cache: usize,
     next: u32,
+    /// Build as a partial copy even when every page is kept
+    /// ([`left_by_parts`]).
+    as_partial: bool,
 }
 
 impl<'d, 'a> Builder<'d, 'a> {
@@ -455,6 +552,7 @@ impl<'d, 'a> Builder<'d, 'a> {
             budget: Budget::new(cap),
             idle_cache,
             next: 1,
+            as_partial: false,
         })
     }
 
@@ -569,7 +667,27 @@ impl<'d, 'a> Builder<'d, 'a> {
         keep: &[(usize, usize)],
         version: PdfVersion,
         modify: impl Fn(usize, &mut Dict),
-    ) -> Result<Vec<u8>> {
+    ) -> Result<(Vec<u8>, Leftovers)> {
+        // A copy that leaves a page of a source out carries nothing that
+        // held to it (`partial`).
+        let kept: Vec<HashSet<usize>> = (0..self.sources.len())
+            .map(|i| {
+                keep.iter()
+                    .filter(|(document, _)| *document == i)
+                    .map(|(_, page)| *page)
+                    .collect()
+            })
+            .collect();
+        let partial = self.as_partial
+            || self
+                .sources
+                .iter()
+                .zip(&kept)
+                .any(|(source, kept)| kept.len() < source.pages.len());
+        if partial {
+            self.drop_what_is_not_on_a_kept_page(&kept)?;
+        }
+        let mut left = Leftovers::default();
         let root_num = self.alloc()?;
         let root_ref = Object::Reference(ObjRef {
             num: root_num,
@@ -589,11 +707,20 @@ impl<'d, 'a> Builder<'d, 'a> {
             };
             numbers.push((num, i, p));
         }
+        let page_numbers: Vec<u32> = numbers.iter().map(|(num, _, _)| *num).collect();
         let mut kids = Vec::with_capacity(numbers.len());
         for (position, (num, i, p)) in numbers.into_iter().enumerate() {
             let Some(page) = self.sources[i].pages.get(p).map(|page| page.dict.clone()) else {
                 continue;
             };
+            let mut page = page;
+            if partial {
+                // The beads of an article (12.4.3) and the document
+                // part of the page (14.12) chain to those of the other
+                // pages.
+                page.remove(&Name::new("B"));
+                page.remove(&Name::new("DPart"));
+            }
             let mut dict = self.copy_dict(i, &page)?;
             dict.insert(Name::new("Type"), Object::Name(Name::new("Page")));
             dict.insert(Name::new("Parent"), root_ref.clone());
@@ -613,8 +740,11 @@ impl<'d, 'a> Builder<'d, 'a> {
 
         // The catalog of the first document, its /Pages replaced.
         let catalog_num = self.alloc()?;
-        let source_catalog = self.sources[0].doc.catalog()?;
+        let mut source_catalog = self.sources[0].doc.catalog()?;
         self.budget.spend(dict_footprint(&source_catalog))?;
+        if partial {
+            source_catalog = partial::catalog(self.sources[0].doc, &source_catalog, &mut left)?;
+        }
         let mut catalog = self.copy_dict(0, &source_catalog)?;
         catalog.insert(Name::new("Pages"), root_ref);
         if self.sources.len() > 1 {
@@ -644,9 +774,109 @@ impl<'d, 'a> Builder<'d, 'a> {
             self.merge_named_destinations(catalog_num)?;
             self.drain()?;
         }
+        if partial {
+            partial::prune(
+                &mut self.out,
+                &partial::Copied {
+                    catalog: catalog_num,
+                    page_tree: root_num,
+                    pages: &page_numbers,
+                },
+                &mut self.budget,
+                &mut left,
+            )?;
+        }
         clean_dead_destinations(&mut self.out, catalog_num);
         sweep(&mut self.out, &trailer);
-        Writer::new(version).write_objects_within(&self.out, &trailer, Some(self.budget.cap))
+        let bytes = Writer::new(version).write_objects_within(
+            &self.out,
+            &trailer,
+            Some(self.budget.cap),
+        )?;
+        Ok((bytes, left))
+    }
+
+    /// For a partial copy, where `kept[i]` are the pages taken of document
+    /// `i`: make `null`, like a page left out, every reference to the
+    /// catalog of a source (a signature may name it, ISO 32000-2, 12.8.2),
+    /// to one of its article threads (an action may, 12.6.4.7), and to an
+    /// annotation that only pages left out list (a reply names the note it
+    /// answers, a field its widgets). A list of annotations several pages
+    /// share is read once for the kept ones and once for the others.
+    fn drop_what_is_not_on_a_kept_page(&mut self, kept: &[HashSet<usize>]) -> Result<()> {
+        for i in 0..self.sources.len() {
+            let doc = self.source_alone(i);
+            if let Some(Object::Reference(r)) = doc.trailer().get(&Name::new("Root")) {
+                self.dropped.insert((i, *r));
+            }
+            let tolerant = |found: Result<Object>| match found {
+                Err(e @ Error::LimitExceeded { .. }) => Err(e),
+                found => Ok(found.ok()),
+            };
+            if let Some(threads) = doc.catalog()?.get(&Name::new("Threads")) {
+                if let Some(Object::Array(threads)) = tolerant(doc.resolve(threads))? {
+                    for thread in threads {
+                        if let Object::Reference(r) = thread {
+                            self.budget.spend(size_of::<(usize, ObjRef)>())?;
+                            self.dropped.insert((i, r));
+                        }
+                    }
+                }
+            }
+            let mut on_kept = HashSet::new();
+            let mut on_left = HashSet::new();
+            // The lists that are objects, already read for (kept, left).
+            let mut read: HashMap<ObjRef, (bool, bool)> = HashMap::new();
+            for (p, page) in self.sources[i].pages.iter().enumerate() {
+                let Some(annots) = page.dict.get(&Name::new("Annots")) else {
+                    continue;
+                };
+                let is_kept = kept.get(i).is_some_and(|kept| kept.contains(&p));
+                if let Object::Reference(r) = annots {
+                    let done = read.entry(*r).or_default();
+                    let side = if is_kept { &mut done.0 } else { &mut done.1 };
+                    if std::mem::replace(side, true) {
+                        continue;
+                    }
+                }
+                let Some(Object::Array(items)) = tolerant(doc.resolve(annots))? else {
+                    continue;
+                };
+                for item in items {
+                    if let Object::Reference(r) = item {
+                        self.budget.spend(size_of::<(usize, ObjRef)>())?;
+                        if is_kept {
+                            on_kept.insert(r);
+                        } else {
+                            on_left.insert(r);
+                        }
+                    }
+                }
+            }
+            for r in on_left {
+                if on_kept.contains(&r) {
+                    continue;
+                }
+                // A list may name what is no annotation (a number used
+                // again for another object): what has no rectangle
+                // (12.5.2), and says another type or no subtype, stays.
+                let is_annotation = match tolerant(doc.resolve(&Object::Reference(r)))? {
+                    Some(Object::Dict(dict)) => {
+                        let typed = match dict.get(&Name::new("Type")) {
+                            Some(Object::Name(n)) => n.0 == b"Annot",
+                            _ => true,
+                        };
+                        dict.contains_key(&Name::new("Rect"))
+                            || (typed && dict.contains_key(&Name::new("Subtype")))
+                    }
+                    _ => false,
+                };
+                if is_annotation {
+                    self.dropped.insert((i, r));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Chain the outline trees of the sources into one (12.3.3): the first

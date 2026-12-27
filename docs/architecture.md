@@ -408,8 +408,9 @@ avec une erreur nette hors limites.
   ne pas dépendre de l'ordre de parcours : `/Dest` et actions `/GoTo` dont
   le tableau de destination commence par `null`, entrées des arbres de
   noms et du `/Dests` de PDF 1.1 vers ces pages, annotations de lien sans
-  plus de destination ni d'action, entrées `null` de `/Annots`. Un signet
-  vers une page supprimée garde son titre et perd sa destination.
+  plus de destination ni d'action, entrées `null` de `/Annots`. Ce qui
+  tenait aux seules pages supprimées (signets, champs, structure) est
+  l'affaire de la copie partielle, plus bas.
 - **Fusion** : catalogue, `/Info` et `/ID` du premier document ; version
   d'en-tête la plus haute des entrées ; signets enchaînés sous une racine
   unique (le dernier élément de niveau 1 de chaque document pointe sur le
@@ -430,11 +431,9 @@ avec une erreur nette hors limites.
   reste la plus haute des documents d'entrée, y compris celle d'un
   document dont aucune page n'est prise. **Une page laissée de côté est
   traitée exactement comme une page supprimée** : les références vers elle
-  deviennent `null`, puis le nettoyage ci-dessus retire ce qui les portait
-  — un signet garde son titre et perd sa destination, une destination
-  nommée est oubliée, une annotation de lien qui n'a plus de cible
-  disparaît, et un champ de formulaire dont le widget était sur cette page
-  reste dans `/Fields` avec un `/P` à `null`, comme après une suppression.
+  deviennent `null`, le nettoyage ci-dessus retire ce qui les portait, et
+  le résultat est une copie partielle (plus bas), comme après une
+  suppression.
   Fusionner un seul document avec une sélection donne d'ailleurs les mêmes
   octets qu'`extract_pages` sur les mêmes indices (un test le vérifie).
   Côté CLI, `fyp merge a.pdf b.pdf --pages all
@@ -455,13 +454,83 @@ avec une erreur nette hors limites.
   fenêtre (« la page 3 est demandée deux fois » ;
   `tests/fixtures/page-ranges-once.tsv`).
 
+- **Copie partielle** (`ops/partial.rs`) : dès qu'une opération laisse au
+  moins une page d'une de ses sources (extraction, suppression, partie
+  d'un découpage, fusion d'une sélection), le fichier écrit ne garde rien
+  de ce qui ne tenait qu'aux pages laissées, ni de ce qui décrit le
+  document entier sans être sur une page.
+  - À la copie : une référence au catalogue d'une source, ou à une
+    annotation que seules des pages laissées listent, vaut `null`, comme
+    une référence à une page laissée (une signature peut nommer le
+    catalogue, une note répondre à une note d'une autre page) ; une page
+    gardée perd ses perles d'articles (`/B`) et sa part du découpage
+    d'impression (`/DPart`, ISO 32000-2, 14.12), qui la chaînent aux
+    autres pages. Le catalogue est recopié
+    entrée par entrée, d'après une liste fermée ; une entrée inconnue
+    n'est pas reprise. Ne sont pas repris : les pièces jointes du document
+    (`/Names /EmbeddedFiles`, `/Collection`, `/AF`), ses scripts
+    (`/OpenAction` autre qu'un saut vers une page gardée, réécrit sans
+    `/Next` ; `/AA` ; `/Names /JavaScript`), ses fils d'articles (une
+    référence à l'un d'eux vaut `null`, pour l'action `/Thread` d'un lien
+    gardé).
+  - Sur les objets copiés : part un champ de formulaire sans case sur une
+    page gardée, avec sa valeur (cherché depuis `/Fields` et depuis le
+    `/Parent` des cases gardées, pour les formulaires qui ne listent pas
+    tous leurs champs), et `/XFA` ; un élément de structure sans contenu
+    sur une page gardée, avec son `/ActualText` et son `/Alt` ; un signet
+    qui menait à une page laissée et n'a plus de signet vivant sous lui
+    (un signet qui reste perd le script de son action, `/JS`, et l'action
+    qui suivrait la sienne, `/Next`) ; une destination nommée vers une page laissée, nom
+    compris, jusque dans les liens et les signets qui la nommaient. Un
+    élément de structure vide qui ne dit pas sa page (une cellule vide)
+    reste sous un élément qui reste, réduit à `/Type`, `/S`, `/P`, `/K`,
+    `/ID` et `/Lang`. `/AcroForm` et `/StructTreeRoot` ne gardent que leurs entrées connues ;
+    `/ParentTree`, `/IDTree` et `/Names /Dests` sont réécrits en une seule
+    feuille, avec les seules entrées qui restent ; les signets gardés sont
+    reliés et comptés de nouveau.
+  - Bornes : chaque arbre est lu avec une règle, un objet est l'enfant du
+    premier nœud qui le nomme, et un tableau qui est un objet à part est lu
+    par son premier lecteur. Un arbre en boucle, très profond, ou dont tous
+    les nœuds nomment la même liste d'enfants coûte sa taille ; ce qui est
+    lu à côté est débité du budget de l'opération. Une page gardée, ce
+    avec quoi elle est dessinée (`/Contents`, `/Resources`, `/Group`,
+    `/Thumb` et ce qu'ils atteignent), ses annotations, le catalogue et
+    l'arbre des pages ne sont jamais pris pour un nœud : un fichier qui
+    range une page ou une police parmi ses champs les garde. Ce qu'une
+    page gardée nomme autrement (une action `/AA`, des données privées)
+    n'est pas protégé : un champ d'une autre page qu'une action nomme
+    part. Une entrée du catalogue illisible est lue comme absente. Ce que porte une annotation gardée (son action, son
+    apparence) n'est pas protégé ainsi (`docs/backlog-technique.md`).
+  - Restent, et c'est une limite connue : les métadonnées (`/Metadata`,
+    dictionnaire d'information), qui décrivent le fichier ; un signet qui
+    ne menait nulle part (un titre de chapitre sans cible ni signet
+    dessous), avec son titre ; tout ce qui
+    est sur une page gardée ; **ce qu'une page gardée partage avec une
+    page laissée**, par exemple une image rangée dans un `/Resources`
+    commun aux deux (les flux de contenu ne sont pas lus pour savoir ce
+    que la page dessine vraiment) ; `/PageLabels` et `/OCProperties`,
+    recopiés entiers (préfixes de numérotation et noms de calques des
+    pages laissées). `docs/backlog-technique.md` les porte.
+  - Compte rendu : `extract_pages_reporting`, `delete_pages_reporting` et
+    `merge_selected_reporting` rendent, avec les octets, un `Leftovers` :
+    ce qui n'a pas été repris, par famille ; `fyp` l'écrit sur sa sortie
+    d'erreur, une ligne « non repris » par famille. Pour un découpage,
+    `ops::left_by_parts` compte ce qu'aucune partie ne porte, au prix
+    d'une construction de plus ; s'il bute sur une limite qu'aucune partie
+    n'atteint, les parties sont écrites et `fyp` dit que le compte n'a pas
+    pu être fait. Une copie qui garde toutes les pages de
+    toutes ses sources reprend tout, comme avant.
+
 Pertes connues, par construction de cette première version : à la fusion,
 seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
 `/OCProperties`, les pièces jointes du catalogue (`/Names
 /EmbeddedFiles`) et les préférences d'affichage du premier document sont
 conservés (pages, ressources, annotations, signets, destinations nommées et
-champs des autres le sont). L'arbre des structures d'un document extrait
-garde des entrées `/Pg null` pour les pages supprimées. Une page demandée
+champs des autres le sont). Dans une copie partielle, un élément de
+structure à cheval dont le `/Pg` était une page laissée garde un `/Pg null` ; un fil d'articles
+(`/Threads`, et le `/B` de ses pages) et le découpage d'impression
+(`/DPartRoot`, et le `/DPart` de ses pages) ne sont pas repris, plutôt que
+nettoyés nœud par nœud. Une page demandée
 deux fois dans une extraction est refusée (`Error::DuplicatePage`) plutôt
 que dupliquée ; une page qu'une sélection de fusion prend deux fois donne
 bien deux pages, mais ce sont deux objets page qui partagent leur contenu,
@@ -469,8 +538,10 @@ leurs ressources et leurs annotations, et une référence venue d'ailleurs
 (une destination, le `/P` d'une annotation) désigne la dernière des
 copies.
 
-Tests (`crates/fyp-core/tests/ops.rs`) : sur toutes les fixtures à arbre
-de pages et sur une dizaine de fichiers du corpus (signets avec actions,
+Tests de la copie partielle : `crates/fyp-core/tests/partial.rs`, sur
+`leftovers.pdf`, `leftovers-loose.pdf` et des fichiers fabriqués en
+mémoire. Tests des opérations (`crates/fyp-core/tests/ops.rs`) : sur les
+autres fixtures à arbre de pages et sur une dizaine de fichiers du corpus (signets avec actions,
 destinations `/Dests` 1.1, formulaires, arbre profond, arbre bouclé, page
 dupliquée, object streams), chaque résultat s'ouvre sans reconstruction,
 n'est pas chiffré, a le bon nombre de pages, chaque page conservée est

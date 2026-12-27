@@ -259,6 +259,9 @@ tourner dans le cloud.
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien
   (`docs/sessions/v0.6.1-C.md`). Faite.
+- Session E (27 décembre 2026, ajoutée par Martin après l'audit de
+  sécurité du jour, dans le cloud) : un fichier fait de quelques pages ne
+  garde rien des autres (`docs/sessions/v0.6.1-E.md`). Faite.
 - Session F (27 décembre 2026, sur son PC ; les sélecteurs demandés par Martin, le réseau
   ajouté par le coordinateur) : la page
   n'a plus les sélecteurs de fichiers du navigateur, et son navigateur n'a
