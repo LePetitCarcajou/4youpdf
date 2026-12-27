@@ -23,7 +23,14 @@ Checks:
   does not follow the link;
 - Échap on the banner gives the focus back to what had it;
 - the window does not navigate: `location.href = "https://…"`, a link
-  clicked, a form submitted, `window.open` leave it on the interface.
+  clicked, a form submitted, `window.open` leave it on the interface;
+- the window downloads nothing: a click on `<a download>` (`data:`, `blob:`,
+  a file of the interface) writes nothing to the Downloads folder. Files
+  that a faulty build writes there, `fyp-navigation-<pid>-…` only, are
+  deleted;
+- the links of tests/fixtures/links-trapped.pdf (session v0.6.1-C): a
+  `mailto:` that asks for an attachment and a web address without a host
+  show no banner and say why; the ordinary ones after them do.
 
 Needs a development build that embeds the current interface:
 
@@ -41,6 +48,7 @@ import shutil
 import sys
 import time
 import urllib.request
+import winreg
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -159,6 +167,40 @@ def focused(page):
     )
 
 
+def downloads_folder():
+    """The Downloads folder of the user, wherever it was moved."""
+    key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+            value, _ = winreg.QueryValueEx(k, "{374DE290-123F-4565-9164-39C4925E467B}")
+        return os.path.expandvars(value)
+    except OSError:
+        return os.path.join(os.path.expanduser("~"), "Downloads")
+
+
+DOWNLOADS = {
+    "data": "'data:text/plain,x'",
+    "blob": "URL.createObjectURL(new Blob(['x'], { type: 'text/plain' }))",
+    "interface": "'/index.html'",
+}
+
+
+def check_download(page, name, folder):
+    """One per window: WebView2 stops the second download of a page by itself,
+    which would prove nothing."""
+    file = f"fyp-navigation-{os.getpid()}-{name}.txt"
+    page.js(
+        f"(() => {{ const a = document.createElement('a'); a.href = {DOWNLOADS[name]}; a.download = '{file}'; "
+        "document.body.append(a); a.click(); a.remove(); return true; })()"
+    )
+    time.sleep(2.0)
+    written = os.path.join(folder, file)
+    found = os.path.exists(written)
+    if found:
+        os.remove(written)
+    check(f"<a download> writes nothing to Downloads ({name})", not found, written)
+
+
 def click_link(page, index):
     page.click(f"#viewer-page .viewer-links button:nth-child({index + 1})")
 
@@ -171,8 +213,10 @@ def main():
     os.makedirs(W)
     outline = os.path.join(W, "outline.pdf")
     links = os.path.join(W, "links.pdf")
+    trapped = os.path.join(W, "links-trapped.pdf")
     shutil.copy(os.path.join(base.FIXTURES, "outline.pdf"), outline)
     shutil.copy(os.path.join(base.FIXTURES, "links.pdf"), links)
+    shutil.copy(os.path.join(base.FIXTURES, "links-trapped.pdf"), trapped)
 
     # -- Bookmarks ---------------------------------------------------------
     proc, page = base.launch(outline)
@@ -334,6 +378,58 @@ def main():
         time.sleep(1.0)
         check("window.open opens no window", opened == "null" and len(targets()) == len(before), f"{opened} {targets()}")
         check("the interface still answers", page.js("document.getElementById('viewer-number').value") == "1")
+    finally:
+        base.stop(proc)
+
+    # -- Downloads ---------------------------------------------------------
+    folder = downloads_folder()
+    check("the Downloads folder is found", os.path.isdir(folder), folder)
+    for name in DOWNLOADS:
+        proc, page = base.launch(links)
+        try:
+            base.wait(page, "links.pdf open", lambda s: s["tiles"] == [0, 1], timeout=40)
+            check_download(page, name, folder)
+        finally:
+            base.stop(proc)
+
+    # -- Trapped links -----------------------------------------------------
+    proc, page = base.launch(trapped)
+    try:
+        page.js(OPENER)
+        base.wait(page, "links-trapped.pdf open", lambda s: s["tiles"] == [0], timeout=40)
+        open_view(page, 0)
+        n = wait_nav(page, "the trapped links", lambda n: n["viewer"] == "1" and len(n["links"]) == 6)
+        for index, what, why in [
+            (0, "a mailto: with attach=", "joindre un fichier"),
+            (1, "a mailto: with an attachment= in disguise", "joindre un fichier"),
+            (2, "http:///C:/…", "aucun site"),
+            (3, "https://:443/", "aucun site"),
+        ]:
+            click_link(page, index)
+            time.sleep(0.4)
+            n = nav(page)
+            check(f"{what} shows no banner and says why", n["bar"] is None and why in n["status"] and why in n["links"][index], f"{n['bar']} {n['status']} {n['links'][index]}")
+        for index, address, button in [
+            (4, "mailto:a@exemple.fr?subject=Bonjour&body=A%20bient%C3%B4t", "Ouvrir dans la messagerie"),
+            (5, "https://example.org/", "Ouvrir dans le navigateur"),
+        ]:
+            click_link(page, index)
+            n = wait_nav(page, f"the banner of {address}", lambda n: n["bar"] is not None)
+            check(f"{address} keeps its banner", n["bar"]["address"] == address and n["bar"]["button"] == button, json.dumps(n["bar"]))
+            escape(page)
+            wait_nav(page, "the banner closed", lambda n: n["bar"] is None)
+            time.sleep(0.4)  # the page takes back the room of the banner
+        check("nothing was opened", nav(page)["opened"] == [])
+        # Straight to the Rust side, unless a check failed: a faulty build
+        # would open the mail program or the browser for real.
+        if all(ok for _, ok in base.RESULTS):
+            page.js("window.__stubOpen = false")
+            for refused in ["mailto:a@exemple.fr?attach=C:/x", "http:///C:/x"]:
+                r = page.js(
+                    f"window.__TAURI__.core.invoke('open_link', {{ address: {json.dumps(refused)} }}).then(() => 'opened', (e) => e.message ?? String(e))",
+                    wait=True,
+                )
+                check(f"open_link refuses {refused}", isinstance(r, str) and r.startswith("adresse non ouverte"), str(r))
     finally:
         base.stop(proc)
     passed = sum(1 for _, ok in base.RESULTS if ok)

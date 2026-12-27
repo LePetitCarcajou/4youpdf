@@ -770,23 +770,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   les dépendances directes du workspace. La CI épingle une version
   antérieure de l'action ; au prochain passage de l'action, vérifier
   lesquelles restent utiles et retirer les autres.
-- [ ] **Un lien `mailto:` peut demander de joindre un fichier local**
-  (consigné le 24 décembre 2026, session v0.6.0-B, relecteur). `open_link`
-  transmet `mailto:a@b?attach=C:/…` tel quel ; certains clients de
-  messagerie ont honoré `attach=`/`attachment=` (classe de failles
-  « mailto attach », 2020), ce qui ferait sortir un fichier de la machine
-  sur un clic (ADR 0006). Refuser ou retirer ces paramètres dans
-  `web_address`, avec un test.
-- [ ] **Une adresse `http:///…` sans site est ouverte et montrée comme son
-  propre site** (consigné le 24 décembre 2026, clôture de la rampe v0.6.0,
-  testeur). `web_address` (`app/src/links.rs`) accepte un `http` ou
-  `https` dont l'autorité est vide : `http:///C:/Windows/System32/calc.exe`
-  a son bandeau, qui montre toute l'adresse en guise de site, et son bouton
-  d'ouverture. Rien n'est exécuté (le navigateur la reçoit et la
-  normalise), mais le bandeau trompe sur la destination. Refuser une
-  autorité vide ou sans hôte (`http:///x`, `https:///C:/x`, `http://:80/`)
-  dans `web_address`, avec ces adresses dans
-  `only_web_and_mail_addresses_are_opened`.
 - [ ] **Le commentaire de `tauri-plugin-opener` dans `app/Cargo.toml` nomme
   `ShellExecuteW`** (consigné le 24 décembre 2026, clôture de la rampe
   v0.6.0, relecteur). `open` 5.4.5 appelle `ShellExecuteExW`, comme le
@@ -798,13 +781,44 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   de la feuille de route y renvoie pour l'ordre des prochaines sessions. La
   réécrire pour le palier v0.6.1 (fusion des pull requests v0.6.1-A et B,
   `minisign`) avant la prochaine session sur le PC.
-- [ ] **La page peut écrire dans Téléchargements par `<a download>`**
-  (consigné le 24 décembre 2026, session v0.6.0-B, testeur). `on_navigation`
-  ne voit pas les téléchargements : un lien `data:` avec `download`, cliqué
-  par un script de la page, écrit le fichier sans rien demander. Pas
-  atteignable depuis un PDF (il faut du script dans la page). Remède :
-  `on_download(|_, _| false)` sur la WebView, et dans
-  `tools/ui_smoke/navigation.py` un clic `a[download]` qui n'écrit rien.
+  Complété le 27 décembre 2026 (session v0.6.1-C, relecteur) : le palier
+  compte trois sessions ; la reprise doit citer v0.6.1-C, faite sur le PC,
+  et les briefs `v0.6.1-A.md` et `v0.6.1-B.md` disent encore « session 1
+  sur 2 » et « 2 sur 2 ».
+- [ ] **La page peut ouvrir les sélecteurs de fichiers du navigateur**
+  (consigné le 27 décembre 2026, session v0.6.1-C, testeur). Un script de
+  la page peut appeler `showSaveFilePicker`, `showOpenFilePicker` ou
+  `showDirectoryPicker` : une boîte native s'ouvre et le fichier choisi est
+  écrit sans commande Rust. `on_download` ne les voit pas. Pas atteignable
+  depuis un PDF (il faut du script dans la page), et la CSP garde tout sur
+  la machine. Remède à trancher : couper la fonction de WebView2 par ses
+  arguments (`--disable-features=FileSystemAccessAPI`, à vérifier, sans
+  casser `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` dont se servent les
+  scripts), avec dans `navigation.py` un contrôle que ces fonctions
+  n'existent pas dans la page.
+- [ ] **Limites du contrôle d'un `mailto:`** (consigné le 27 décembre 2026,
+  session v0.6.1-C, testeur). `mail_parameters` (`app/src/links.rs`) cherche
+  `attach` à chaque niveau de décodage, mais sa liste de paramètres admis ne
+  lit que la requête telle qu'écrite : `?subject=x%26insert=C:/x` passe. Une
+  messagerie qui décoderait avant de découper, ou qui lirait `+`, `%00`,
+  `%0A`, `#` ou `,` comme une séparation (`x%26+attach=`, `a@b.fr,attach=`,
+  `a@b.fr#attach=`), verrait un paramètre refusé ailleurs ; aucune n'est
+  connue. `a@b.fr&insert=…`, sans `?`, échappe aussi à la liste. À l'inverse, un corps qui
+  cite une adresse web portant `?attachment=…`, `html-body=` et `from=` sont
+  refusés à tort. Étendre d'un côté refuse plus de courriels ordinaires de
+  l'autre : à revoir si un cas réel se présente.
+- [ ] **Aucun test Rust ne garde `on_download`** (consigné le 27 décembre
+  2026, session v0.6.1-C, relecteur). Seul `tools/ui_smoke/navigation.py`,
+  lancé à la main, verrait disparaître le `.on_download(|_, _| false)`
+  d'`open_main_window` (`app/src/main.rs`). Un test qui lit la source, comme
+  celui qui garde l'absence d'`open_devtools(`, le tiendrait à chaque
+  `cargo test`.
+- [ ] **Les scripts de `tools/ui_smoke/` prennent le clavier** (consigné le
+  27 décembre 2026, session v0.6.1-C, Martin). Chaque lancement ouvre la
+  vraie fenêtre au premier plan et gêne qui travaille sur le PC. Lancés sur
+  un bureau Windows à part (`CreateDesktopW`, puis `CreateProcessW` avec
+  `lpDesktop`), ils passent de même sans rien montrer (`navigation.py`,
+  49/49) : porter ce lancement dans `merge_pages.launch`.
 - [ ] **L'ouverture d'une adresse sans interpréteur tient à une fonction
   de `open`** (consigné le 24 décembre 2026, session v0.6.0-B, testeur).
   `tauri-plugin-opener` 2.5.3 active `shellexecute-on-windows` d'`open` :

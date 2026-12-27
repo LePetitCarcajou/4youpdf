@@ -230,16 +230,20 @@ fenêtre et script `tools/ui_smoke/navigation.py`, checklist manuelle
 faite par Martin (`docs/sessions/v0.6.0-B-rapport.md`, § 8 ; rapport de
 clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est au
 backlog (vue de destination non appliquée, liste figée des seconds
-niveaux, paramètres `attach` d'un `mailto:`…).
+niveaux…).
 
-### v0.6.1 — Palier « modules bornés et signés » (2 sessions)
+### v0.6.1 — Palier « modules bornés et signés » (3 sessions)
 Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
 condition du bloc C, avant la rampe « calques ». C'est le prochain jalon,
-après le tag v0.6.0. Les deux sessions peuvent tourner dans le cloud.
+après le tag v0.6.0. Les sessions A et B peuvent tourner dans le cloud.
 - Session A : plafonds de forme vérifiés avant de compiler un module
   (`docs/sessions/v0.6.1-A.md`, dans le cloud).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau
   (`docs/sessions/v0.6.1-B.md`, dans le cloud).
+- Session C (27 décembre 2026, ajoutée par Martin, sur son PC) : un lien
+  `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
+  site n'est plus suivie, la fenêtre ne télécharge rien
+  (`docs/sessions/v0.6.1-C.md`). Faite.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 

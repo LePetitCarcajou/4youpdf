@@ -141,6 +141,13 @@ par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
   quart, aucun, trois quarts. Produit et lu par `app/src/links.rs`
   (`generate_rotate_odd`, ignoré, puis
   `a_link_lies_where_pdfium_turns_an_odd_rotation`).
+- `links-trapped.pdf` — une page et six liens `/URI` : deux `mailto:` qui
+  demandent une pièce jointe (`attach=`, `%41ttachment=`), deux adresses
+  web sans site (`http:///C:/…`, `https://:443/`), puis un `mailto:` et une
+  adresse `https:` ordinaires. La fenêtre ne suit que les deux derniers.
+  Produit et lu par `app/src/links.rs` (`generate_links_trapped`, ignoré,
+  puis `the_trapped_links_of_a_file_are_not_followed`), et ouvert par
+  `tools/ui_smoke/navigation.py`.
 
 Table de cas, pas un PDF :
 

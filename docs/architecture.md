@@ -662,8 +662,10 @@ archive portable. Répartition :
   navigation du noyau : titres des signets sans caractère de contrôle ni
   de direction, zones des liens en fractions de la page telle qu'elle est
   montrée (CropBox dans MediaBox, `/Rotate` lu comme PDFium le lit), et
-  le contrôle d'une adresse web (`http`, `https`, `mailto`, ASCII visible
-  sans espace) refait avant de la confier au système en un seul appel
+  le contrôle d'une adresse web (`http` et `https` avec un site, `mailto`
+  sans pièce jointe ni autre paramètre dans sa requête que ceux d'un
+  message, ASCII visible sans espace)
+  refait avant de la confier au système en un seul appel
   (`ShellExecuteExW` par `tauri-plugin-opener`, appelé depuis Rust
   seulement, Windows seulement). `main.rs` expose dix-huit commandes : ouvrir,
   fermer, déclarer les modifications non enregistrées, fermer la fenêtre,
@@ -679,8 +681,8 @@ archive portable. Répartition :
   document en cours. `main.rs` ouvre aussi la fenêtre, avec le profil de
   WebView2 dans le dossier `data` d'une copie portable, et s'arrête sur un
   message quand WebView2 manque ; la fenêtre n'admet aucune navigation
-  hors de l'origine de l'interface (`on_navigation`) et n'ouvre aucune
-  autre fenêtre (`on_new_window`).
+  hors de l'origine de l'interface (`on_navigation`), n'ouvre aucune
+  autre fenêtre (`on_new_window`) et ne télécharge rien (`on_download`).
 - **Rendu (`app/src/render.rs` et `app/src/render/`)** : PDFium par
   `pdfium-render`, chargé à l'exécution, dans un processus à part
   (ADR 0008) : `fyp-app` relancé avec `--fyp-render-worker`, argument que
