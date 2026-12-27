@@ -482,3 +482,29 @@ la liste une fois fait.
   de la feuille de route). L'ADR 0004, point 3, en fait l'accès principal
   aux outils ; aucun jalon ne la portait. À placer quand les outils ne
   tiendront plus dans la barre.
+- [ ] **Dire dans la fenêtre ce qu'une extraction n'a pas repris**
+  (consigné le 27 décembre 2026, session v0.6.1-E). Depuis cette session,
+  un fichier fait de quelques pages ne garde ni les champs de formulaire,
+  ni la structure balisée, ni les signets des pages laissées, ni les
+  pièces jointes et les scripts du document entier ; `fyp` le dit (« non
+  repris »), la fenêtre non. Le noyau rend le compte
+  (`ops::extract_pages_reporting`, `Leftovers`) : l'afficher dans la barre
+  d'état après une extraction, un découpage, un enregistrement après
+  suppression de pages ou une fusion partielle, sans modale (ADR 0004).
+  Session `app/`, sur le PC. À rapprocher de « Dire ce qu'une fusion ne
+  reprend pas d'un fichier ».
+  Deux précisions de la relecture (27 décembre 2026). Une fusion qui
+  prend le document ouvert en entier et une partie d'un autre fichier est
+  une copie partielle : le document ouvert y perd ses pièces jointes, ses
+  scripts, `/XFA` et ses champs sans case, et la fenêtre remplace aussitôt
+  le document en mémoire ; c'est la règle du brief, mais c'est à dire à
+  l'utilisateur en priorité. Et `Leftovers::entries` porte des noms lus
+  dans le fichier : la fenêtre doit les borner et les rendre inertes,
+  comme le fait `fyp` (`printable`, 8 noms de 64 caractères).
+- [ ] **Le contenu invisible d'une page gardée part avec elle** (consigné
+  le 27 décembre 2026, session v0.6.1-E). Un calque masqué, un texte hors
+  du cadre, une image rognée, un commentaire replié sont sur la page :
+  une extraction les garde, et les métadonnées du fichier (titre, auteur,
+  XMP) aussi. Un outil « nettoyer avant d'envoyer » (ce que le fichier
+  contient d'invisible, avec aperçu, puis retrait) est une fonction à
+  part, à cadrer avec la rédaction (masquage).

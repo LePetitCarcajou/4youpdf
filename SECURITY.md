@@ -27,6 +27,20 @@ coordonnée avec vous.
   sans fin est refusé par une erreur, ou lu dans la borne. La lecture des
   signets et des liens, la fusion et le découpage suivent la même règle ;
   pour ces deux derniers, dans la fenêtre comme dans la ligne de commande.
+- Un fichier fait de quelques pages d'un document (extraction, suppression,
+  découpage, fusion d'une partie) ne garde pas ce qui ne tenait qu'aux
+  pages laissées : valeurs de champs de formulaire, texte de la structure
+  balisée, signets, destinations nommées, annotations. Les pièces jointes
+  et les scripts du document entier n'y sont pas repris, ceux de ses
+  signets compris. Limites connues, qui restent dans le fichier : ses
+  métadonnées (titre, auteur, XMP) ; le titre d'un signet qui ne menait à
+  aucune page ; ce
+  qui est sur une page gardée, même invisible à l'écran (calque masqué,
+  texte hors cadre) ; **une image ou une police qu'une page gardée partage
+  avec une page laissée**, quand le fichier range leurs ressources dans
+  une liste commune (certains scanners le font) ; les préfixes de
+  numérotation des pages et les noms des calques
+  (`docs/backlog-technique.md`, `docs/backlog-ui.md`).
 - Un module tiers s'exécute en WebAssembly sans accès au disque, au réseau
   ni aux autres modules, sauf permission déclarée dans son manifeste et
   accordée par l'utilisateur.

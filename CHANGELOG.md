@@ -6,6 +6,28 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
+## [Non publié]
+
+### Sécurité
+
+- **core :** un fichier fait de quelques pages d'un document (extraction,
+  suppression de pages, découpage, fusion d'une partie d'un fichier) ne
+  garde plus ce qui ne tenait qu'aux pages laissées. Jusqu'ici, la valeur
+  d'un champ de formulaire, le texte de la structure balisée (celui que
+  lisent les lecteurs d'écran), le titre d'un signet et le nom d'une
+  destination d'une page retirée restaient dans le fichier produit, comme
+  les pièces jointes et les scripts du document entier. La fenêtre passe
+  par le même code : elle est corrigée aussi. Un fichier produit par une
+  version antérieure garde ce qu'il contenait : pour le nettoyer, refaire
+  l'opération depuis le document d'origine. Limites connues
+  (`SECURITY.md`) : les métadonnées du fichier restent, ainsi qu'une image
+  qu'une page gardée partage avec une page laissée dans une liste de
+  ressources commune, les préfixes de numérotation et les noms de calques.
+- **cli :** `fyp pages extract`, `fyp pages delete`, `fyp split` et `fyp
+  merge --pages` disent sur la sortie d'erreur, une ligne « non repris »
+  par famille, ce qu'ils n'ont pas repris du document ; pour un découpage,
+  ce qu'aucune partie ne porte.
+
 ## [0.6.0] — 24 décembre 2026
 
 Une rampe : la navigation dans la fenêtre (`docs/paliers.md`). La lecture
