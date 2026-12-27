@@ -278,9 +278,30 @@ avant les calques. Sur le PC, après le tag v0.6.1.
   de coupé à la taille d'ouverture ni à la taille minimale, captures du
   build release comparées aux maquettes.
 
-### v0.7.1 — Palier « consolidation du visuel » (3 sessions)
+### v0.7.1 — Palier « protéger et ne rien perdre » (3 sessions)
+Sécurité d'abord. Contenu décidé le 27 décembre 2026 : Martin veut rester
+à la page plutôt que prendre de la dette, et suit les options recommandées.
+Avec le visuel, le palier dépassait trois sessions : il est coupé en deux,
+et la consolidation du visuel devient la v0.7.2.
+- Session A, sur le PC : la fenêtre ne lit et n'écrit que les fichiers que
+  l'utilisateur a choisis (sélecteur, dépôt, ligne de commande). Le côté
+  Rust refuse tout autre chemin, partages réseau compris
+  (`docs/backlog-technique.md`, « Les commandes de la fenêtre acceptent
+  n'importe quel chemin venu de la page »).
+- Session B, sur le PC : PDFium passé à une version récente, qui affiche la
+  compression Brotli. Aujourd'hui, une page ainsi compressée s'affiche
+  blanche, sans un mot (`docs/backlog-technique.md`, « Lire la compression
+  Brotli »).
+- Session C, dans le cloud : le noyau lit Brotli, et une fusion reprend les
+  pièces jointes des fichiers ajoutés, perdues aujourd'hui sans un mot
+  (`docs/backlog-ui.md`, « Une fusion perd les pièces jointes »). Le brief
+  autorise pour cela à toucher à `fyp-core`. Peut passer avant A et B.
+- La charte relue promesse par promesse contre le code, comme à chaque
+  palier. Fin : grille de `docs/paliers.md`.
+
+### v0.7.2 — Palier « consolidation du visuel » (1 à 2 sessions)
 Ajouté le 27 décembre 2026, avec l'accord de Martin sur l'ordre des
-versions : aucun palier n'était prévu entre la v0.7.0 et l'impression.
+versions, d'abord sous le numéro v0.7.1.
 - La CI lance `tools/build_ui.py` à chaque pull request : types et tests de
   l'interface, qui ne tournent qu'au moment d'une release
   (`docs/backlog-technique.md`, « Vérifier l'interface dans la CI »).
@@ -288,18 +309,7 @@ versions : aucun palier n'était prévu entre la v0.7.0 et l'impression.
 - Défauts de la fenêtre notés au backlog : titre sans le nom du document,
   Échap qui ferme trop de bandeaux, fusion qui perd calques et structure
   d'accessibilité sans le dire.
-- Fusion : reprendre les pièces jointes des fichiers ajoutés, perdues
-  aujourd'hui sans un mot (`docs/backlog-ui.md`, « Une fusion perd les
-  pièces jointes »). Le brief autorise pour cela à toucher à `fyp-core`.
-- Rester à jour avec la norme et le moteur (Martin, 27 décembre 2026) :
-  passer PDFium à une version récente et lire la compression Brotli, dans
-  la fenêtre et dans le noyau. Aujourd'hui, une page ainsi compressée
-  s'affiche blanche, sans un mot (`docs/backlog-technique.md`, « Lire la
-  compression Brotli »).
-- Découpage proposé : une session noyau dans le cloud (pièces jointes,
-  Brotli), une session PDFium sur le PC, une session fenêtre sur le PC.
-- La charte relue promesse par promesse contre le code, comme à chaque
-  palier. Fin : grille de `docs/paliers.md`.
+- Fin : grille de `docs/paliers.md`.
 
 ### v0.8.0 — Rampe « confort de lecture » (2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les

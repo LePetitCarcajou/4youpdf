@@ -1018,7 +1018,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   script très improbable ; si elle arrivait, la page ouvrirait tout PDF
   lisible et remplacerait tout fichier inscriptible. Remède : les commandes
   `pick_*` rendent un jeton, Rust garde la table jeton → chemin, fichiers
-  déposés et fichier de la ligne de commande compris.
+  déposés et fichier de la ligne de commande compris. Prévu au palier
+  v0.7.1, session A (27 décembre 2026).
 - [ ] **Le mot de passe passe par `--password` et reste en clair en mémoire**
   (consigné le 23 décembre 2026, audit de sécurité). `fyp … --password` le
   laisse dans l'historique du shell et la liste des processus : le lire sur
