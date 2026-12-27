@@ -728,8 +728,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     flux sans le lire.
   Noyau : `brotli-decompressor` (BSD-3-Clause ou MIT), qui interdit
   `unsafe` dans sa configuration par défaut et que `Cargo.lock` contient
-  déjà par d'autres crates. Dépendance nouvelle de `fyp-core`, à autoriser
-  par Martin dans le brief ; mêmes plafonds de mémoire que `FlateDecode`,
+  déjà par d'autres crates. Dépendance nouvelle de `fyp-core`, autorisée
+  par Martin le 27 décembre 2026, à reprendre dans le brief ; mêmes plafonds de mémoire que `FlateDecode`,
   fixture, fuzz, MSRV et `wasm32-wasip1` à vérifier. Repasser aussi le banc
   de fidélité avec le nouveau PDFium.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
