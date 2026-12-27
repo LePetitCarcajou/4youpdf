@@ -1293,9 +1293,26 @@ une release sans menu contextuel natif.
   interdit l'UDP à WebRTC (`--webrtc-ip-handling-policy`). L'interface et
   les commandes, servies à l'intérieur du processus, n'en dépendent pas.
   Le cas du proxy a été mesuré une fois, hors de `navigation.py`
-  (`docs/sessions/v0.6.1-F-tests.md`). Le trafic propre de WebView2 n'est
-  pas mesuré (session v0.6.1-G). Windows seulement : ailleurs, ces arguments
-  sont ignorés.
+  (`docs/sessions/v0.6.1-F-tests.md`). La même règle arrête des demandes que
+  WebView2 faisait pour lui-même, notamment à `config.edge.skype.com` et
+  `edge.microsoft.com` (session v0.6.1-G), mais pas toutes : dès le deuxième
+  lancement sur un même profil, son processus principal ouvre une connexion
+  vers une adresse de Microsoft, sans passer par la règle
+  (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le
+  deuxième lancement »). Windows seulement : ailleurs, ces arguments sont
+  ignorés.
+- **Un plantage n'envoie pas de rapport à Microsoft** (session v0.6.1-G) :
+  les rapports partent d'un processus à part (`crashpad-handler`), qui
+  ignore la règle des hôtes. `BROWSER_ARGUMENTS` porte
+  `--edge-webview-disable-crash-reporting=1`, l'argument que WebView2 donne
+  lui-même à son navigateur quand une application active
+  `IsCustomCrashReportingEnabled`, réglage que wry n'expose pas. La valeur
+  compte : sans `=1`, rien ne change, et `--disable-breakpad` ou
+  `--disable-crash-reporter` non plus. L'argument n'est pas documenté :
+  relancer `tools/ui_smoke/crash_reports.py` quand WebView2 change de
+  version. Les copies de mémoire restent dans le profil
+  (`EBWebView\Crashpad\reports`). Un plantage que Windows traite lui-même,
+  sans WebView2, n'a pas été essayé. Windows seulement.
 - **Le menu contextuel natif** de WebView2 ne s'ouvre jamais en release :
   `src/main.rs` injecte par `initialization_script` la constante
   `NO_NATIVE_CONTEXT_MENU`, un écouteur de `contextmenu` posé sur la fenêtre
@@ -1441,6 +1458,11 @@ fichiers du navigateur, que dix chemins vers le réseau n'atteignent pas
 l'écoute du script sur 127.0.0.1, qu'un `<a download>` n'écrit rien dans
 Téléchargements, et que les liens piégés de `links-trapped.pdf` n'ont pas de
 bandeau.
+
+`python tools/ui_smoke/crash_reports.py` fait planter trois fois WebView2
+(processus graphique, page, navigateur), sur un profil neuf et un PDF
+fabriqué, et lit dans le registre de WebView2 qu'aucun envoi n'est tenté.
+Lancé sur un build sans l'argument, il envoie de vrais rapports à Microsoft.
 
 `python tools/ui_smoke/render_worker.py`, dans les mêmes conditions et avec
 PDFium (`tools/fetch_pdfium.py`), tue le processus de rendu de la fenêtre

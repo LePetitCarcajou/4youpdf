@@ -264,7 +264,9 @@ tourner dans le cloud.
   de plantage de WebView2 sur la machine
   (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
   réseau de WebView2. Les lettres D et E sont aux sessions issues de
-  l'audit de sécurité.
+  l'audit de sécurité. Première partie faite le même jour : les rapports de
+  plantage. Reste l'avertissement, après la pull request #31, qui change
+  les mêmes fichiers.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 

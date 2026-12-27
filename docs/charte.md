@@ -70,16 +70,33 @@ v0.6.0).
   `showSaveFilePicker`, `showOpenFilePicker` ni `showDirectoryPicker`, par
   lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
   `navigation.py` le vérifie dans la fenêtre réelle.
+- Depuis le même jour (session v0.6.1-G), un plantage de WebView2 n'envoie
+  plus de rapport à Microsoft, sous Windows. Avant, chaque plantage provoqué
+  en déclenchait un, même réseau du navigateur coupé, et la copie de mémoire
+  écrite à cette occasion contenait parfois le nom du fichier ouvert ou un
+  bout de son texte. `tools/ui_smoke/crash_reports.py` fait planter la
+  fenêtre réelle et vérifie, dans le registre de WebView2, qu'aucun envoi
+  n'est tenté (WebView2 159).
 
 **Manque**
-- WebView2, le composant de Windows qui affiche la fenêtre, parle à
-  Microsoft pour son propre compte. D'après Microsoft
+- WebView2, le composant de Windows qui affiche la fenêtre, est à
+  Microsoft. D'après Microsoft
   (<https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy>,
-  lu le 27 décembre 2026 ; rien n'a été mesuré ici), il envoie toujours un
-  minimum de données techniques, qu'aucune application ne peut couper, et,
-  s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
-  bout du document affiché. Couper cet envoi : session v0.6.1-G
-  (`docs/sessions/v0.6.1-G.md`).
+  lu le 27 décembre 2026), il collecte toujours un minimum de données
+  techniques, qu'aucune application ne peut couper. Mesuré ce jour-là :
+  rien ne sort au premier lancement, mais dès le deuxième WebView2 ouvre une
+  connexion chiffrée vers une adresse de Microsoft, sans plantage. Ni l'hôte
+  ni le contenu ne sont connus, et rien ne la coupe encore
+  (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le
+  deuxième lancement »).
+- Un plantage que Windows traite lui-même, ou celui de 4YouPDF et non de
+  WebView2, suit les réglages de Windows, qui peut en envoyer un rapport :
+  non essayé.
+- L'argument qui coupe les rapports de plantage n'est pas documenté par
+  Microsoft, qui peut le changer avec une version de WebView2
+  (`docs/backlog-technique.md`, « La coupure des rapports de plantage tient
+  à un argument non documenté »). Un plantage laisse toujours une copie
+  partielle de la mémoire dans le profil, sur la machine.
 - Un script glissé dans la page (un PDF ne peut pas en faire exécuter)
   pourrait lire ou écrire sur un partage réseau
   (`\\hôte\…`) par les commandes de l'application, qui acceptent tout chemin
