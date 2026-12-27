@@ -270,6 +270,8 @@ tourner dans le cloud.
   l'audit de sécurité. Première partie faite le même jour : les rapports de
   plantage. Reste l'avertissement, après la pull request #31, qui change
   les mêmes fichiers.
+- Session H (27 décembre 2026, sur son PC, acceptée par Martin) : WebView2 ne
+  se connecte plus au compte Microsoft (`docs/sessions/v0.6.1-H.md`). Faite.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 

@@ -908,20 +908,35 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `data`. WebView2 semble retirer les plus anciennes, règle non établie
   (testeur, relecteur). À étudier : les effacer au démarrage.
 - [ ] **WebView2 se connecte à Microsoft dès le deuxième lancement**
-  (consigné le 27 décembre 2026, session v0.6.1-G, testeur). Sur un profil
-  déjà utilisé, le processus du navigateur ouvre vers la quatrième seconde
-  une connexion TLS vers une adresse de Microsoft (`40.99.…`, `52.96.…`),
-  sans plantage : 9 lancements sur 9, aucun sur 8 profils neufs, v0.6.0
-  comprise. Elle ignore `--host-resolver-rules`. Hôte et contenu inconnus ;
-  piste non prouvée, la connexion au compte Microsoft de Windows
-  (`oneauth.dll` chargée). Trouver l'hôte et de quoi la couper. Avec le
-  remède, un script de `tools/ui_smoke/` qui lance deux fois l'application
-  sur le même profil et relève les connexions de ses processus.
-- [ ] **`crash_reports.py` croit WebView2 sur parole** (consigné le
-  27 décembre 2026, session v0.6.1-G, testeur et relecteur). Il lit les
-  tentatives d'envoi dans le registre que tient WebView2 et ne regarde
-  aucune connexion : une version qui enverrait sans l'écrire passerait.
-  Relever aussi les connexions du processus `crashpad-handler`.
+  (consigné le 27 décembre 2026, session v0.6.1-G, testeur ; réduit le même
+  jour, session v0.6.1-H). La connexion au compte Microsoft
+  (`oneauth.dll`), qui l'ouvrait, n'est plus chargée : `BROWSER_ARGUMENTS`
+  coupe quatre fonctions, et `tools/ui_smoke/own_traffic.py` ne voit plus de
+  connexion avec WebView2 159. Reste : Microsoft ne documente pas ces
+  fonctions, et des utilisateurs rapportent que celles qu'il faut couper
+  changent selon la version
+  (<https://github.com/MicrosoftEdge/WebView2Feedback/issues/5760>, sans
+  réponse au 27 décembre 2026). Si `msOneAuthWAM` ou `msForceOneAuthWAM`
+  cessait d'agir, les deux autres feraient partir la connexion dès le
+  premier lancement (mesuré par le testeur) : les retirer alors, ou quand
+  la version 158 n'aura plus cours. Relancer le script à chaque clôture de
+  palier ; suivre ce signalement pour un réglage officiel.
+- [x] **`crash_reports.py` croit WebView2 sur parole** (consigné le
+  27 décembre 2026, session v0.6.1-G, testeur et relecteur). Fait le même
+  jour, session v0.6.1-H : il relève aussi les connexions des processus de
+  l'application, `crashpad-handler` compris.
+- [ ] **`own_traffic.py` n'observe qu'environ une minute et demie** (consigné
+  le 27 décembre 2026, session v0.6.1-H, relecteur). Avec la v0.6.0, une
+  demande d'Edge est partie environ 60 secondes après le lancement ; une
+  demande plus tardive passerait inaperçue. Faire une fois une observation
+  longue (30 minutes ou plus) sur un profil déjà utilisé, et en noter la
+  durée dans `docs/charte.md`.
+- [ ] **La grille de sortie de palier ne cite pas les scripts à relancer**
+  (consigné le 27 décembre 2026, session v0.6.1-H, relecteur).
+  `own_traffic.py` et `crash_reports.py` vérifient des arguments non
+  documentés de WebView2 et doivent être relancés à chaque clôture, mais
+  `docs/paliers.md` ne cite aucun script : seuls ce backlog et
+  `app/README.md` le disent.
 - [ ] **Rien n'avertit quand wry change ses arguments par défaut** (consigné
   le 27 décembre 2026, session v0.6.1-F, relecteur). `BROWSER_ARGUMENTS`
   (`app/src/main.rs`) recopie le `--disable-features` de wry 0.55.1 et son
