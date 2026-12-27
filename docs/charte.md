@@ -64,6 +64,14 @@ v0.6.0).
   `mailto:` ».
 
 **Manque**
+- WebView2, le composant de Windows qui affiche la fenêtre, parle à
+  Microsoft pour son propre compte. D'après Microsoft
+  (<https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy>,
+  lu le 27 décembre 2026 ; rien n'a été mesuré ici), il envoie toujours un
+  minimum de données techniques, qu'aucune application ne peut couper, et,
+  s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
+  bout du document affiché. Couper cet envoi : session v0.6.1-D
+  (`docs/sessions/v0.6.1-D.md`).
 - Un script de la page pourrait ouvrir le sélecteur de fichiers du
   navigateur (`showSaveFilePicker`, `showOpenFilePicker`,
   `showDirectoryPicker`) sans passer par le côté Rust ; rien n'est lu ni
@@ -141,6 +149,11 @@ fermée qui ne voit que ce que l'hôte lui donne.
 **Manque**
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
   PDF/UA au bloc D.
+- Enregistrer un PDF signé électroniquement rend sa signature invalide,
+  sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
+  Avertissement : session v0.6.1-D ; validation des signatures : bloc D.
+- Une fusion perd les calques et la structure d'accessibilité des fichiers
+  ajoutés, sans le dire (`docs/backlog-ui.md`) : palier v0.7.1.
 - Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.
 - Réécriture sans perte de tout le corpus rendue bloquante en CI : critère
   de la 1.0.

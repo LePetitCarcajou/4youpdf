@@ -188,8 +188,8 @@ git push origin v0.6.0
   fichier `4youpdf.pub` (la clé publique) ira dans le code, par une
   petite session.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
-  puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). Les calques
-  deviennent la v0.8.0 ; leurs briefs restent à écrire.
+  puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
+  versions suivantes est dans `docs/feuille-de-route.md`, § 5.
 
 ## Si quelque chose bloque
 
