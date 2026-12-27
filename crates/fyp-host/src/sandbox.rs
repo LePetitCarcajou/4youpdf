@@ -24,6 +24,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::File;
 use std::io::Read;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
@@ -34,12 +35,13 @@ use fyp_core::writer::{Writer, XrefStyle};
 use fyp_plugin_api::exchange::{self, ParamValue, Response};
 use fyp_plugin_api::{Action, Limits, Manifest, Permission, Runtime};
 use wasmtime::{
-    Config, Engine, ExternType, InstancePre, Module, Store, Trap, UpdateDeadline, WasmFeatures,
+    Config, Engine, ExternType, InstancePre, Module, OptLevel, Store, Trap, UpdateDeadline,
+    WasmFeatures,
 };
 
 use crate::budget::{Held, Shared};
 use crate::wasi::{self, Sandbox, Stop};
-use crate::{inert, DiscoveredModule, HostError};
+use crate::{inert, shape, DiscoveredModule, HostError};
 
 /// File holding a module's code, next to its `manifest.toml`.
 pub const MODULE_FILE: &str = "module.wasm";
@@ -51,8 +53,9 @@ const WASM32_MAX: u64 = 4 << 30;
 /// Room for the frame of an answer beyond the document itself.
 const ANSWER_OVERHEAD: usize = 64 << 10;
 /// Largest `module.wasm` the host compiles: compilation cannot be
-/// interrupted, so its input is bounded instead.
-const MAX_MODULE_BYTES: u64 = 64 << 20;
+/// interrupted, so its input is bounded instead, in size here and in shape
+/// by [`shape::check`].
+const MAX_MODULE_BYTES: u64 = 8 << 20;
 /// Memory the core's re-validation takes, per byte of the answer, beyond
 /// the answer itself: parsing, rewriting, reopening the rewrite. Measured
 /// at 5.6 on a document of empty objects, the worst case found.
@@ -156,6 +159,11 @@ impl Host {
         config.epoch_interruption(true);
         config.max_wasm_stack(MAX_WASM_STACK);
         config.wasm_memory64(false);
+        // The optimizer of Cranelift may copy a chain of operations into
+        // every branch that reads its end: 38 KiB of a hostile module took
+        // it more than 40 s and 5 GiB. A module comes optimized by its own
+        // compiler; plugins/merge runs about 10 % slower without this one.
+        config.cranelift_opt_level(OptLevel::None);
         config.cranelift_nan_canonicalization(true);
         config.relaxed_simd_deterministic(true);
         let engine = Engine::new(&config).map_err(|e| HostError::Engine(format!("{e:#}")))?;
@@ -198,7 +206,8 @@ impl Host {
     /// Check `manifest`, compile `wasm` and link it. Refused here, before
     /// any of its code runs: a manifest that does not validate, a native
     /// runtime, a permission the host cannot grant yet, code that is not a
-    /// WASI command (see [`HostError::BadModule`]).
+    /// WASI command (see [`HostError::BadModule`]), code whose shape could
+    /// cost too much to compile ([`HostError::ModuleTooComplex`]).
     pub fn load_bytes(&self, manifest: Manifest, wasm: &[u8]) -> Result<LoadedModule, HostError> {
         manifest
             .validate(false)
@@ -259,7 +268,21 @@ impl Host {
                 MAX_MODULE_BYTES / MIB
             )));
         }
-        let module = Module::from_binary(&self.engine, wasm)
+        shape::check(wasm, ALLOWED_PROPOSALS).map_err(|refusal| match refusal {
+            shape::Refusal::Invalid(e) => refuse(format!("not a valid WebAssembly module: {e:#}")),
+            shape::Refusal::TooComplex {
+                limit,
+                value,
+                ceiling,
+            } => HostError::ModuleTooComplex {
+                module: manifest.id.clone(),
+                limit,
+                value,
+                ceiling,
+            },
+        })?;
+        let module = contained(|| Module::from_binary(&self.engine, wasm))
+            .ok_or_else(|| refuse("the WebAssembly compiler failed on it".into()))?
             .map_err(|e| refuse(format!("not a valid WebAssembly module: {e:#}")))?;
         check_exports(&module).map_err(refuse)?;
         let linker = wasi::linker(&self.engine, &module).map_err(refuse)?;
@@ -734,10 +757,34 @@ fn permission_name(permission: &Permission) -> String {
     }
 }
 
+/// What `compile` returns, or `None` if it panics. Cranelift meets some of
+/// its own limits with a panic: one that a module causes is a refusal of
+/// that module, not the end of the caller.
+///
+/// The engine outlives the panic. What a compilation changes in it is its
+/// registry of types, under a lock Wasmtime does not hold while Cranelift
+/// runs: it is never left half written.
+fn contained<T>(compile: impl FnOnce() -> T) -> Option<T> {
+    panic::catch_unwind(AssertUnwindSafe(compile)).ok()
+}
+
 #[cfg(test)]
 #[allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_compiler_that_panics_refuses_the_module_and_leaves_the_host_usable() {
+        let host = Host::new().unwrap();
+        let wasm = wat::parse_str(HOLDING).unwrap();
+        let panicked = contained(|| -> Module {
+            let _module = Module::from_binary(&host.engine, &wasm).unwrap();
+            panic!("as Cranelift does past one of its limits")
+        });
+        assert!(panicked.is_none());
+        let compiled = contained(|| Module::from_binary(&host.engine, &wasm));
+        assert!(compiled.unwrap().is_ok());
+    }
 
     const PAGE: usize = 65536;
 

@@ -128,7 +128,9 @@ fermée qui ne voit que ce que l'hôte lui donne.
 - L'hôte (`fyp-host`) exécute chaque module dans le bac à sable Wasmtime,
   avec des limites de temps, de mémoire et de taille de sortie. Il refuse
   les propositions WebAssembly dont aucun module n'a besoin (depuis
-  `fyp-host` 0.3.0). Un module tiers n'est jamais du code natif.
+  `fyp-host` 0.3.0), et, avant de le compiler, un module trop gros ou trop
+  complexe (depuis 0.4.0, ADR 0003, « Limites connues »). Un module tiers
+  n'est jamais du code natif.
 - Permissions déclarées dans le `manifest.toml` du module
   (`docs/plugin-manifest.md`) ; une permission que l'hôte ne sait pas
   encore accorder fait refuser le module plutôt que de le lancer à moitié.
@@ -138,11 +140,11 @@ fermée qui ne voit que ce que l'hôte lui donne.
   module ne parle à l'hôte que par le contrat.
 
 **Manque** (bloc C de la feuille de route)
-- Compilation d'un module bornée, et modules signés et vérifiés sans
-  réseau (ADR 0003, « Limites connues »). Condition : avant tout module
-  installable depuis un fichier. Briefs décidés le 10 décembre 2026 pour le
-  palier v0.6.1 : `docs/sessions/v0.6.1-A.md` (compilation) et
-  `v0.6.1-B.md` (signature).
+- Modules signés et vérifiés sans réseau (ADR 0003, « Limites connues »).
+  Condition : avant tout module installable depuis un fichier. Brief décidé
+  le 10 décembre 2026 pour le palier v0.6.1 : `docs/sessions/v0.6.1-B.md`.
+- Compiler un module dans un processus à part, qu'on peut arrêter : la seule
+  borne complète, à décider pour la 1.0.
 - Installer un module depuis un fichier, avec un écran qui montre ses
   permissions ; lancer les modules depuis la fenêtre.
 - `fyp-plugin-api` 1.0, documentation pour les auteurs, gabarit de module.
@@ -164,8 +166,10 @@ fermée qui ne voit que ce que l'hôte lui donne.
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
   Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
-- Une fusion perd les calques et la structure d'accessibilité des fichiers
-  ajoutés, sans le dire (`docs/backlog-ui.md`) : palier v0.7.1.
+- Une fusion perd les pièces jointes, les calques et la structure
+  d'accessibilité des fichiers ajoutés, sans le dire
+  (`docs/backlog-ui.md`) : palier v0.7.1 pour les pièces jointes, v0.7.2
+  pour avertir du reste.
 - Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.
 - Réécriture sans perte de tout le corpus rendue bloquante en CI : critère
   de la 1.0.

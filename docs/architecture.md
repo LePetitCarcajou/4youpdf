@@ -523,7 +523,8 @@ avec une erreur nette hors limites.
 
 Pertes connues, par construction de cette première version : à la fusion,
 seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
-`/OCProperties` et les préférences d'affichage du premier document sont
+`/OCProperties`, les pièces jointes du catalogue (`/Names
+/EmbeddedFiles`) et les préférences d'affichage du premier document sont
 conservés (pages, ressources, annotations, signets, destinations nommées et
 champs des autres le sont). Dans une copie partielle, un élément de
 structure à cheval dont le `/Pg` était une page laissée garde un `/Pg null` ; un fil d'articles
@@ -911,9 +912,11 @@ Détail et justification : ADR 0003, section « Mise en œuvre ».
   rendus, pas tus. Des modules qui déclarent le même identifiant sont tous
   refusés (`DuplicateId`). `trusted` est ce que l'appelant dit du dossier :
   rien n'est signé ni vérifié (ADR 0003, « Limites connues »).
-- **Chargement** (`Host::load`) : `module.wasm` (64 Mio au plus) compilé par
-  Wasmtime 48. Refus si le module se sert d'une proposition WebAssembly hors
-  de WebAssembly 2.0 (sans `externref`, que l'hôte compilé sans
+- **Chargement** (`Host::load`) : `module.wasm` (8 Mio au plus) parcouru
+  une fois (`shape.rs`), refusé si sa forme pourrait coûter trop cher à
+  compiler (`ModuleTooComplex`), puis compilé sur un seul cœur, sans
+  l'optimiseur de Cranelift, par Wasmtime 48. Refus si le module se sert
+  d'une proposition WebAssembly hors de WebAssembly 2.0 (sans `externref`, que l'hôte compilé sans
   ramasse-miettes ne sait pas porter) et du SIMD relâché, ce que `rustc`
   produit pour `wasm32-wasip1` : GC (`rec`, `struct`, `ref.i31`, sous-type
   ouvert), exceptions, références de fonctions typées, appels terminaux,
@@ -996,6 +999,9 @@ hybride) et, quand le corpus est là, sur deux de ses fichiers ;
 commande. Ces tests sautent sans `module.wasm`, sauf avec
 `FYP_REQUIRE_MODULES=1` : c'est le cas du job `wasm` de la CI, qui construit
 d'abord les modules.
+`crates/fyp-host/tests/shape.rs` tient les plafonds de forme : pour chacun,
+un module au plafond se charge, un module juste au-dessus est refusé par
+son nom et, en release, en moins de 100 ms.
 
 ## Feuille de route
 

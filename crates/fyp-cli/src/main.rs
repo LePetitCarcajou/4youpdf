@@ -648,6 +648,9 @@ fn explain(e: &HostError) -> String {
                 "ce module demande plus que ce que l'hôte accorde : `{limit}` doit valoir au plus {ceiling} {unit} dans son manifest.toml"
             )
         }
+        HostError::ModuleTooComplex { .. } => {
+            "ce module est trop complexe pour être compilé sans risque ; rien n'a été compilé ni exécuté. Les plafonds, pour son auteur : docs/plugin-manifest.md".to_string()
+        }
         HostError::HostMemoryExhausted { budget_mib, .. } => format!(
             "la mémoire du module, sa réponse et la re-validation de celle-ci ont dépassé les {budget_mib} Mio que l'hôte accorde à l'ensemble des modules"
         ),
@@ -1464,7 +1467,7 @@ mod tests {
     /// `tests/run.rs` goes through the binary for the other two.
     #[test]
     fn host_refusals_say_what_is_wrong_and_what_to_change() {
-        let cases: [(HostError, &[&str]); 3] = [
+        let cases: [(HostError, &[&str]); 4] = [
             (
                 HostError::LimitAboveCeiling {
                     module: "org.example.greedy".into(),
@@ -1477,6 +1480,21 @@ mod tests {
                     "memory_mib = 9000",
                     "au plus 4096 Mio",
                     "manifest.toml",
+                ],
+            ),
+            (
+                HostError::ModuleTooComplex {
+                    module: "org.example.greedy".into(),
+                    limit: "nesting of loops",
+                    value: 65,
+                    ceiling: 64,
+                },
+                &[
+                    "org.example.greedy",
+                    "nesting of loops: 65",
+                    "above the 64",
+                    "rien n'a été compilé",
+                    "docs/plugin-manifest.md",
                 ],
             ),
             (

@@ -93,9 +93,10 @@ côtés.
 
 ### Dettes connues, par ordre de gravité
 
-1. **Dette WASM** : compilation de module non bornée, modules non signés.
-   Acceptable tant qu'aucun module tiers n'est installable depuis un
-   fichier. → palier obligatoire avant le bloc C.
+1. **Dette WASM** : modules non signés. La compilation est bornée par la
+   forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
+   (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
+   installable depuis un fichier. → palier obligatoire avant le bloc C.
 2. **Processus de rendu aux droits de l'utilisateur : isolé, pas encore
    sandboxé.** Un défaut de PDFium exploité ne fait plus tomber la fenêtre
    et ne donne la main que sur ce processus, mais celui-ci lit et écrit
@@ -141,7 +142,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       release) : fait au palier v0.4.1, ADR 0007.
 - [x] Rendu isolé dans un processus séparé : fait au palier v0.5.1,
       ADR 0008 (ses droits restent ceux de l'utilisateur : § 3, dette n° 2).
-- [ ] Compilation des modules bornée, modules signés et vérifiés hors ligne.
+- [ ] Compilation des modules bornée (pour les formes connues, session
+      v0.6.1-A ; borne complète : un processus à part, ADR 0003),
+      modules signés et vérifiés hors ligne.
 - [ ] Fuzzing continu en CI ; politique de sécurité publiée (versions suivies).
 
 **Aux auteurs de modules**
@@ -243,7 +246,8 @@ Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
 condition du bloc C. C'est le prochain jalon. Les sessions A et B peuvent
 tourner dans le cloud.
 - Session A : plafonds de forme vérifiés avant de compiler un module
-  (`docs/sessions/v0.6.1-A.md`, dans le cloud).
+  (`docs/sessions/v0.6.1-A.md`, dans le cloud). Faite le 27 décembre 2026
+  (`docs/sessions/v0.6.1-A-rapport.md`).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau
   (`docs/sessions/v0.6.1-B.md`, dans le cloud).
 - Session C (27 décembre 2026, ajoutée par Martin, sur son PC) : un lien
@@ -260,7 +264,7 @@ tourner dans le cloud.
   (`docs/sessions/v0.6.1-F.md`). Faite, pull request #28.
 - Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
   qu'enregistrer un PDF signé invalide sa signature, garder les rapports
-  de plantage de WebView2 sur la machine, stabiliser les tests du rendu
+  de plantage de WebView2 sur la machine
   (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
   réseau de WebView2. Les lettres D et E sont aux sessions issues de
   l'audit de sécurité.
@@ -286,9 +290,30 @@ avant les calques. Sur le PC, après le tag v0.6.1.
   de coupé à la taille d'ouverture ni à la taille minimale, captures du
   build release comparées aux maquettes.
 
-### v0.7.1 — Palier « consolidation du visuel » (1 à 2 sessions)
+### v0.7.1 — Palier « protéger et ne rien perdre » (3 sessions)
+Sécurité d'abord. Contenu décidé le 27 décembre 2026 : Martin veut rester
+à la page plutôt que prendre de la dette, et suit les options recommandées.
+Avec le visuel, le palier dépassait trois sessions : il est coupé en deux,
+et la consolidation du visuel devient la v0.7.2.
+- Session A, sur le PC : la fenêtre ne lit et n'écrit que les fichiers que
+  l'utilisateur a choisis (sélecteur, dépôt, ligne de commande). Le côté
+  Rust refuse tout autre chemin, partages réseau compris
+  (`docs/backlog-technique.md`, « Les commandes de la fenêtre acceptent
+  n'importe quel chemin venu de la page »).
+- Session B, sur le PC : PDFium passé à une version récente, qui affiche la
+  compression Brotli. Aujourd'hui, une page ainsi compressée s'affiche
+  blanche, sans un mot (`docs/backlog-technique.md`, « Lire la compression
+  Brotli »).
+- Session C, dans le cloud : le noyau lit Brotli, et une fusion reprend les
+  pièces jointes des fichiers ajoutés, perdues aujourd'hui sans un mot
+  (`docs/backlog-ui.md`, « Une fusion perd les pièces jointes »). Le brief
+  autorise pour cela à toucher à `fyp-core`. Peut passer avant A et B.
+- La charte relue promesse par promesse contre le code, comme à chaque
+  palier. Fin : grille de `docs/paliers.md`.
+
+### v0.7.2 — Palier « consolidation du visuel » (1 à 2 sessions)
 Ajouté le 27 décembre 2026, avec l'accord de Martin sur l'ordre des
-versions : aucun palier n'était prévu entre la v0.7.0 et la v0.9.0.
+versions, d'abord sous le numéro v0.7.1.
 - La CI lance `tools/build_ui.py` à chaque pull request : types et tests de
   l'interface, qui ne tournent qu'au moment d'une release
   (`docs/backlog-technique.md`, « Vérifier l'interface dans la CI »).
@@ -296,28 +321,46 @@ versions : aucun palier n'était prévu entre la v0.7.0 et la v0.9.0.
 - Défauts de la fenêtre notés au backlog : titre sans le nom du document,
   Échap qui ferme trop de bandeaux, fusion qui perd calques et structure
   d'accessibilité sans le dire.
-- La charte relue promesse par promesse contre le code, comme à chaque
-  palier. Fin : grille de `docs/paliers.md`.
+- Fin : grille de `docs/paliers.md`.
 
-### v0.8.0 — Rampe « confort de lecture » (1 à 2 sessions)
+### v0.8.0 — Rampe « confort de lecture » (2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
   bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
   licence).
 - Documents récents à l'accueil, à cadrer d'abord (`docs/backlog-ui.md`) :
   la liste reste sur la machine, s'efface et se coupe.
+- Numéros de page imprimés (« iv », « 12 ») montrés à côté du rang dans le
+  fichier (`/PageLabels`, ISO 32000-2, 12.4.2).
 - Fin : checklist manuelle ; rien de modifié dans `render.rs` hors besoin
   démontré.
 
-### v0.9.0 — Rampe « imprimer » (à découper à son ouverture)
+### v0.9.0 — Rampe « ce que contient le fichier » (2 à 3 sessions)
+Décidée par Martin le 27 décembre 2026, après comparaison de la norme avec
+ce document : quatre oublis, dont un (les numéros de page) est en v0.8.0.
+Les trois autres, avec le confort de lecture, dépassaient trois sessions :
+la v0.8.0 est coupée en deux, et l'impression et le texte reculent d'un
+numéro. Détail de chaque point : `docs/backlog-ui.md`.
+- Pièces jointes : les lister et en enregistrer une sur demande, dont les
+  données d'une facture Factur-X. Jamais ouvertes ni lancées par 4YouPDF.
+- Commentaires déjà présents : une liste, un clic mène à la page.
+- Informations du fichier (auteur, dates, logiciel) : les voir, et les
+  effacer dans le fichier enregistré.
+- Session A, noyau et CLI, dans le cloud ; session B, et C au besoin, la
+  fenêtre, sur le PC.
+- Fin : tests noyau sur des fixtures, dont des pièces jointes au nom ou à
+  la taille piégés ; un fichier dont on a effacé les informations, relu,
+  n'en contient plus.
+
+### v0.10.0 — Rampe « imprimer » (à découper à son ouverture)
 Avancée du bloc B le 27 décembre 2026 : presque tout le monde imprime.
 - D'abord un ADR sur l'approche (§ 7), puis Ctrl+P et le bouton.
 - Fin : une impression réelle ou vers un fichier, comparée à la page
   affichée ; choix des pages et de l'orientation.
 
-Un palier suit chacune de ces deux rampes si la dette le demande, et au
-plus tard la v0.9.0.
+Un palier suit chacune de ces trois rampes si la dette le demande, et au
+plus tard la v0.10.0.
 
-### v0.10.0 et suivantes — Le texte (bloc A)
+### v0.11.0 et suivantes — Le texte (bloc A)
 Rechercher, sélectionner et copier. Le découpage est celui du bloc A (§ 6) :
 plus d'une rampe, chacune suivie de son palier. Les numéros suivants
 glissent d'autant.
@@ -370,7 +413,7 @@ dépôt : un palier à lui seul. Depuis v0.5.1, la copie de PDFium vit dans
 le processus de rendu.
 
 **Bloc B — Interagir avec le document**
-1. Impression : avancée en v0.9.0 (§ 5).
+1. Impression : avancée en v0.10.0 (§ 5).
 2. Annotations de balisage : surligner, souligner, barrer, note
    (ISO 32000-2, 12.5.6).
 3. Remplir un formulaire AcroForm et l'enregistrer.

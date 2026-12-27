@@ -68,7 +68,57 @@ Au chargement, `fyp-host` refuse en plus :
 | caractère de contrôle ou de mise en forme bidirectionnelle (U+202E…) dans un champ texte | refusé |
 | limite au-dessus des plafonds de l'hôte (par défaut : 10 min, 4 Gio de mémoire et au plus le budget commun, 4 Gio de sortie) | refusé (`LimitAboveCeiling`) |
 | `module.wasm` qui n'est pas une commande WASI (pas d'export `_start` ou `memory`, mémoire partagée, importation autre qu'une fonction) | refusé (`BadModule`) |
-| aujourd'hui (`fyp-host` 0.3.0), toute permission autre que `read_document` et `write_document` | refusé (`PermissionUnavailable`) |
+| `module.wasm` de plus de 8 Mio | refusé (`BadModule`) |
+| code au-delà des plafonds de forme ci-dessous | refusé avant compilation (`ModuleTooComplex`, qui nomme le plafond) |
+| aujourd'hui (`fyp-host` 0.4.0), toute permission autre que `read_document` et `write_document` | refusé (`PermissionUnavailable`) |
+
+### Plafonds de forme du code
+
+Compiler un module ne s'interrompt pas : l'hôte refuse d'avance ce qui
+pourrait prendre des minutes ou des gigaoctets (ADR 0003, « Limites
+connues »). Le module de fusion, compilé par `rustc` en mode release, en
+est loin.
+
+| Plafond | Par fonction | Dans le module |
+|---|---|---|
+| Taille | 256 Kio | 8 Mio |
+| Instructions | 131 072 | 1 572 864 |
+| Locales, paramètres compris | 512 | |
+| Hauteur de la pile d'opérandes | 256 | |
+| Blocs (`block`, `loop`, `if`) | 6 144 | |
+| Imbrication des blocs | 512 | |
+| Boucles | 1 024 | |
+| Imbrication des boucles | 64 | |
+| Branchements (`br`, `br_if`, chaque cible d'un `br_table`) | 8 192 | 131 072 |
+| Cibles d'un `br_table` | 1 024 | |
+| Appels, et instructions compilées comme un appel (`memory.grow`, `memory.copy`, `memory.fill`, `ref.func`, `table.get`…) | 4 096 | 65 536 |
+| (Blocs + instructions de branchement) × (locales + hauteur de la pile) | 1 048 576 | |
+| (Appels + boucles) × (locales + hauteur de la pile) | 1 048 576 | |
+| Valeurs fusionnées : pour chaque bloc que plusieurs chemins quittent, chaque boucle reprise, les locales écrites dedans, plus une | 32 768 | |
+| Les mêmes, comptées une fois par chemin | 131 072 | |
+| Travail de compilation estimé (ci-dessous) | | 224 000 000 |
+| `table.copy`, `table.init`, `table.fill`, `table.grow` | | 16 |
+| Blocs typés par un type de fonction (plusieurs valeurs) | aucun | aucun |
+
+Le travail estimé additionne, fonction par fonction :
+`(locales + hauteur de la pile) × (valeurs fusionnées comptées par chemin +
+16 × (appels + boucles)) + instructions² ÷ 80`. C'est une borne large : le
+module de fusion en compte 17 millions et se compile en moins d'une seconde.
+
+| Déclarations du module | Au plus |
+|---|---|
+| Fonctions, exportations | 8 192 de chaque |
+| Types, importations, globales | 1 024 de chaque |
+| Paramètres d'un type de fonction | 32 |
+| Résultats d'un type de fonction | 4 |
+| Tables | 8 |
+| Segments d'éléments | 1 024 |
+| Éléments de tous les segments | 65 536 |
+| Segments de données | 4 096 |
+
+Une fonction trop grosse vient presque toujours d'une fonction générée ou
+d'un interpréteur : la découper, ou compiler en optimisant la taille
+(`opt-level = "s"`), peut suffire.
 
 Un `id` n'est pas une preuve d'origine : tant que les modules ne sont pas
 signés, rien ne distingue un module qui reprend l'identifiant d'un module

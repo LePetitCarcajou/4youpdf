@@ -3,7 +3,7 @@ name = "fyp-host"
 description = "Loads 4YouPDF modules, enforces permissions and resource limits"
 # Not the version of the workspace: the host is versioned with the contract
 # of the modules (CLAUDE.md, ADR 0003).
-version = "0.3.0"
+version = "0.4.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,14 +14,24 @@ authors.workspace = true
 fyp-core = { workspace = true }
 fyp-plugin-api = { workspace = true }
 thiserror = { workspace = true }
-# The sandbox (ADR 0003). No `wat`: the host only loads binary modules.
-# No `wasi` crate either: the few WASI functions a module receives are
-# implemented in `sandbox.rs`, none of them touches the system.
+# The walk before compilation (`shape.rs`). Exactly the version Wasmtime
+# uses, so that both read a module the same way: `Cargo.lock` must hold one
+# 0.254, and both move together.
+wasmparser = { version = "=0.254.2", default-features = false, features = [
+    "std",
+    "validate",
+    "features",
+    "simd",
+] }
+# The sandbox (ADR 0003). No `parallel-compilation`: a module must not take
+# every core of the machine by splitting into functions. No `wat`: the host
+# only loads binary modules. No `wasi` crate either: the few WASI functions
+# a module receives are implemented in `sandbox.rs`, none of them touches
+# the system.
 wasmtime = { version = "48.0.2", default-features = false, features = [
     "runtime",
     "cranelift",
     "std",
-    "parallel-compilation",
 ] }
 # Only for the `fuzzing` feature: the fuzz harness writes its trampoline
 # module in the text format.
