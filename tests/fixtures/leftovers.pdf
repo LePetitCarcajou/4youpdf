@@ -1,0 +1,242 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Lang (fr) /StructTreeRoot 10 0 R /MarkInfo << /Marked true >> /AcroForm 20 0 R /Outlines 40 0 R /Metadata 50 0 R /OpenAction 51 0 R /AA << /WC 51 0 R >> /AF [52 0 R] /PieceInfo << /App << /Private (MARK-DOC-PIECEINFO) >> >> /Names << /Dests << /Names [(d1) [3 0 R /Fit] (d2) [4 0 R /Fit]] >> /EmbeddedFiles << /Names [(piece.txt) 52 0 R] >> /JavaScript << /Names [(boot) 51 0 R] >> /Pages << /Names [(MARK-DOC-TEMPLATE) 3 0 R] >> >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 6 0 R /StructParents 0 /Annots [21 0 R 24 0 R 30 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 7 0 R /StructParents 1 /Annots [22 0 R 25 0 R 31 0 R 32 0 R] >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /Contents 8 0 R /StructParents 2 /Annots [26 0 R] >>
+endobj
+6 0 obj
+<<  /Length 26 >>
+stream
+BT (MARK-P1-CONTENT) Tj ET
+endstream
+endobj
+7 0 obj
+<<  /Length 26 >>
+stream
+BT (MARK-P2-CONTENT) Tj ET
+endstream
+endobj
+8 0 obj
+<<  /Length 26 >>
+stream
+BT (MARK-P3-CONTENT) Tj ET
+endstream
+endobj
+9 0 obj
+null
+endobj
+10 0 obj
+<< /Type /StructTreeRoot /K 11 0 R /ParentTree 15 0 R /IDTree 16 0 R >>
+endobj
+11 0 obj
+<< /Type /StructElem /S /Document /P 10 0 R /K [12 0 R 13 0 R 14 0 R 17 0 R] >>
+endobj
+12 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /Pg 3 0 R /K 0 /ID (e1) /ActualText (MARK-P1-STRUCT) >>
+endobj
+13 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /Pg 4 0 R /K [0 << /Type /MCR /Pg 4 0 R /MCID 1 >>] /ID (e2) /ActualText (MARK-P2-STRUCT) /Alt (MARK-P2-ALT) >>
+endobj
+14 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /Pg 5 0 R /K 0 /ActualText (MARK-P3-STRUCT) >>
+endobj
+15 0 obj
+<< /Nums [0 [12 0 R 17 0 R] 1 [13 0 R 13 0 R 17 0 R] 2 [14 0 R]] >>
+endobj
+16 0 obj
+<< /Names [(e1) 12 0 R (e2) 13 0 R] >>
+endobj
+17 0 obj
+<< /Type /StructElem /S /P /P 11 0 R /Pg 3 0 R /K [1 << /Type /MCR /Pg 4 0 R /MCID 2 >> << /Type /OBJR /Pg 4 0 R /Obj 31 0 R >>] /ActualText (MARK-P1P2-STRUCT) >>
+endobj
+18 0 obj
+null
+endobj
+19 0 obj
+null
+endobj
+20 0 obj
+<< /Fields [21 0 R 22 0 R 23 0 R 27 0 R 28 0 R] /CO [22 0 R 21 0 R] /XFA 29 0 R /DA (/Helv 0 Tf) >>
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (one) /V (MARK-P1-FIELD) /Rect [10 10 90 30] /P 3 0 R >>
+endobj
+22 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (two) /V (MARK-P2-FIELD) /Rect [10 10 90 30] /P 4 0 R >>
+endobj
+23 0 obj
+<< /FT /Tx /T (shared) /V (MARK-P1P2-FIELD) /Kids [24 0 R 25 0 R] >>
+endobj
+24 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 23 0 R /Rect [10 40 90 60] /P 3 0 R >>
+endobj
+25 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 23 0 R /Rect [10 40 90 60] /P 4 0 R >>
+endobj
+26 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 27 0 R /Rect [10 10 90 30] /P 5 0 R >>
+endobj
+27 0 obj
+<< /FT /Tx /T (group) /V (MARK-P3-FIELD) /Kids [26 0 R] >>
+endobj
+28 0 obj
+<< /FT /Tx /T (hidden) /V (MARK-DOC-FIELD) >>
+endobj
+29 0 obj
+<<  /Length 23 >>
+stream
+<xfa>MARK-DOC-XFA</xfa>
+endstream
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Text /Rect [100 100 120 120] /P 3 0 R /Contents (MARK-P1-NOTE) >>
+endobj
+31 0 obj
+<< /Type /Annot /Subtype /Text /Rect [100 100 120 120] /P 4 0 R /Contents (MARK-P2-NOTE) >>
+endobj
+32 0 obj
+<< /Type /Annot /Subtype /FileAttachment /Rect [130 100 150 120] /P 4 0 R /FS << /Type /Filespec /F (page.txt) /EF << /F 33 0 R >> >> >>
+endobj
+33 0 obj
+<< /Type /EmbeddedFile /Length 16 >>
+stream
+MARK-P2-PAGEFILE
+endstream
+endobj
+34 0 obj
+null
+endobj
+35 0 obj
+null
+endobj
+36 0 obj
+null
+endobj
+37 0 obj
+null
+endobj
+38 0 obj
+null
+endobj
+39 0 obj
+null
+endobj
+40 0 obj
+<< /Type /Outlines /First 41 0 R /Last 45 0 R /Count 5 >>
+endobj
+41 0 obj
+<< /Title (MARK-P1-BOOKMARK) /Parent 40 0 R /Next 42 0 R /Dest [3 0 R /Fit] >>
+endobj
+42 0 obj
+<< /Title (MARK-P2-BOOKMARK) /Parent 40 0 R /Prev 41 0 R /Next 43 0 R /Dest (d2) >>
+endobj
+43 0 obj
+<< /Title (MARK-P3-HEADING) /Parent 40 0 R /Prev 42 0 R /Next 45 0 R /First 44 0 R /Last 44 0 R /Count 1 >>
+endobj
+44 0 obj
+<< /Title (MARK-P3-BOOKMARK) /Parent 43 0 R /A << /S /GoTo /D [5 0 R /Fit] >> >>
+endobj
+45 0 obj
+<< /Title (MARK-ANY-BOOKMARK) /Parent 40 0 R /Prev 43 0 R >>
+endobj
+46 0 obj
+null
+endobj
+47 0 obj
+null
+endobj
+48 0 obj
+null
+endobj
+49 0 obj
+null
+endobj
+50 0 obj
+<< /Type /Metadata /Subtype /XML /Length 35 >>
+stream
+<x:xmpmeta>MARK-ANY-XMP</x:xmpmeta>
+endstream
+endobj
+51 0 obj
+<< /Type /Action /S /JavaScript /JS (MARK-DOC-SCRIPT) >>
+endobj
+52 0 obj
+<< /Type /Filespec /F (piece.txt) /EF << /F 53 0 R >> >>
+endobj
+53 0 obj
+<< /Type /EmbeddedFile /Length 19 >>
+stream
+MARK-DOC-ATTACHMENT
+endstream
+endobj
+xref
+0 54
+0000000000 65535 f 
+0000000009 00000 n 
+0000000492 00000 n 
+0000000585 00000 n 
+0000000696 00000 n 
+0000000814 00000 n 
+0000000911 00000 n 
+0000000988 00000 n 
+0000001065 00000 n 
+0000001142 00000 n 
+0000001162 00000 n 
+0000001250 00000 n 
+0000001346 00000 n 
+0000001455 00000 n 
+0000001620 00000 n 
+0000001720 00000 n 
+0000001804 00000 n 
+0000001859 00000 n 
+0000002038 00000 n 
+0000002059 00000 n 
+0000002080 00000 n 
+0000002196 00000 n 
+0000002313 00000 n 
+0000002430 00000 n 
+0000002515 00000 n 
+0000002611 00000 n 
+0000002707 00000 n 
+0000002803 00000 n 
+0000002878 00000 n 
+0000002940 00000 n 
+0000003015 00000 n 
+0000003123 00000 n 
+0000003231 00000 n 
+0000003384 00000 n 
+0000003471 00000 n 
+0000003492 00000 n 
+0000003513 00000 n 
+0000003534 00000 n 
+0000003555 00000 n 
+0000003576 00000 n 
+0000003597 00000 n 
+0000003671 00000 n 
+0000003766 00000 n 
+0000003866 00000 n 
+0000003990 00000 n 
+0000004087 00000 n 
+0000004164 00000 n 
+0000004185 00000 n 
+0000004206 00000 n 
+0000004227 00000 n 
+0000004248 00000 n 
+0000004364 00000 n 
+0000004437 00000 n 
+0000004510 00000 n 
+trailer
+<< /Size 54 /Root 1 0 R >>
+startxref
+4600
+%%EOF

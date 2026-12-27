@@ -43,6 +43,11 @@ fuzz_target!(|data: &[u8]| {
         let all: Vec<usize> = (0..pages.len()).collect();
         let _ = ops::rotate(&doc, &all, 90);
         let _ = ops::merge(&[doc.clone(), doc.clone()]);
+        // A copy of some pages prunes the form, the structure and the
+        // outline: every other page, then the rest.
+        let even: Vec<usize> = all.iter().copied().step_by(2).collect();
+        let _ = ops::extract_pages(&doc, &even);
+        let _ = ops::delete_pages(&doc, &even);
     }
     for style in [XrefStyle::Table, XrefStyle::Stream] {
         if let Ok(out) = Writer::new(doc.version()).xref_style(style).write(&doc) {
