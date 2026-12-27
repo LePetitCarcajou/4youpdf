@@ -131,6 +131,11 @@ fermée qui ne voit que ce que l'hôte lui donne.
   `fyp-host` 0.3.0), et, avant de le compiler, un module trop gros ou trop
   complexe (depuis 0.4.0, ADR 0003, « Limites connues »). Un module tiers
   n'est jamais du code natif.
+- Depuis `fyp-host` 0.5.0, un module n'est lancé que s'il porte la
+  signature du projet, vérifiée sans réseau : changer un octet de son code
+  ou de ses permissions l'annule. Un auteur essaie son propre module, non
+  signé, en mode développeur (`fyp run --allow-unsigned`), qui le rappelle
+  à chaque exécution.
 - Permissions déclarées dans le `manifest.toml` du module
   (`docs/plugin-manifest.md`) ; une permission que l'hôte ne sait pas
   encore accorder fait refuser le module plutôt que de le lancer à moitié.
@@ -140,9 +145,12 @@ fermée qui ne voit que ce que l'hôte lui donne.
   module ne parle à l'hôte que par le contrat.
 
 **Manque** (bloc C de la feuille de route)
-- Modules signés et vérifiés sans réseau (ADR 0003, « Limites connues »).
-  Condition : avant tout module installable depuis un fichier. Brief décidé
-  le 10 décembre 2026 pour le palier v0.6.1 : `docs/sessions/v0.6.1-B.md`.
+- La clé du projet, à créer par Martin sur son PC (`docs/reprise-pc.md`,
+  étape 6), puis sa moitié publique dans le logiciel : sans elle, aucun
+  module n'est accepté comme signé. Condition : avant tout module
+  installable depuis un fichier.
+- Remplacer une clé volée ou perdue, et refuser un ancien module signé
+  mais défectueux (ADR 0003, « Limites connues »).
 - Compiler un module dans un processus à part, qu'on peut arrêter : la seule
   borne complète, à décider pour la 1.0.
 - Installer un module depuis un fichier, avec un écran qui montre ses

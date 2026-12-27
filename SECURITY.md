@@ -31,7 +31,11 @@ coordonnée avec vous.
   ni aux autres modules, sauf permission déclarée dans son manifeste et
   accordée par l'utilisateur.
 - Aucune télémétrie, aucune connexion sortante sans action explicite.
-- Les modules du catalogue seront signés et leur code source public : ni le
-  catalogue ni la signature n'existent encore (ADR 0003, « Limites connues »).
+- L'hôte ne lance un module que s'il porte la signature du projet, vérifiée
+  sans réseau, sauf en mode développeur (`--allow-unsigned`), demandé à
+  chaque exécution. La clé du projet n'est pas encore dans le logiciel :
+  d'ici là, aucun module n'est accepté hors de ce mode. Le catalogue, dont
+  les modules seront signés et le code source public, n'existe pas encore
+  (ADR 0003).
 
 Voir `docs/adr/0003-securite-modules.md` pour le modèle complet.

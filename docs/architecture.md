@@ -839,8 +839,14 @@ Détail et justification : ADR 0003, section « Mise en œuvre ».
 - **Découverte** (`discover`) : chaque sous-dossier qui a un manifeste
   (1 Mio au plus), validé avant toute lecture de code ; les refus sont
   rendus, pas tus. Des modules qui déclarent le même identifiant sont tous
-  refusés (`DuplicateId`). `trusted` est ce que l'appelant dit du dossier :
-  rien n'est signé ni vérifié (ADR 0003, « Limites connues »).
+  refusés (`DuplicateId`). La signature n'est pas vérifiée ici : un
+  identifiant n'est encore que ce que le module dit de lui-même.
+- **Signature** (`signature.rs`, dans `Host::load`) : `module.minisig`, une
+  signature minisign de la clé du projet, couvre à la fois `manifest.toml`
+  et `module.wasm`. Absente, illisible, d'une autre clé ou fausse, elle fait
+  refuser le module avant toute compilation (`HostError::Unsigned`, avec la
+  raison), sauf sur un hôte en mode développeur (`Host::accept_unsigned`).
+  Un module chargé dit s'il est signé (`LoadedModule::signature_problem`).
 - **Chargement** (`Host::load`) : `module.wasm` (8 Mio au plus) parcouru
   une fois (`shape.rs`), refusé si sa forme pourrait coûter trop cher à
   compiler (`ModuleTooComplex`), puis compilé sur un seul cœur, sans
@@ -893,10 +899,11 @@ est la commande WASI (`fyp_plugin_api::module::serve`). Compilé pour
 `wasm32-wasip1` (environ 550 Kio en release), il n'importe que `fd_read`,
 `fd_write`, `environ_get`, `environ_sizes_get`, `random_get` et
 `proc_exit`. `python tools/build_modules.py` construit chaque module du
-dépôt et le copie en `plugins/<nom>/module.wasm` (ignoré par Git).
+dépôt et le copie en `plugins/<nom>/module.wasm` (ignoré par Git) ;
+`python tools/sign_modules.py --secret-key <clé>` le signe ensuite.
 
 `fyp run <action> entrées… -o sortie [--param nom=valeur] [--modules
-dossier] [--module id] [--password …]` emprunte tout ce chemin : découverte,
+dossier] [--module id] [--allow-unsigned] [--password …]` emprunte tout ce chemin : découverte,
 choix du module qui déclare l'action, entrées chiffrées déchiffrées par
 l'hôte (le module ne reçoit jamais le mot de passe), exécution,
 re-validation, écriture et relecture du résultat.
@@ -915,7 +922,7 @@ exécutions et clones de `Host` (test unitaire de `sandbox.rs`, qui attend
 sur le budget lui-même plutôt que sur un délai), réponse et re-validation comptées dans ce
 budget, file d'attente des exécutions ; texte hostile (échappements de
 terminal, U+202E, message d'1 Mio) borné et inerte ; imposteur d'un
-identifiant du dépôt (limite connue, voir l'ADR), identifiants en double,
+identifiant du dépôt refusé, identifiants en double,
 manifeste surdimensionné ; re-validation du document le plus imbriqué sur
 une pile d'1 Mio. Les quatorze fonctions WASI sont confrontées à un modèle
 de référence écrit d'après la spécification (`wasi/fuzzing.rs`) : scripts
@@ -927,7 +934,11 @@ hybride) et, quand le corpus est là, sur deux de ses fichiers ;
 `crates/fyp-cli/tests/run.rs` vérifie la même chose par la ligne de
 commande. Ces tests sautent sans `module.wasm`, sauf avec
 `FYP_REQUIRE_MODULES=1` : c'est le cas du job `wasm` de la CI, qui construit
-d'abord les modules.
+d'abord les modules, puis les signe avec la clé de test publiée dans
+`tests/fixtures/signed-modules/` (`FYP_REQUIRE_TEST_SIGNATURES=1`). Seuls les
+tests unitaires de `fyp-host` font confiance à cette clé : signature valide,
+chaque octet changé, fichiers échangés entre deux modules, autre clé,
+fichier de signature hostile.
 `crates/fyp-host/tests/shape.rs` tient les plafonds de forme : pour chacun,
 un module au plafond se charge, un module juste au-dessus est refusé par
 son nom et, en release, en moins de 100 ms.

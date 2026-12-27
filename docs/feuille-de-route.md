@@ -93,7 +93,9 @@ côtés.
 
 ### Dettes connues, par ordre de gravité
 
-1. **Dette WASM** : modules non signés. La compilation est bornée par la
+1. **Dette WASM** : la signature des modules est vérifiée depuis `fyp-host`
+   0.5.0 (session v0.6.1-B), mais la clé du projet reste à créer, et sa
+   révocation à écrire. La compilation est bornée par la
    forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
    (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
    installable depuis un fichier. → palier obligatoire avant le bloc C.
@@ -144,7 +146,8 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       ADR 0008 (ses droits restent ceux de l'utilisateur : § 3, dette n° 2).
 - [ ] Compilation des modules bornée (pour les formes connues, session
       v0.6.1-A ; borne complète : un processus à part, ADR 0003),
-      modules signés et vérifiés hors ligne.
+      modules signés et vérifiés hors ligne (vérification : faite, session
+      v0.6.1-B ; clé du projet et révocation : à faire).
 - [ ] Fuzzing continu en CI ; politique de sécurité publiée (versions suivies).
 
 **Aux auteurs de modules**
@@ -249,7 +252,9 @@ tourner dans le cloud.
   (`docs/sessions/v0.6.1-A.md`, dans le cloud). Faite le 27 décembre 2026
   (`docs/sessions/v0.6.1-A-rapport.md`).
 - Session B : modules signés par la clé du projet, vérifiés sans réseau
-  (`docs/sessions/v0.6.1-B.md`, dans le cloud).
+  (`docs/sessions/v0.6.1-B.md`, dans le cloud). Faite le 27 décembre 2026
+  (`docs/sessions/v0.6.1-B-rapport.md`). Reste à Martin : créer la clé
+  (`docs/reprise-pc.md`, étape 6).
 - Session C (27 décembre 2026, ajoutée par Martin, sur son PC) : un lien
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien

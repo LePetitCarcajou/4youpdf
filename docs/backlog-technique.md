@@ -1175,3 +1175,40 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   (`main.ts`) ne lisent que `ctrlKey`. Et comme sous Linux, rien n'arrête
   un travailleur en plein dessin quand la fenêtre meurt : seul le Job de
   Windows le fait.
+- [ ] **Révoquer une clé ou un module signé** (consigné le 27 décembre 2026,
+  session v0.6.1-B ; condition : avant la 1.0). Le logiciel n'accepte
+  qu'une clé, celle qu'il contient : la remplacer refuse d'un coup tous les
+  modules déjà signés, et un module signé puis reconnu défectueux reste
+  accepté, comme une ancienne version remise à la place d'une nouvelle. À
+  décider : deux clés acceptées le temps d'un passage, une liste d'empreintes
+  refusées livrée avec le logiciel, une version minimale par identifiant.
+- [ ] **Signature post-quantique des modules** (consigné le 27 décembre 2026,
+  session v0.6.1-B). Depuis sa version 2 (décembre 2026), minisign crée par
+  défaut une clé SLH-DSA, faite pour résister à un ordinateur quantique ;
+  `minisign-verify` sait déjà la vérifier. Le projet garde Ed25519
+  (décision du 10 décembre 2026). À revoir avec la révocation, qui permettra
+  de changer de clé. Il faudra au moins relever `MAX_SIGNATURE_BYTES`, ces
+  signatures pesant environ 10 Kio, une nouvelle clé, et changer le test qui
+  exige une clé Ed25519 et la consigne de `tools/sign_modules.py`.
+- [ ] **La vérification d'une signature n'est pas fuzzée** (consigné le
+  27 décembre 2026, session v0.6.1-B). `signature::verify` lit un fichier
+  que n'importe qui peut écrire. Ses tests changent et coupent une vraie
+  signature à chaque octet, aucune cible de `fuzz/` ne l'atteint.
+- [ ] **`Manifest::validate(trusted)` n'a plus d'appelant de confiance**
+  (consigné le 27 décembre 2026, session v0.6.1-B, relecteur). `fyp-host`
+  passe toujours `false` ; seul un test de `fyp-plugin-api` passe `true`, et
+  la documentation du paramètre parle encore des modules « shipped in this
+  repository ». Le retirer casse le contrat : à faire au prochain changement
+  cassant de `fyp-plugin-api`, avant sa 1.0.
+- [ ] **Un module non signé peut empêcher de charger le module signé de même
+  identifiant** (consigné le 27 décembre 2026, session v0.6.1-B, relecteur).
+  `discover` refuse tous les modules d'un dossier qui partagent un `id`, sans
+  regarder les signatures : déposer un imposteur suffit à désactiver le vrai,
+  sans jamais être exécuté. À décider avant l'installation depuis un fichier
+  (bloc C) : garder le module signé et ne refuser que les autres.
+- [ ] **Finitions de `tools/sign_modules.py`** (consigné le 27 décembre 2026,
+  session v0.6.1-B, testeur, tour 2). La copie finale de `module.minisig`
+  n'est pas atomique : un disque plein laisse une signature coupée, que
+  l'hôte refuse, et perd l'ancienne (écrire à côté, puis `os.replace`). Et
+  quelques erreurs restent des traces Python : `module.minisig` qui est un
+  dossier, `--minisign` non exécutable.

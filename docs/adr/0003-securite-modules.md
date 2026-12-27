@@ -87,8 +87,36 @@ le démarrage (nom, type, bornes, présence des obligatoires).
 **Découverte.** `manifest.toml` est lu sur 1 Mio au plus. Des modules d'un
 même dossier qui déclarent le même identifiant sont tous refusés
 (`HostError::DuplicateId`) : l'ordre d'un listage de dossier ne choisit pas
-le code qui répond à un nom. `DiscoveredModule::trusted` n'est que ce que
-l'appelant dit du dossier (voir « Limites connues »).
+le code qui répond à un nom.
+
+**Signature** (depuis `fyp-host` 0.5.0, session v0.6.1-B, 27 décembre 2026).
+`Host::load` ne compile un module que si `module.minisig` est une signature
+valide de la clé du projet, inscrite dans le code (`signature.rs`) et
+vérifiée sans réseau par `minisign-verify`. L'espace de noms
+`org.fouryoupdf.*` n'a donc pas de règle à part : aucun identifiant n'est
+accordé sans signature.
+
+- *Une seule signature pour les deux fichiers.* Le message signé contient
+  le manifeste et le code, chacun précédé de sa taille
+  (`docs/plugin-manifest.md`, « Signature »). L'hôte le reconstruit à partir
+  des octets qu'il vient de lire et va compiler : aucun fichier
+  d'empreintes à lire, aucun couple de signatures à rapprocher. Écartés : un
+  fichier d'empreintes SHA-256 signé (une dépendance de plus dans l'hôte et
+  un format de plus à relire), deux signatures dont les commentaires se
+  répondent (le lien ne tiendrait qu'à une convention).
+- *Une lecture.* Les fichiers sont lus une fois, bornés, au chargement ; un
+  manifeste qui n'est plus celui de la découverte est refusé.
+- *Mode développeur* : `Host::accept_unsigned`, et `--allow-unsigned` pour
+  `fyp run`. Il lève la seule exigence de signature ; sandbox, permissions
+  et limites ne changent pas. Il vaut aussi pour un module qui se dit
+  `org.fouryoupdf.*`, faute de quoi personne d'autre que le détenteur de la
+  clé ne pourrait essayer le module de fusion qu'il vient de compiler ;
+  `fyp run` avertit à chaque exécution que rien ne prouve ce nom.
+  `Host::load_bytes`, qui n'a pas de fichier de signature, n'existe que
+  dans ce mode.
+- *Clé de test.* Sa moitié secrète est publique
+  (`tests/fixtures/signed-modules/`). Seul un hôte construit par les tests
+  unitaires de `fyp-host` peut lui faire confiance (`#[cfg(test)]`).
 
 **Permissions en 0.2.** Seules `read_document` et `write_document`
 existent dans l'hôte. Un module qui demande `read_dir`, `write_dir`,
@@ -260,18 +288,19 @@ ADR ; garder l'artefact compilé en cache demanderait
 `Module::deserialize`, `unsafe` dans Wasmtime, donc interdit ici. D'ici là,
 charger un module hors du thread de l'interface.
 
-**Pas de signature, pas de provenance** (point 5 de la décision, non
-implémenté). Le chargement vérifie la syntaxe et la cohérence du manifeste
-et la forme du binaire, rien d'autre. `DiscoveredModule::trusted` est ce que
-l'appelant dit du dossier, et `Host::load` ne s'en sert pas. Un module qui
-reprend l'identifiant et le manifeste du module de fusion est découvert,
-chargé et exécuté comme lui ; le test
-`known_gap_an_impostor_of_a_repository_module_is_not_told_apart` le montre
-et devra être inversé. Les identifiants en double ne sont refusés qu'à
+**La clé du projet n'est pas encore dans le logiciel.** Martin la crée sur
+son PC (`docs/reprise-pc.md`, étape 6). D'ici là, tout module est refusé
+hors du mode développeur, avec cette raison s'il porte une signature.
+
+**Une signature ne se retire pas.** Un module signé puis reconnu défectueux
+reste accepté, et une version ancienne peut être remise à la place d'une
+nouvelle : la signature dit qui, pas quand. Une clé volée ne se remplace que
+par une nouvelle version du logiciel, qui n'accepte qu'une clé à la fois. À
+faire avant la 1.0 (`docs/backlog-technique.md`).
+
+**Identifiants en double entre dossiers.** Ils ne sont refusés qu'à
 l'intérieur d'un même dossier : un appelant qui combine plusieurs dossiers
-doit le vérifier lui-même. À faire : signature des modules du catalogue,
-espace de noms `org.fouryoupdf.*` réservé aux modules signés, modules non
-signés refusés hors du mode développeur.
+doit le vérifier lui-même.
 
 ### Priorité 2
 

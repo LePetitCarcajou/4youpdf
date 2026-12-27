@@ -175,18 +175,38 @@ git push origin v0.6.0
 - Fusionner les pull requests du palier v0.6.1 préparées dans le cloud
   (questions 3 et 4), s'il y en a.
 - Créer la clé de signature du projet (question 5), une fois la session
-  v0.6.1-B fusionnée. Télécharger `minisign` pour Windows depuis sa page
-  officielle (<https://github.com/jedisct1/minisign/releases>), puis :
+  v0.6.1-B fusionnée. Télécharger `minisign-…-win64.zip` depuis la page
+  officielle (<https://github.com/jedisct1/minisign/releases>), l'extraire
+  et ouvrir PowerShell dans son dossier `x86_64`, où est `minisign.exe`, puis
+  (version 2 ou plus récente ; `-E` demande une clé Ed25519, la seule que le
+  logiciel lise) :
 
   ```powershell
   New-Item -ItemType Directory -Force $HOME\cles-4youpdf | Out-Null
-  minisign -G -p $HOME\cles-4youpdf\4youpdf.pub -s $HOME\cles-4youpdf\4youpdf.key
+  .\minisign.exe -G -E -p $HOME\cles-4youpdf\4youpdf.pub -s $HOME\cles-4youpdf\4youpdf.key
+  Get-Content $HOME\cles-4youpdf\4youpdf.pub
   ```
 
+  `minisign` demande deux fois un mot de passe : en choisir un long et le
+  garder dans un gestionnaire de mots de passe. Perdu, il ne se retrouve
+  pas, et la clé ne sert plus à rien.
+
   Copier le dossier `cles-4youpdf` sur une clé USB rangée à part. Ne
-  jamais le mettre dans le dépôt ni l'envoyer à qui que ce soit. Seul le
-  fichier `4youpdf.pub` (la clé publique) ira dans le code, par une
-  petite session.
+  jamais le mettre dans le dépôt ni l'envoyer à qui que ce soit, à Claude
+  non plus. Seule la dernière commande affiche quelque chose à partager :
+  les deux lignes de `4youpdf.pub`, la clé publique. La seconde commence
+  par `RW` ; elle ira dans `PROJECT_KEY`
+  (`crates/fyp-host/src/signature.rs`), par une petite session.
+- Signer le module de fusion, une fois la clé publique dans le code :
+
+  ```powershell
+  python tools\build_modules.py
+  python tools\sign_modules.py --minisign <dossier>\minisign.exe --secret-key $HOME\cles-4youpdf\4youpdf.key --public-key $HOME\cles-4youpdf\4youpdf.pub
+  cargo run -p fyp-cli -- modules plugins
+  ```
+
+  La dernière commande doit dire « signé par le projet ». Chaque nouvelle
+  construction du module demande une nouvelle signature.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.
