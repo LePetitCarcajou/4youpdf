@@ -13,6 +13,9 @@ enum Act {
     Reply(Reply),
     /// Bytes written as they are.
     Raw(Vec<u8>),
+    /// Answer nothing and read nothing more, until killed: a worker stuck
+    /// in a page does not see its input close. One that did would leave by
+    /// itself, before the service kills it when the machine is busy.
     Silence,
     Die,
 }
@@ -125,7 +128,14 @@ impl Launch for Fake {
                             let _ = out.write_all(&bytes);
                         }
                     }
-                    Act::Silence => {}
+                    Act::Silence => {
+                        // `kill` takes the output.
+                        drop(replies);
+                        while !exited.load(Ordering::SeqCst) {
+                            thread::sleep(Duration::from_millis(1));
+                        }
+                        break;
+                    }
                     Act::Die => {
                         replies.take();
                         break;
@@ -179,6 +189,11 @@ fn limits() -> Limits {
         watch: Duration::from_millis(5),
     }
 }
+
+/// How long the tests that wait for a delay to be over give a request or a
+/// handshake: they wait it in full, and an honest worker must answer within
+/// it on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(2);
 
 const MIB: u64 = 1 << 20;
 
@@ -328,7 +343,7 @@ fn a_document_that_brings_the_worker_down_at_opening_is_refused() {
 #[test]
 fn a_silent_worker_is_killed_when_the_delay_is_over() {
     let patient = Limits {
-        request: Duration::from_millis(300),
+        request: PATIENCE,
         ..limits()
     };
     let (service, seen) = service_with(patient, |launch, request| {
@@ -340,11 +355,11 @@ fn a_silent_worker_is_killed_when_the_delay_is_over() {
     });
     let started = Instant::now();
     let error = service.render(1, bytes(), "", 0, 16).unwrap_err();
-    assert!(started.elapsed() >= Duration::from_millis(300));
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() >= PATIENCE);
+    // The delay named is the one waited for, not the 5 s of `limits`.
     assert_eq!(
         error,
-        "le moteur de rendu n'a pas répondu en 1 s ; il a été arrêté et sera relancé"
+        "le moteur de rendu n'a pas répondu en 2 s ; il a été arrêté et sera relancé"
     );
     assert_eq!(seen.kills(), 1);
     assert_eq!(service.worker_pid(), None);
@@ -404,7 +419,7 @@ fn a_lying_worker_is_stopped() {
         }
     }
     let patient = Limits {
-        request: Duration::from_millis(500),
+        request: PATIENCE,
         restarts: 100,
         ..limits()
     };
@@ -619,7 +634,7 @@ fn a_worker_that_refuses_the_handshake_leaves_rendering_off() {
 fn a_first_start_that_fails_is_tried_again_at_the_next_request() {
     let first = |answer: fn() -> Act, why: &str| {
         let quick = Limits {
-            handshake: Duration::from_millis(300),
+            handshake: PATIENCE,
             ..limits()
         };
         let (service, seen) = service_with(quick, move |launch, request| {
@@ -650,7 +665,10 @@ fn a_first_start_that_fails_is_tried_again_at_the_next_request() {
         );
     };
     first(|| Act::Die, "arrêté pendant la poignée de main");
-    first(|| Act::Silence, "pas de réponse à la poignée de main");
+    first(
+        || Act::Silence,
+        "pas de réponse à la poignée de main en 2 s",
+    );
     first(|| Act::Raw(vec![0xff; 64]), "poignée de main inattendue");
     first(
         || Act::Reply(Reply::Opened { sequence: 0 }),

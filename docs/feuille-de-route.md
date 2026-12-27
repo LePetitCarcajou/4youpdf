@@ -257,7 +257,7 @@ tourner dans le cloud.
   (`docs/sessions/v0.6.1-F.md`). Faite, pull request #28.
 - Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
   qu'enregistrer un PDF signé invalide sa signature, garder les rapports
-  de plantage de WebView2 sur la machine, stabiliser les tests du rendu
+  de plantage de WebView2 sur la machine
   (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
   réseau de WebView2. Les lettres D et E sont aux sessions issues de
   l'audit de sécurité.
