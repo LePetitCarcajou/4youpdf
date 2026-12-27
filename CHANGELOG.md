@@ -17,8 +17,8 @@ fichier obtenu peut contenir des données des pages laissées de côté.
 Avant de le partager, refaites l'opération avec la 0.6.1, **depuis le
 document d'origine**. Rouvrir puis réenregistrer l'ancien résultat ne le
 nettoie pas. Si une page laissée de côté est confidentielle, la 0.6.1 ne
-suffit pas toujours, surtout pour un document scanné : voir « Ce qui peut
-encore rester ».
+suffit pas toujours, que le document soit scanné ou non : voir « Ce qui
+peut encore rester ».
 
 ### Sécurité
 
