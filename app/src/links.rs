@@ -276,9 +276,9 @@ fn unsupported(reason: &str) -> String {
     }
 }
 
-/// Whether `address` is one the window may open: `http`, `https` or
-/// `mailto`, visible ASCII only, and not longer than
-/// [`MAX_ADDRESS_BYTES`]; why not otherwise, in French.
+/// Whether `address` is one the window may open: `http` or `https` with a
+/// host, or `mailto` with none but [`MAIL_PARAMETERS`]; visible ASCII only,
+/// and not longer than [`MAX_ADDRESS_BYTES`]; why not otherwise, in French.
 pub fn web_address(address: &str) -> Result<(), String> {
     if address.len() > MAX_ADDRESS_BYTES {
         return Err(format!(
@@ -300,15 +300,141 @@ pub fn web_address(address: &str) -> Result<(), String> {
         .unwrap_or_default();
     let rest = &address[scheme.len().saturating_add(1).min(address.len())..];
     match scheme.as_str() {
-        "http" | "https" if rest.starts_with("//") && rest.len() > 2 => Ok(()),
-        "mailto" if !rest.is_empty() => Ok(()),
-        "http" | "https" | "mailto" => Err("l'adresse est incomplète".into()),
+        "http" | "https" => match rest.strip_prefix("//") {
+            Some(rest) if has_host(rest) => Ok(()),
+            Some(_) => Err("l'adresse ne nomme aucun site".into()),
+            None => Err("l'adresse est incomplète".into()),
+        },
+        "mailto" if rest.is_empty() => Err("l'adresse est incomplète".into()),
+        "mailto" => mail_parameters(rest),
         "" => Err("l'adresse n'a pas de schéma".into()),
         other => Err(format!(
             "les adresses {}: ne sont pas ouvertes par 4YouPDF",
             printable(other)
         )),
     }
+}
+
+/// Whether the authority at the start of `rest` (what follows `//`) names a
+/// host. It is read as `siteOf` (`ui/src/navigation.ts`) reads it for the
+/// banner: up to `/`, `?`, `#` or `\`, after the last `@`, without the port.
+/// A browser does not refuse an empty one: it skips the slashes and takes
+/// the next word (`http:///C:/x` goes to the host `c`), so that nothing
+/// true could be shown.
+fn has_host(rest: &str) -> bool {
+    let authority = rest.split(['/', '?', '#', '\\']).next().unwrap_or("");
+    let host = authority.rsplit('@').next().unwrap_or("");
+    let host = if host.starts_with('[') {
+        host.split_inclusive(']').next().unwrap_or("")
+    } else {
+        host.split(':').next().unwrap_or("")
+    };
+    // An escape of ASCII counts for what it stands for, and a dot of
+    // another script for a dot; what is left of a name has a letter or a
+    // digit, if only in the escape of another script (`%D0%B0`). Whether
+    // it leads anywhere (`0.0.0.0`) is not judged here.
+    let mut host = decoded(host).to_ascii_uppercase();
+    for dot in ["%E3%80%82", "%EF%BC%8E", "%EF%BD%A1"] {
+        host = host.replace(dot, ".");
+    }
+    host.bytes().any(|b| b.is_ascii_alphanumeric())
+}
+
+/// The parameters of a `mailto:` handed over (RFC 6068, 2 and 4): who the
+/// message is for, what it says, and the thread it answers. Any other is
+/// refused, whatever its name: some mail programs have taken `attach=` or
+/// `attachment=` as a file of the machine to join, and it would leave with
+/// the message (ADR 0006).
+const MAIL_PARAMETERS: [&str; 8] = [
+    "to",
+    "cc",
+    "bcc",
+    "subject",
+    "body",
+    "keywords",
+    "in-reply-to",
+    "references",
+];
+
+/// Times a `mailto:` address may be encoded over itself: an ordinary one is
+/// once, a web address quoted in its text twice.
+const MAX_DECODINGS: usize = 4;
+
+/// Whether `rest`, a `mailto:` address without its scheme, has none but
+/// [`MAIL_PARAMETERS`] and asks for no attachment, even to a program that
+/// decodes the address before it cuts it; why not otherwise, in French.
+fn mail_parameters(rest: &str) -> Result<(), String> {
+    // Read as written, then decoded again and again, for a program that
+    // decodes before it cuts. A trapped address could ask for thousands of
+    // turns, for each of the thousands of links of a file: one that still
+    // changes after `MAX_DECODINGS` is refused.
+    let mut plain = rest.to_string();
+    let mut turns = 0;
+    loop {
+        if plain
+            .split(['?', '&', ';'])
+            .filter_map(|part| part.split_once('='))
+            .any(|(name, _)| parameter(name).starts_with("attach"))
+        {
+            return Err("l'adresse demande de joindre un fichier au message".into());
+        }
+        let next = decoded(&plain);
+        if next == plain {
+            break;
+        }
+        if turns == MAX_DECODINGS {
+            return Err("l'adresse est encodée trop de fois".into());
+        }
+        turns += 1;
+        plain = next;
+    }
+    let (_, query) = rest.split_once('?').unwrap_or((rest, ""));
+    for part in query.split('&').filter(|part| !part.is_empty()) {
+        let name = parameter(part.split('=').next().unwrap_or(""));
+        if !MAIL_PARAMETERS.contains(&name.as_str()) {
+            return Err(format!(
+                "le paramètre « {} » d'un courriel n'est pas transmis par 4YouPDF",
+                printable(&name)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The name of a parameter as a mail program may read it: decoded, in lower
+/// case, without spaces around, nor the `amp;` that an address copied from
+/// a web page keeps after its `&`.
+fn parameter(name: &str) -> String {
+    let name = decoded(name).to_ascii_lowercase();
+    let name = name.trim();
+    name.strip_prefix("amp;").unwrap_or(name).trim().to_string()
+}
+
+/// `text` with its `%XX` escapes of ASCII read, once; any other stays.
+fn decoded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('%') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let escape = rest
+            .get(1..3)
+            .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            .filter(u8::is_ascii);
+        match escape {
+            Some(byte) => {
+                out.push(char::from(byte));
+                rest = &rest[3..];
+            }
+            None => {
+                out.push('%');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Open `address` in the browser of the system through `open`, after
@@ -455,24 +581,8 @@ mod tests {
         assert!(near(corners[2], (0.0, 2.0 / 3.0)), "{corners:?}");
     }
 
-    /// Writes `tests/fixtures/rotate-odd.pdf`: three pages of CropBox
-    /// `[100 100 400 500]` turned `90.0`, `-45` and `-135` (ISO 32000-2,
-    /// 7.7.3.3, asks a multiple of 90), each with a link on the top left
-    /// corner of the box, `[100 400 200 500]`.
-    #[test]
-    #[ignore = "rewrites tests/fixtures/rotate-odd.pdf"]
-    fn generate_rotate_odd() {
-        let page = |rotate: &str| {
-            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 600] /CropBox [100 100 400 500] /Rotate {rotate} /Resources << >> /Annots [6 0 R] >>")
-        };
-        let objects = [
-            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
-            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>".to_string(),
-            page("90.0"),
-            page("-45"),
-            page("-135"),
-            "<< /Type /Annot /Subtype /Link /Rect [100 400 200 500] /Border [0 0 0] /A << /S /URI /URI (https://example.org/) >> >>".to_string(),
-        ];
+    /// A PDF of `objects`, numbered from 1, the first its catalog.
+    fn pdf_of(objects: &[String]) -> Vec<u8> {
         let mut out = b"%PDF-1.7\n".to_vec();
         let mut offsets = Vec::new();
         for (i, object) in objects.iter().enumerate() {
@@ -493,11 +603,96 @@ mod tests {
             )
             .as_bytes(),
         );
+        out
+    }
+
+    /// Writes `tests/fixtures/rotate-odd.pdf`: three pages of CropBox
+    /// `[100 100 400 500]` turned `90.0`, `-45` and `-135` (ISO 32000-2,
+    /// 7.7.3.3, asks a multiple of 90), each with a link on the top left
+    /// corner of the box, `[100 400 200 500]`.
+    #[test]
+    #[ignore = "rewrites tests/fixtures/rotate-odd.pdf"]
+    fn generate_rotate_odd() {
+        let page = |rotate: &str| {
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 500 600] /CropBox [100 100 400 500] /Rotate {rotate} /Resources << >> /Annots [6 0 R] >>")
+        };
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>".to_string(),
+            page("90.0"),
+            page("-45"),
+            page("-135"),
+            "<< /Type /Annot /Subtype /Link /Rect [100 400 200 500] /Border [0 0 0] /A << /S /URI /URI (https://example.org/) >> >>".to_string(),
+        ];
         std::fs::write(
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/rotate-odd.pdf"),
-            out,
+            pdf_of(&objects),
         )
         .unwrap();
+    }
+
+    /// The addresses of `links-trapped.pdf`, top to bottom, and whether each
+    /// may be opened.
+    const TRAPPED: [(&str, bool); 6] = [
+        ("mailto:a@exemple.fr?attach=C:/Users/x/secret.txt", false),
+        (
+            "mailto:a@exemple.fr?subject=x&%41ttachment=secret.txt",
+            false,
+        ),
+        ("http:///C:/Windows/System32/calc.exe", false),
+        ("https://:443/", false),
+        (
+            "mailto:a@exemple.fr?subject=Bonjour&body=A%20bient%C3%B4t",
+            true,
+        ),
+        ("https://example.org/", true),
+    ];
+
+    /// Writes `tests/fixtures/links-trapped.pdf`: one page, a link for each
+    /// address of [`TRAPPED`].
+    #[test]
+    #[ignore = "rewrites tests/fixtures/links-trapped.pdf"]
+    fn generate_links_trapped() {
+        let annots: Vec<String> = (0..TRAPPED.len())
+            .map(|i| format!("{} 0 R", i + 4))
+            .collect();
+        let mut objects = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Resources << >> /Annots [{}] >>",
+                annots.join(" ")
+            ),
+        ];
+        for (i, (address, _)) in TRAPPED.iter().enumerate() {
+            let top = 380 - 60 * i;
+            objects.push(format!(
+                "<< /Type /Annot /Subtype /Link /Rect [40 {} 360 {top}] /A << /S /URI /URI ({address}) >> >>",
+                top - 40
+            ));
+        }
+        std::fs::write(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/links-trapped.pdf"),
+            pdf_of(&objects),
+        )
+        .unwrap();
+    }
+
+    /// The trapped links of a file are shown as not followed; the others
+    /// keep their address, untouched.
+    #[test]
+    fn the_trapped_links_of_a_file_are_not_followed() {
+        let links = page_links(&fixture("links-trapped.pdf"), "", 0).unwrap();
+        assert_eq!(links.len(), TRAPPED.len());
+        for (link, (address, opened)) in links.iter().zip(TRAPPED) {
+            match &link.destination {
+                Destination::Web { address: shown } => {
+                    assert!(opened && shown == address, "{shown}")
+                }
+                Destination::Unsupported { .. } => assert!(!opened, "{address}"),
+                Destination::Page { .. } => panic!("{address} leads to a page"),
+            }
+        }
     }
 
     /// A box that does not start at the origin, and a link partly or wholly
@@ -560,6 +755,13 @@ mod tests {
             "HTTP://exemple.fr",
             "mailto:a@exemple.fr",
             "https://exemple.fr/%PATH%&a=1|b^\"<>",
+            "https://exemple.fr:8443?x",
+            "http://moi:secret@exemple.fr/",
+            "http://localhost",
+            "http://127.0.0.1/",
+            "http://[::1]:80/",
+            "https://%D0%B0pple.com/",
+            "https://%65xemple.fr/",
         ] {
             assert_eq!(web_address(good), Ok(()), "{good}");
         }
@@ -574,6 +776,23 @@ mod tests {
             "https:",
             "https:/x",
             "http://",
+            "http:///x",
+            "http:///C:/Windows/System32/calc.exe",
+            "https:///C:/x",
+            "http:////exemple.fr/",
+            "http://\\exemple.fr/",
+            "http://:80/",
+            "http://@/",
+            "http://moi@/",
+            "http://moi:secret@:80/x",
+            "http://?exemple.fr",
+            "http://#exemple.fr",
+            "http://./",
+            "http://%2E/",
+            "http://%20/",
+            "http://%E3%80%82/",
+            "http://%ef%bd%a1/",
+            "http://[]/",
             "mailto:",
             "exemple.fr",
             "",
@@ -585,6 +804,56 @@ mod tests {
         }
         let long = format!("https://exemple.fr/{}", "a".repeat(MAX_ADDRESS_BYTES));
         assert!(web_address(&long).is_err());
+    }
+
+    /// No `mailto:` asks the mail program for a file of the machine, however
+    /// the parameter is written; an ordinary one is not touched.
+    #[test]
+    fn a_mail_address_never_asks_for_an_attachment() {
+        for good in [
+            "mailto:a@exemple.fr?subject=Bonjour&body=Une%20ligne%0D%0AAttachment:%20non",
+            "mailto:a@exemple.fr,b@exemple.fr?cc=c@exemple.fr&bcc=d@exemple.fr",
+            "MAILTO:?To=a@exemple.fr&SUBJECT=x",
+            "mailto:a@exemple.fr?%73ubject=x",
+            "mailto:a@exemple.fr?subject=x&amp;body=y",
+            "mailto:a@exemple.fr?subject=R%26D%20attach%C3%A9%20=%20100%25&",
+            "mailto:a@exemple.fr?subject=pourquoi?&body=attachement",
+            "mailto:attach@exemple.fr",
+            "mailto:a@exemple.fr?",
+        ] {
+            assert_eq!(web_address(good), Ok(()), "{good}");
+        }
+        for bad in [
+            "mailto:a@exemple.fr?attach=C:/x",
+            "mailto:a@exemple.fr?attachment=C:/x",
+            "mailto:a@exemple.fr?subject=x&Attach=C:/x",
+            "mailto:a@exemple.fr?%61ttach=C:/x",
+            "mailto:a@exemple.fr?a%74tach%6Dent=C:/x",
+            "mailto:a@exemple.fr?%20attach%20=C:/x",
+            "mailto:a@exemple.fr?subject=x&amp;attach=C:/x",
+            "mailto:a@exemple.fr?subject=x;attach=C:/x",
+            "mailto:a@exemple.fr?subject=x?attach=C:/x",
+            "mailto:a@exemple.fr?subject=x%26attach=C:/x",
+            "mailto:a@exemple.fr?subject=x%26attachment=C:/x",
+            "mailto:a@exemple.fr?subject=x%2526attach%253DC:/x",
+            "mailto:a@exemple.fr%3Fattach=C:/x",
+            "mailto:a@exemple.fr&attach=C:/x",
+            "mailto:?attachments=C:/x",
+            "mailto:a@exemple.fr?attach",
+            "mailto:a@exemple.fr?X-Inconnu=1",
+            "mailto:a@exemple.fr?%FFattach=1",
+            "mailto:a@exemple.fr?=x",
+        ] {
+            assert!(web_address(bad).is_err(), "{bad}");
+        }
+        // Escapes of escapes: read up to MAX_DECODINGS, refused beyond, so
+        // that a trapped address costs a few turns and not thousands.
+        let nested = |times: usize| format!("mailto:a%{}41@exemple.fr", "25".repeat(times - 1));
+        assert_eq!(web_address(&nested(MAX_DECODINGS)), Ok(()));
+        for times in [MAX_DECODINGS + 1, MAX_ADDRESS_BYTES / 2 - 20] {
+            let why = web_address(&nested(times)).unwrap_err();
+            assert!(why.contains("trop de fois"), "{times}: {why}");
+        }
     }
 
     /// The address reaches the system as it is, in one piece, whatever it
@@ -608,6 +877,8 @@ mod tests {
             "https://a b",
             "https://x/\" --new-window file:///C:/x",
             "mailto:a@b.fr\"\t/m",
+            "mailto:a@b.fr?attach=C:/x",
+            "http:///C:/x",
         ] {
             let Err(AppError::Other { message }) =
                 open_web_address(refused, |_| panic!("{refused} reached the system"))
