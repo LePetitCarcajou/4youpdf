@@ -713,6 +713,25 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   à chaque page affichée, prend 62 ms (ouverture 10 ms, liste des pages
   25 ms, liens 27 ms), sous la borne de 100 ms par page du brief ; la vue
   ne la demande qu'une fois par page. 360 ms dans le build de dev.
+- [ ] **Lire la compression Brotli** (consigné le 27 décembre 2026, en
+  comparant la norme au projet ; palier v0.7.1). La PDF Association a publié
+  en août 2026 une extension de PDF 2.0 qui ajoute le filtre `BrotliDecode`
+  (<https://pdfa.org/no-excuses-brotli-compression-advances-pdf/>).
+  Essayé le même jour sous Linux, sur une page dont le contenu est
+  compressé ainsi :
+  - PDFium `chromium/8044`, la version livrée, dessine une page blanche
+    sans erreur. `chromium/8230`, du même fournisseur, la dessine, mais
+    seulement si on l'active à l'initialisation (`m_BrotliEnabled`) ;
+  - `pdfium-render` 0.9.4, employé ici, n'a pas ce réglage ; 0.9.8 l'a, par
+    sa fonctionnalité Cargo `pdfium_enable_brotli` ;
+  - `filters.rs` refuse le filtre comme inconnu ; `fyp rewrite` recopie le
+    flux sans le lire.
+  Noyau : `brotli-decompressor` (BSD-3-Clause ou MIT), qui interdit
+  `unsafe` dans sa configuration par défaut et que `Cargo.lock` contient
+  déjà par d'autres crates. Dépendance nouvelle de `fyp-core`, autorisée
+  par Martin le 27 décembre 2026, à reprendre dans le brief ; mêmes plafonds de mémoire que `FlateDecode`,
+  fixture, fuzz, MSRV et `wasm32-wasip1` à vérifier. Repasser aussi le banc
+  de fidélité avec le nouveau PDFium.
 - [ ] **`navigation::links` rend les liens cachés** (consigné le 6 décembre
   2026, session v0.6.0-A, relecteur). Les drapeaux `Hidden` (bit 2) et
   `NoView` (bit 6) de `/F` (ISO 32000-2, 12.5.3) ne sont pas lus, ni
@@ -1048,7 +1067,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   script très improbable ; si elle arrivait, la page ouvrirait tout PDF
   lisible et remplacerait tout fichier inscriptible. Remède : les commandes
   `pick_*` rendent un jeton, Rust garde la table jeton → chemin, fichiers
-  déposés et fichier de la ligne de commande compris.
+  déposés et fichier de la ligne de commande compris. Prévu au palier
+  v0.7.1, session A (27 décembre 2026).
 - [ ] **Le mot de passe passe par `--password` et reste en clair en mémoire**
   (consigné le 23 décembre 2026, audit de sécurité). `fyp … --password` le
   laisse dans l'historique du shell et la liste des processus : le lire sur

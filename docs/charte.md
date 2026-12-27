@@ -164,8 +164,10 @@ fermée qui ne voit que ce que l'hôte lui donne.
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
   Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
-- Une fusion perd les calques et la structure d'accessibilité des fichiers
-  ajoutés, sans le dire (`docs/backlog-ui.md`) : palier v0.7.1.
+- Une fusion perd les pièces jointes, les calques et la structure
+  d'accessibilité des fichiers ajoutés, sans le dire
+  (`docs/backlog-ui.md`) : palier v0.7.1 pour les pièces jointes, v0.7.2
+  pour avertir du reste.
 - Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.
 - Réécriture sans perte de tout le corpus rendue bloquante en CI : critère
   de la 1.0.
