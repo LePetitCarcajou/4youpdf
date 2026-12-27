@@ -30,7 +30,8 @@
 //!   reference to the catalog of a source, or to one of its threads, is
 //!   `null`;
 //! - an annotation of a page left out is `null` wherever a kept page names
-//!   it, and a kept page loses its article beads (`/B`, 12.4.3);
+//!   it, and a kept page loses its article beads (`/B`, 12.4.3) and
+//!   its document part (`/DPart`, 14.12);
 //! - a form field with no widget on a kept page goes, value included, and
 //!   `/XFA`, which holds the whole form in one block (12.7);
 //! - a structure element with no content on a kept page goes, with its
@@ -67,7 +68,8 @@
 //! of the other documents are not carried over (their pages, resources,
 //! annotations, outlines, named destinations and form fields are). In a
 //! partial copy, an article thread (`/Threads`, and the `/B` of its pages)
-//! is left whole rather than pruned bead by bead. A page
+//! and the document parts (`/DPartRoot`, and the `/DPart` of its pages)
+//! are left whole rather than pruned node by node. A page
 //! listed twice in a page tree is taken once. A page a selection takes
 //! twice gives two page objects that share their content, their resources
 //! and their annotations, and a reference from elsewhere (a destination,
@@ -856,18 +858,16 @@ impl<'d, 'a> Builder<'d, 'a> {
                     continue;
                 }
                 // A list may name what is no annotation (a number used
-                // again for another object): what says another type, or
-                // has neither the subtype nor the rectangle of an
-                // annotation (12.5.2), stays.
+                // again for another object): what has no rectangle
+                // (12.5.2), and says another type or no subtype, stays.
                 let is_annotation = match tolerant(doc.resolve(&Object::Reference(r)))? {
                     Some(Object::Dict(dict)) => {
                         let typed = match dict.get(&Name::new("Type")) {
                             Some(Object::Name(n)) => n.0 == b"Annot",
                             _ => true,
                         };
-                        typed
-                            && (dict.contains_key(&Name::new("Subtype"))
-                                || dict.contains_key(&Name::new("Rect")))
+                        dict.contains_key(&Name::new("Rect"))
+                            || (typed && dict.contains_key(&Name::new("Subtype")))
                     }
                     _ => false,
                 };

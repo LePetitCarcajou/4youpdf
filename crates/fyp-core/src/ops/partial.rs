@@ -505,8 +505,9 @@ fn annotations(out: &Out, pages: &HashSet<u32>) -> (HashSet<u32>, BTreeSet<u32>)
     (annotations, anchors)
 }
 
-/// The entries of a page that lead to what it is drawn with; the others
-/// lead to its annotations, its place in the document or its structure.
+/// The entries of a page that lead to what it is drawn with. The others
+/// (annotations, parent, actions, private data) may name what a tree of
+/// the document must be free to remove.
 fn is_drawn_with(key: &Name) -> bool {
     matches!(
         key.0.as_slice(),
@@ -1028,8 +1029,8 @@ fn prune_structure(
     let mut alive = tree.alive(|num| own.contains(&num));
     // An element with no content anywhere below it, and no page said for
     // it, is on no page that can be told: it stays under an element that
-    // stays (an empty cell keeps the columns of its row in place), without
-    // the text it may carry.
+    // stays (an empty cell keeps its place in its row), reduced to what it
+    // is: neither its text nor its attributes.
     let mut hollow = HashSet::new();
     for num in tree.order.iter().rev() {
         let below = tree.kids.get(num).into_iter().flatten();
@@ -1368,22 +1369,36 @@ fn unname(object: &mut Object, names: &HashSet<Vec<u8>>) {
 /// Leave to the action of the outline item `num` what a bookmark is for:
 /// no script (`/JS`, 12.6.4.17 and 12.6.4.14), and nothing after it
 /// (`/Next`, 12.6.2). An outline is on no page: its scripts are the
-/// document's. Returns whether something went.
-fn disarm(out: &mut Out, num: u32) -> bool {
-    let Some(action) = entry_dict_mut(out, num, "A") else {
-        return false;
+/// document's. The action may be an object that a link of a kept page
+/// uses too: the item gets its own, and the object is left as it is.
+/// Returns whether something went.
+fn disarm(out: &mut Out, num: u32, budget: &mut Budget) -> Result<bool> {
+    let Some(action) = entry_dict(out, num, "A") else {
+        return Ok(false);
     };
-    let mut went = action.remove(&name("Next")).is_some();
-    went |= action.remove(&name("JS")).is_some();
-    if is_named(action, "S", "JavaScript") {
-        went = true;
-        if let Some(item) = dict_mut(out, num) {
+    let script = is_named(action, "S", "JavaScript");
+    if !script && !action.contains_key(&name("Next")) && !action.contains_key(&name("JS")) {
+        return Ok(false);
+    }
+    let mut own = Dict::new();
+    if !script {
+        for (key, value) in action {
+            if key.0 != b"Next" && key.0 != b"JS" {
+                budget.spend_pair(&key.0, value)?;
+                own.insert(key.clone(), value.clone());
+            }
+        }
+    }
+    if let Some(item) = dict_mut(out, num) {
+        if script {
             item.remove(&name("A"));
             // It led to its script alone: it goes unless it holds items.
             item.insert(name("Dest"), Object::Null);
+        } else {
+            item.insert(name("A"), Object::Dict(own));
         }
     }
-    went
+    Ok(true)
 }
 
 /// The items under the outline node `num`, in order: `/First`, then each
@@ -1426,7 +1441,7 @@ fn prune_outline(
         chain(out, num, spared, claimed)
     })?;
     for num in &tree.order {
-        left.scripts |= disarm(out, *num);
+        left.scripts |= disarm(out, *num, budget)?;
     }
     // What of each item still leads somewhere: its destination, its
     // action, its structure element (table 151).

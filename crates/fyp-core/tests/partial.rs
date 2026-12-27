@@ -1270,10 +1270,13 @@ fn a_source_with_a_cross_reference_stream_is_pruned_the_same() {
 /// its private data name: a field or an element of another page goes.
 #[test]
 fn an_action_of_a_kept_page_brings_no_field_of_another() {
+    // The field of page 2 is not its own widget: nothing but the form
+    // tells that it goes.
     let form = "/AcroForm << /Fields [7 0 R 8 0 R] >>";
     let fields = [
         "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /T (a) /V (KEEP-A) >>",
-        "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /T (b) /V (LEAK-B) >>",
+        "<< /T (b) /V (LEAK-B) /Kids [9 0 R] >>",
+        "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /Parent 8 0 R >>",
     ];
     for action in [
         "/AA << /O << /S /ResetForm /Fields [8 0 R] >> >>",
@@ -1284,23 +1287,26 @@ fn an_action_of_a_kept_page_brings_no_field_of_another() {
         let file = two_pages(
             form,
             &format!("/Annots [7 0 R] {action}"),
-            "/Annots [8 0 R]",
+            "/Annots [9 0 R]",
             &fields,
         );
-        first_page_alone(action, &file);
+        let (_, left) = first_page_alone(action, &file);
+        assert_eq!(left.fields, 1, "{action}");
     }
     // A group that holds a field of each page gives the kept one alone.
     let file = two_pages(
         "/AcroForm << /Fields [9 0 R] >>",
         "/Annots [7 0 R] /AA << /O << /S /ResetForm /Fields [7 0 R] >> >>",
-        "/Annots [8 0 R]",
+        "/Annots [10 0 R]",
         &[
             "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /Parent 9 0 R /T (a) /V (KEEP-A) >>",
-            "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /Parent 9 0 R /T (b) /V (LEAK-B) >>",
+            "<< /Parent 9 0 R /T (b) /V (LEAK-B) /Kids [10 0 R] >>",
             "<< /T (group) /Kids [7 0 R 8 0 R] >>",
+            "<< /Type /Annot /Subtype /Widget /Rect [0 0 9 9] /Parent 8 0 R >>",
         ],
     );
-    first_page_alone("a group", &file);
+    let (_, left) = first_page_alone("a group", &file);
+    assert_eq!(left.fields, 1);
     // An element of the other page that the private data of the kept
     // page names.
     let file = two_pages(
@@ -1417,6 +1423,64 @@ fn a_bookmark_keeps_no_script_of_another_action() {
     );
     let (_, left) = first_page_alone("a rendition", &file);
     assert_eq!(left.bookmarks, 0);
+    assert!(left.scripts);
+}
+
+/// The action of a bookmark may be the action of a link of a kept page:
+/// the bookmark loses its script, the link keeps its own.
+#[test]
+fn a_bookmark_that_shares_its_action_with_a_kept_link_leaves_it_whole() {
+    for (action, title) in [
+        ("<< /S /JavaScript /JS (KEEP-LINK-SCRIPT) >>", "LEAK-BM"),
+        (
+            "<< /S /Rendition /OP 4 /JS (KEEP-LINK-SCRIPT) >>",
+            "KEEP-BM",
+        ),
+        (
+            "<< /S /GoTo /D [3 0 R /Fit] /Next << /S /URI /URI (KEEP-NEXT) >> >>",
+            "KEEP-BM",
+        ),
+    ] {
+        let file = two_pages(
+            "/Outlines 7 0 R",
+            "/Annots [9 0 R]",
+            "",
+            &[
+                "<< /Type /Outlines /First 8 0 R /Last 8 0 R /Count 1 >>",
+                &format!("<< /Title ({title}) /Parent 7 0 R /A 10 0 R >>"),
+                "<< /Type /Annot /Subtype /Link /Rect [0 0 9 9] /A 10 0 R >>",
+                action,
+            ],
+        );
+        let (out, left) = first_page_alone(action, &file);
+        assert!(left.scripts, "{action}");
+        // Once in the link, never in the bookmark.
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert_eq!(
+            text.matches("/JS").count() + text.matches("/Next").count(),
+            1,
+            "{text}"
+        );
+    }
+}
+
+/// A note of a page left out goes whatever type it says: the reply of a
+/// kept page does not bring it back.
+#[test]
+fn an_annotation_of_a_page_left_out_goes_whatever_type_it_says() {
+    for kind in ["/Type /Annotation", "/Type /Widget", "/Type 9 0 R", ""] {
+        let file = two_pages(
+            "",
+            "/Annots [7 0 R]",
+            "/Annots [8 0 R]",
+            &[
+                "<< /Type /Annot /Subtype /Text /Rect [0 0 9 9] /Contents (KEEP-REPLY) /IRT 8 0 R >>",
+                &format!("<< {kind} /Subtype /Text /Rect [0 0 9 9] /Contents (LEAK-NOTE) >>"),
+                "/Annot",
+            ],
+        );
+        first_page_alone(kind, &file);
+    }
 }
 
 /// Two pages, and the trees of a document written as files in the wild

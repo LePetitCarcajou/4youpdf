@@ -463,7 +463,9 @@ avec une erreur nette hors limites.
     annotation que seules des pages laissées listent, vaut `null`, comme
     une référence à une page laissée (une signature peut nommer le
     catalogue, une note répondre à une note d'une autre page) ; une page
-    gardée perd ses perles d'articles (`/B`). Le catalogue est recopié
+    gardée perd ses perles d'articles (`/B`) et sa part du découpage
+    d'impression (`/DPart`, ISO 32000-2, 14.12), qui la chaînent aux
+    autres pages. Le catalogue est recopié
     entrée par entrée, d'après une liste fermée ; une entrée inconnue
     n'est pas reprise. Ne sont pas repris : les pièces jointes du document
     (`/Names /EmbeddedFiles`, `/Collection`, `/AF`), ses scripts
@@ -482,8 +484,7 @@ avec une erreur nette hors limites.
     compris, jusque dans les liens et les signets qui la nommaient. Un
     élément de structure vide qui ne dit pas sa page (une cellule vide)
     reste sous un élément qui reste, réduit à `/Type`, `/S`, `/P`, `/K`,
-    `/ID` et `/Lang`. Une page gardée perd `/B` et `/DPart`, qui la
-    chaînent aux autres pages. `/AcroForm`
+    `/ID` et `/Lang`.
     et `/StructTreeRoot` ne gardent que leurs entrées connues ;
     `/ParentTree`, `/IDTree` et `/Names /Dests` sont réécrits en une seule
     feuille, avec les seules entrées qui restent ; les signets gardés sont
@@ -525,10 +526,11 @@ Pertes connues, par construction de cette première version : à la fusion,
 seuls le `/PageLabels`, le `/StructTreeRoot`, le `/Metadata`, les
 `/OCProperties` et les préférences d'affichage du premier document sont
 conservés (pages, ressources, annotations, signets, destinations nommées et
-champs des autres le sont). Dans une copie partielle, un élément de structure à cheval dont le
-`/Pg` était une page laissée garde un `/Pg null` ; un fil d'articles
-(`/Threads`, et le `/B` de ses pages) n'est pas repris, plutôt que nettoyé
-perle par perle. Une page demandée
+champs des autres le sont). Dans une copie partielle, un élément de
+structure à cheval dont le `/Pg` était une page laissée garde un `/Pg null` ; un fil d'articles
+(`/Threads`, et le `/B` de ses pages) et le découpage d'impression
+(`/DPartRoot`, et le `/DPart` de ses pages) ne sont pas repris, plutôt que
+nettoyés nœud par nœud. Une page demandée
 deux fois dans une extraction est refusée (`Error::DuplicatePage`) plutôt
 que dupliquée ; une page qu'une sélection de fusion prend deux fois donne
 bien deux pages, mais ce sont deux objets page qui partagent leur contenu,

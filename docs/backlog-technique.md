@@ -1145,7 +1145,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   élagage que les signets. De même, les modèles de pages (`/Names
   /Pages`, `/Templates`), les présentations alternatives et les données
   privées d'autres logiciels (`/PieceInfo`) ne sont pas repris :
-  `Leftovers::entries` les nomme.
+  `Leftovers::entries` les nomme. De même le découpage d'impression
+  (`/DPartRoot`, et le `/DPart` de chaque page ; ISO 32000-2, 14.12) : un
+  fichier PDF/VT extrait perd son découpage, métadonnées `/DPM` des pages
+  gardées comprises (relecture de la reprise).
 - [ ] **Une copie partielle garde les calques et les libellés de pages du
   document entier** (consigné le 27 décembre 2026, session v0.6.1-E).
   `/OCProperties` reste entier : le nom d'un calque qui ne servait qu'à
@@ -1176,12 +1179,14 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     comprises) ; un élément en trop dans le tableau d'`/OpenAction` est
     recopié ; un arbre (formulaire, structure, signets) ou l'un de ses
     nœuds qu'une page gardée atteint par `/Resources` (un `/Properties`
-    qui nomme un élément) n'est pas nettoyé sous ce nœud ; un signet dont
+    qui nomme un élément), `/Contents`, `/Group` ou `/Thumb` n'est pas
+    nettoyé sous ce nœud ; un nœud `/DPart` qu'une page gardée nomme
+    autrement que par `/DPart` ramène la chaîne et ses `/DPM` ; un signet dont
     le `/S` de l'action est indirect, ou qui porte un `/AA`, garde son
     script ; un lien dont le `/Dest` est une chaîne indirecte garde le nom
     d'une destination retirée ; une annotation d'une page laissée sans
-    `/Subtype` ni `/Rect` n'est pas reconnue, et la réponse d'une page
-    gardée la ramène.
+    `/Rect`, et sans `/Subtype` ou d'un `/Type` autre que `/Annot`, n'est
+    pas reconnue, et la réponse d'une page gardée la ramène.
   - Pertes : un arbre (champs, structure, signets) qui nomme l'action ou
     l'apparence d'une annotation gardée les efface ; un champ lui-même
     listé dans le `/Annots` d'une page laissée, et parent d'une case d'une
@@ -1191,8 +1196,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     dont la destination donne la page par son numéro (`/Dest [0 /Fit]`)
     part, comme un lien par nom vers une telle destination ; un signet qui
     a à la fois un `/Dest` vers une page gardée et un script (interdit,
-    ISO 32000-2, table 151) part en entier ; un signet et un lien gardé
-    qui partagent le même objet action perdent tous deux son `/Next` ;
+    ISO 32000-2, table 151) part en entier ; un arbre (champs, structure) qui nomme ce qu'une page gardée porte hors
+    `/Contents`, `/Resources`, `/Group` et `/Thumb` (`/AA`, `/PieceInfo`,
+    `/OutputIntents`, `/BoxColorInfo`, `/SeparationInfo`, `/VP`, `/Trans`)
+    l'efface ;
     `unname` retire un `/Dest` qui n'est pas un nom connu de tout
     dictionnaire, données privées comprises ; un lien dont le nom
     n'existait déjà pas dans la source part avec son `/Contents`.
@@ -1245,4 +1252,12 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `CLAUDE.md` ; `ops.rs` le faisait avant la session, `partial.rs` a suivi
   après une première citation complète en tête de fichier. À reprendre
   d'un coup dans les deux fichiers.
+- [ ] **Une cellule vide gardée perd ses attributs de tableau** (consigné
+  le 27 décembre 2026, session v0.6.1-E, relecture de la reprise). Un
+  élément de structure vide qui ne dit pas sa page est réduit à `/Type`,
+  `/S`, `/P`, `/K`, `/ID` et `/Lang` (`ops/partial.rs`, `HOLLOW`). Sur un
+  fichier conforme, `/A` (`/ColSpan`, `/RowSpan`, `/Scope`, `/Headers`),
+  `/C` et `/NS` partent : une cellule fusionnée vide ne tient plus les
+  colonnes de sa ligne pour un lecteur d'écran. Garder de `/A` les
+  attributs `/O /Table` sans texte, ainsi que `/C` et `/NS`.
 
