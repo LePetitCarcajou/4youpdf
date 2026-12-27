@@ -11,8 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 24 décembre 2026, version 0.6.0 du workspace (clôture de la rampe
-v0.6.0).
+État au 27 décembre 2026, version 0.6.1 du workspace (clôture du palier
+v0.6.1).
 
 ## 1. Libre et gratuit, pour toujours
 
@@ -166,7 +166,8 @@ fermée qui ne voit que ce que l'hôte lui donne.
 **Manque** (bloc C de la feuille de route)
 - Modules signés et vérifiés sans réseau (ADR 0003, « Limites connues »).
   Condition : avant tout module installable depuis un fichier. Brief décidé
-  le 10 décembre 2026 pour le palier v0.6.1 : `docs/sessions/v0.6.1-B.md`.
+  le 10 décembre 2026 : `docs/sessions/v0.6.1-B.md`, livré avec la
+  v0.6.2.
 - Compiler un module dans un processus à part, qu'on peut arrêter : la seule
   borne complète, à décider pour la 1.0.
 - Installer un module depuis un fichier, avec un écran qui montre ses
@@ -189,7 +190,8 @@ fermée qui ne voit que ce que l'hôte lui donne.
   PDF/UA au bloc D.
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
-  Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
+  Avertissement : palier v0.6.2 (session v0.6.1-G, seconde partie) ;
+  validation des signatures : bloc D.
 - Une fusion perd les pièces jointes, les calques et la structure
   d'accessibilité des fichiers ajoutés, sans le dire
   (`docs/backlog-ui.md`) : palier v0.7.1 pour les pièces jointes, v0.7.2

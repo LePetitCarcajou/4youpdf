@@ -243,7 +243,9 @@ Résultat, sur quelque 2 000 fonctions hostiles, tirées au hasard sous les
 plafonds puis cherchées pour être les plus longues ou les plus gourmandes :
 aucune ne dépasse 2 s ni 360 Mio. Le module accepté le plus long qu'on ait
 mesuré en entier (`bench_host compile worst`, 8 Mio) prend 19 s et
-+203 Mio ; le plus gourmand, 4,6 s et +398 Mio. Multiplier le temps des
++203 Mio ; le plus gourmand, 4,6 s et +398 Mio. Le premier, remesuré
+le 27 décembre 2026 sous Windows, sur le PC de Martin : 13,6 s, 202 Mio au
+plus haut. Multiplier le temps des
 autres fonctions par le nombre que les plafonds laissent passer ne donne pas
 plus de 20 s. L'objectif était une minute et 1 Gio.
 

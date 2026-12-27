@@ -6,27 +6,96 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
-## [Non publié]
+## [0.6.1] — 27 décembre 2026
+
+Un palier : protéger l'utilisateur (`docs/paliers.md`). Aucune fonction
+nouvelle dans la fenêtre.
+
+**À faire si vous avez déjà extrait, supprimé ou découpé des pages, ou
+fusionné une partie d'un fichier, avec une version antérieure** : le
+fichier obtenu peut contenir des données des pages laissées de côté.
+Avant de le partager, refaites l'opération avec la 0.6.1, **depuis le
+document d'origine**. Rouvrir puis réenregistrer l'ancien résultat ne le
+nettoie pas. Si une page laissée de côté est confidentielle, la 0.6.1 ne
+suffit pas toujours, que le document soit scanné ou non : voir « Ce qui
+peut encore rester ».
 
 ### Sécurité
 
 - **core :** un fichier fait de quelques pages d'un document (extraction,
   suppression de pages, découpage, fusion d'une partie d'un fichier) ne
-  garde plus ce qui ne tenait qu'aux pages laissées. Jusqu'ici, la valeur
-  d'un champ de formulaire, le texte de la structure balisée (celui que
-  lisent les lecteurs d'écran), le titre d'un signet et le nom d'une
-  destination d'une page retirée restaient dans le fichier produit, comme
-  les pièces jointes et les scripts du document entier. La fenêtre passe
-  par le même code : elle est corrigée aussi. Un fichier produit par une
-  version antérieure garde ce qu'il contenait : pour le nettoyer, refaire
-  l'opération depuis le document d'origine. Limites connues
-  (`SECURITY.md`) : les métadonnées du fichier restent, ainsi qu'une image
-  qu'une page gardée partage avec une page laissée dans une liste de
-  ressources commune, les préfixes de numérotation et les noms de calques.
+  garde plus ce qui ne tenait qu'aux pages laissées. Jusqu'ici pouvaient y
+  rester la valeur d'un champ de formulaire, le texte destiné aux lecteurs
+  d'écran, le titre d'un signet ou le nom d'une destination d'une page
+  retirée, ainsi que les pièces jointes et les scripts du document entier.
+  La fenêtre et la ligne de commande sont corrigées toutes les deux. La
+  fenêtre ne dit pas encore ce qu'elle n'a pas repris : gardez le document
+  d'origine si ses pièces jointes comptent.
+- **Ce qui peut encore rester dans un tel fichier** : une image, une
+  police ou un dessin, texte compris, quand le document range ceux de
+  toutes ses pages dans une même liste (certains scanners et certaines
+  imprimantes PDF le font) ; ses informations (titre, auteur) ; les noms de
+  calques et les préfixes de numérotation ; ce qui est sur une page gardée,
+  même invisible à l'écran. Rien ne vous dit si votre document est rangé
+  ainsi : ne comptez pas encore sur l'extraction pour cacher une page
+  confidentielle. La correction des listes communes est prévue en 0.6.2 ;
+  détail dans `SECURITY.md`.
+- **app :** un lien `mailto:` qui demande de joindre un fichier du disque
+  est refusé, de même que tout paramètre inconnu d'un message ordinaire, et une
+  adresse web sans site n'est plus suivie.
+- **app :** la fenêtre refuse tout téléchargement. Sous Windows, la page
+  n'a plus les fonctions du navigateur par lesquelles un script aurait pu
+  lire ou écrire un fichier sans passer par l'application ; restent deux
+  boîtes où c'est l'utilisateur qui choisit (`docs/charte.md`).
+- **app :** sous Windows, le réseau du navigateur intégré (WebView2) est
+  coupé pour la page, WebRTC compris : aucun des chemins essayés ne sort.
+  Un script glissé dans la page, ce qu'un PDF ne peut pas faire, pourrait
+  encore viser un partage réseau par les commandes de l'application.
+- **app :** sous Windows, un plantage de WebView2 n'envoie plus de rapport
+  à Microsoft. Jusqu'ici chaque plantage provoqué en envoyait un, et la
+  copie de mémoire faite à cette occasion pouvait contenir le nom ou un
+  bout du texte du document ouvert. Vérifié avec WebView2 159, par un
+  réglage que Microsoft ne documente pas.
+- **app :** sous Windows, WebView2 ne se connecte plus de lui-même à
+  Microsoft. Jusqu'ici, il ouvrait des connexions chiffrées dont on ne
+  connaît pas le contenu ; rien ne montrait qu'un document parte. Vérifié avec WebView2 159, sur six lancements dont un
+  d'une minute et demie, par des réglages que Microsoft ne documente pas
+  (`docs/charte.md`, promesse 2).
+- **host :** un module trop gros ou trop complexe est refusé avant d'être
+  compilé, là où un petit module piégé pouvait occuper la machine plusieurs
+  minutes et des gigaoctets. Le pire module accepté que nous ayons trouvé
+  se compile en une vingtaine de secondes, sous Linux. `fyp-host` passe en
+  0.4.0 : il refuse des modules qu'il acceptait. Les modules ne sont pas
+  encore signés.
+- **deps :** `regalloc2` 0.15.4 et `field-offset` 0.3.8 ; `wasmparser`,
+  déjà tiré par Wasmtime, devient une dépendance directe de `fyp-host`.
+- **build :** les outils qui fabriquent l'interface (esbuild, tsgo) sont
+  vérifiés contre une empreinte SHA-256 inscrite dans le dépôt. Un avis de
+  `zbus` (RUSTSEC-2026-0724), qu'aucune de nos versions ne compile, est
+  ignoré avec sa raison dans `deny.toml`.
+
+### Ajouts
+
 - **cli :** `fyp pages extract`, `fyp pages delete`, `fyp split` et `fyp
   merge --pages` disent sur la sortie d'erreur, une ligne « non repris »
   par famille, ce qu'ils n'ont pas repris du document ; pour un découpage,
   ce qu'aucune partie ne porte.
+- **cli :** `fyp run` explique quelle limite dépasse un module refusé.
+
+### Documentation
+
+- `docs/charte.md` et `SECURITY.md` : ce que chaque protection garantit, et
+  ce qu'elle ne garantit pas.
+- `docs/maquettes/v0.7.0/` et les briefs du prochain visuel ;
+  `docs/etude-linux-macos.md`, l'étude de la fenêtre sous Linux et macOS.
+
+### Tests
+
+- `tools/ui_smoke/crash_reports.py` fait planter la vraie fenêtre et
+  vérifie qu'aucun rapport ne part ; `own_traffic.py` la relance six fois et
+  vérifie qu'aucune connexion ne sort de la machine ; `navigation.py` essaie les liens
+  piégés, les téléchargements et les chemins vers le réseau.
+- Deux tests du service de rendu n'échouent plus sur une machine chargée.
 
 ## [0.6.0] — 24 décembre 2026
 
