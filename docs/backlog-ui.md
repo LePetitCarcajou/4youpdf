@@ -537,3 +537,9 @@ la liste une fois fait.
   XMP) aussi. Un outil « nettoyer avant d'envoyer » (ce que le fichier
   contient d'invisible, avec aperçu, puis retrait) est une fonction à
   part, à cadrer avec la rédaction (masquage).
+- [ ] **Nettoyer un fichier déjà extrait quand l'original n'existe plus**
+  (consigné le 27 décembre 2026, clôture du palier v0.6.1, relecteur). Le
+  conseil de la 0.6.1 est de refaire l'opération depuis l'original ; qui a
+  supprimé des pages puis enregistré par-dessus ne l'a plus, et rien ne lui
+  est proposé. À cadrer avec « Le contenu invisible d'une page gardée part
+  avec elle ».

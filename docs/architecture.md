@@ -679,7 +679,7 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.6.0 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.6.1 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait
