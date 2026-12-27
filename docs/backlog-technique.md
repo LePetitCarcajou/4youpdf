@@ -889,6 +889,39 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   un message comme celui de WebView2 manquant ; il couvrirait aussi une
   fenêtre absente vue deux fois par le testeur après une copie tuée, non
   reproduite en six essais.
+- [ ] **La coupure des rapports de plantage tient à un argument non
+  documenté** (consigné le 27 décembre 2026, session v0.6.1-G).
+  `--edge-webview-disable-crash-reporting=1` (`BROWSER_ARGUMENTS`,
+  `app/src/main.rs`) est ce que WebView2 159 donne à son navigateur pour
+  `IsCustomCrashReportingEnabled` ; Microsoft peut le renommer, et seul
+  `tools/ui_smoke/crash_reports.py`, lancé à la main, le verrait. Demander à
+  wry d'exposer le réglage (`webview2-com` a déjà
+  `set_is_custom_crash_reporting_enabled`), puis à Tauri de le transmettre ;
+  d'ici là, relancer le script à chaque clôture de palier.
+- [ ] **Les copies de mémoire d'un plantage restent dans le profil**
+  (consigné le 27 décembre 2026, session v0.6.1-G). WebView2 les écrit dans
+  `EBWebView\Crashpad\reports`, de 5 à 35 Mo chacune, et l'une d'elles peut
+  contenir le nom du fichier ouvert ou un bout de son texte. Elles ne
+  partent plus, mais rien ne dit à l'utilisateur qu'elles existent. Celles
+  du processus graphique et du navigateur contiennent aussi les variables
+  d'environnement, et celles d'une copie portable voyagent avec son dossier
+  `data`. WebView2 semble retirer les plus anciennes, règle non établie
+  (testeur, relecteur). À étudier : les effacer au démarrage.
+- [ ] **WebView2 se connecte à Microsoft dès le deuxième lancement**
+  (consigné le 27 décembre 2026, session v0.6.1-G, testeur). Sur un profil
+  déjà utilisé, le processus du navigateur ouvre vers la quatrième seconde
+  une connexion TLS vers une adresse de Microsoft (`40.99.…`, `52.96.…`),
+  sans plantage : 9 lancements sur 9, aucun sur 8 profils neufs, v0.6.0
+  comprise. Elle ignore `--host-resolver-rules`. Hôte et contenu inconnus ;
+  piste non prouvée, la connexion au compte Microsoft de Windows
+  (`oneauth.dll` chargée). Trouver l'hôte et de quoi la couper. Avec le
+  remède, un script de `tools/ui_smoke/` qui lance deux fois l'application
+  sur le même profil et relève les connexions de ses processus.
+- [ ] **`crash_reports.py` croit WebView2 sur parole** (consigné le
+  27 décembre 2026, session v0.6.1-G, testeur et relecteur). Il lit les
+  tentatives d'envoi dans le registre que tient WebView2 et ne regarde
+  aucune connexion : une version qui enverrait sans l'écrire passerait.
+  Relever aussi les connexions du processus `crashpad-handler`.
 - [ ] **Rien n'avertit quand wry change ses arguments par défaut** (consigné
   le 27 décembre 2026, session v0.6.1-F, relecteur). `BROWSER_ARGUMENTS`
   (`app/src/main.rs`) recopie le `--disable-features` de wry 0.55.1 et son

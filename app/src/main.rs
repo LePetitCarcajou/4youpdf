@@ -662,15 +662,23 @@ fn keeps_webview2_browser_arguments() -> bool {
 ///   inside the process, without a host;
 /// - WebRTC, which the policy does not govern, sends nothing by UDP; by TCP
 ///   it meets the rule above. `--force-webrtc-ip-handling-policy`, the name
-///   Chrome documents, changes nothing here.
+///   Chrome documents, changes nothing here;
+/// - a crash of WebView2 sends no report to Microsoft. The process that
+///   sends them is not the browser and ignores the rule on hosts. This is
+///   what WebView2 itself gives its browser when an application sets
+///   `IsCustomCrashReportingEnabled`, which wry does not expose; the value
+///   counts, the bare switch changes nothing. Microsoft documents the
+///   setting, not the switch. The dumps are still written to the profile.
 ///
-/// Checked in the real window by `tools/ui_smoke/navigation.py`, except for
-/// a proxy, measured once (`docs/sessions/v0.6.1-F-tests.md`).
+/// Checked in the real window by `tools/ui_smoke/navigation.py` and, for the
+/// crash reports, `tools/ui_smoke/crash_reports.py`, except for a proxy,
+/// measured once (`docs/sessions/v0.6.1-F-tests.md`).
 const BROWSER_ARGUMENTS: &str = concat!(
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",
     " --disable-blink-features=FileSystemAccessLocal",
     " --host-resolver-rules=\"MAP * ~NOTFOUND\"",
     " --webrtc-ip-handling-policy=disable_non_proxied_udp",
+    " --edge-webview-disable-crash-reporting=1",
 );
 
 /// Open the main window described in `tauri.conf.json`, where `create` is
@@ -1315,10 +1323,10 @@ mod tests {
     }
 
     /// The page has no file picker of the browser and no way to the network,
-    /// and what wry turns off by default stays off: giving arguments
-    /// replaces wry's.
+    /// a crash sends no report, and what wry turns off by default stays off:
+    /// giving arguments replaces wry's.
     #[test]
-    fn the_browser_arguments_close_the_file_pickers_and_the_network() {
+    fn the_browser_arguments_close_the_file_pickers_the_network_and_the_crash_reports() {
         let arguments: Vec<&str> = BROWSER_ARGUMENTS.split(" --").collect();
         assert_eq!(
             arguments,
@@ -1327,6 +1335,7 @@ mod tests {
                 "disable-blink-features=FileSystemAccessLocal",
                 "host-resolver-rules=\"MAP * ~NOTFOUND\"",
                 "webrtc-ip-handling-policy=disable_non_proxied_udp",
+                "edge-webview-disable-crash-reporting=1",
             ]
         );
     }
