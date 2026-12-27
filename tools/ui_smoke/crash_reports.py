@@ -11,15 +11,16 @@ Checks:
 - each record is closed, not waiting to be sent later;
 - no record has an attempt to send, nor an answer of the server.
 
-It believes the records of WebView2 and looks at no connection: a report
-sent without being written there would pass. Nor does it see a crash that
-Windows handles itself, without WebView2.
+- no process of the application opened a TCP connection outside the machine
+  meanwhile (`connections.py`), whatever the records say.
+
+It does not see a crash that Windows handles itself, without WebView2.
 
 The profile is a new folder under target/ui_smoke/, never the one of the
 user, and the application gets a bare environment: a dump holds the one of
 its process, and a faulty build would send it. For a control, give the
 script a build older than the switch (v0.6.0): the reports leave for
-Microsoft, and its last two checks must fail.
+Microsoft, and the checks on the sending must fail.
 
 The switch is not documented by Microsoft: run this again when WebView2
 changes version. The form of the record is the one of Crashpad on Windows,
@@ -47,6 +48,7 @@ import urllib.request
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import merge_pages as base  # noqa: E402
+from connections import Watch  # noqa: E402
 
 check = base.check
 W = os.path.join(base.ROOT, "target", "ui_smoke", "crash_reports")
@@ -114,6 +116,7 @@ def main():
     env["WEBVIEW2_USER_DATA_FOLDER"] = PROFILE
     env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={base.PORT}"
     proc = subprocess.Popen([base.EXE, pdf], env=env, cwd=W)
+    watch = Watch(proc.pid)
     try:
         page = base.Page()
         time.sleep(3)
@@ -126,7 +129,10 @@ def main():
         check("each report is closed, not waiting", found and all(state == 2 for _, _, state in found), str(found))
         check("no attempt to send a report", found and all(last == 0 and n == 0 for last, n, _ in found), str(found))
         check("no answer of the server", not answers(), str(answers()))
+        watch.stop()
+        check("no connection outside the machine", not watch.outside(), str(watch.outside()))
     finally:
+        watch.stop()
         base.stop(proc)
     failed = [name for name, ok in base.RESULTS if not ok]
     print(f"{len(base.RESULTS) - len(failed)}/{len(base.RESULTS)} checks pass")
