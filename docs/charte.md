@@ -70,8 +70,8 @@ v0.6.0).
   lu le 27 décembre 2026 ; rien n'a été mesuré ici), il envoie toujours un
   minimum de données techniques, qu'aucune application ne peut couper, et,
   s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
-  bout du document affiché. Couper cet envoi : session v0.6.1-D
-  (`docs/sessions/v0.6.1-D.md`).
+  bout du document affiché. Couper cet envoi : session v0.6.1-G
+  (`docs/sessions/v0.6.1-G.md`).
 - Un script de la page pourrait ouvrir le sélecteur de fichiers du
   navigateur (`showSaveFilePicker`, `showOpenFilePicker`,
   `showDirectoryPicker`) sans passer par le côté Rust ; rien n'est lu ni
@@ -151,7 +151,7 @@ fermée qui ne voit que ce que l'hôte lui donne.
   PDF/UA au bloc D.
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
-  Avertissement : session v0.6.1-D ; validation des signatures : bloc D.
+  Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
 - Une fusion perd les calques et la structure d'accessibilité des fichiers
   ajoutés, sans le dire (`docs/backlog-ui.md`) : palier v0.7.1.
 - Écriture en PDF 2.0, chiffrement à l'écriture : blocs B et suivants.

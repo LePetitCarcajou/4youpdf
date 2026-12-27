@@ -126,7 +126,7 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 - [ ] Remplir un formulaire et l'enregistrer.
 - [ ] Écrire du texte sur une page et y poser l'image de sa signature
       (ajouté par Martin le 27 décembre 2026).
-- [ ] Être averti avant de modifier un PDF signé électroniquement (v0.6.1-D).
+- [ ] Être averti avant de modifier un PDF signé électroniquement (v0.6.1-G).
 - [x] Opérations de pages complètes depuis l'interface : fusion par plages,
       extraction, découpage, rotation, réordonnancement, suppression
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
@@ -236,7 +236,7 @@ clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est 
 backlog (vue de destination non appliquée, liste figée des seconds
 niveaux…).
 
-### v0.6.1 — Palier « modules bornés et signés » (4 sessions)
+### v0.6.1 — Palier « modules bornés et signés »
 Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
 condition du bloc C. C'est le prochain jalon. Les sessions A et B peuvent
 tourner dans le cloud.
@@ -248,11 +248,12 @@ tourner dans le cloud.
   `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
   site n'est plus suivie, la fenêtre ne télécharge rien
   (`docs/sessions/v0.6.1-C.md`). Faite.
-- Session D (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
+- Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
   qu'enregistrer un PDF signé invalide sa signature, garder les rapports
   de plantage de WebView2 sur la machine, stabiliser les tests du rendu
-  (`docs/sessions/v0.6.1-D.md`). L'audit de sécurité en cours peut ajouter
-  d'autres sessions.
+  (`docs/sessions/v0.6.1-G.md`). À lancer après la pull request #28, qui
+  coupe le réseau de WebView2. Les lettres D à F sont aux sessions issues
+  de l'audit de sécurité.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
