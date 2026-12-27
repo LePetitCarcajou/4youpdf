@@ -55,3 +55,12 @@ coordonnée avec vous.
   catalogue ni la signature n'existent encore (ADR 0003, « Limites connues »).
 
 Voir `docs/adr/0003-securite-modules.md` pour le modèle complet.
+
+## Ce que le projet ne garantit pas
+
+Le code de 4YouPDF est écrit par une IA (Claude Code) et relu par des IA,
+sous la direction du mainteneur. Aucun expert humain ne l'a relu et aucun
+audit de sécurité indépendant n'a eu lieu. Les garanties ci-dessus reposent
+sur des tests, du fuzzing et des relectures automatiques, décrits dans
+`docs/feuille-de-route.md` (§ 2). Une relecture ou un signalement venu de
+l'extérieur est bienvenu, par la voie indiquée en tête de cette page.

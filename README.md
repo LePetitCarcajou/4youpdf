@@ -25,6 +25,19 @@ any for-profit organisation.
   PDF/E, PDF/UA, PDF/VT, PAdES) with assisted correction, and native writing
   of PDF 2.0 (ISO 32000-2:2020).
 
+## How it is made
+
+The code of 4YouPDF is written by an AI (Claude Code) and reviewed by AIs,
+under the direction of the maintainer, who decides what is built and why. No
+human expert has reviewed it, and no independent security audit has taken
+place. What keeps the code to what was decided is a method, not a human
+reading: a written brief for each working session, a tester and a reviewer
+that do not see the session and judge only its result, the checks of CI on
+every pull request and fuzzing every night, and a consolidation release after
+each feature release (`docs/feuille-de-route.md`, section 2 (in French)).
+Weigh the promises of this page accordingly; like any program under the AGPL,
+4YouPDF comes without warranty.
+
 ## Install
 
 Since v0.3.4, every release attaches to the
