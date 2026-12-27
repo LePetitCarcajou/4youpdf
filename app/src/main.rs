@@ -671,10 +671,13 @@ fn open_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
     }
     // The window shows the interface and nothing else: it never goes to
     // another address, and opens no other window (ADR 0006, ADR 0007). A
-    // web link opens in the browser of the system, by `open_link` only.
+    // web link opens in the browser of the system, by `open_link` only. It
+    // downloads nothing either: `on_navigation` does not see a download,
+    // and a link with `download` would write to the disk without asking.
     window = window
         .on_navigation(allowed_navigation)
-        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_download(|_, _| false);
     window.build()?;
     Ok(())
 }

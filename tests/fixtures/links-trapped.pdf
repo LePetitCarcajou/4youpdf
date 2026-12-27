@@ -1,0 +1,45 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 400] /Resources << >> /Annots [4 0 R 5 0 R 6 0 R 7 0 R 8 0 R 9 0 R] >>
+endobj
+4 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 340 360 380] /A << /S /URI /URI (mailto:a@exemple.fr?attach=C:/Users/x/secret.txt) >> >>
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 280 360 320] /A << /S /URI /URI (mailto:a@exemple.fr?subject=x&%41ttachment=secret.txt) >> >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 220 360 260] /A << /S /URI /URI (http:///C:/Windows/System32/calc.exe) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 160 360 200] /A << /S /URI /URI (https://:443/) >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 100 360 140] /A << /S /URI /URI (mailto:a@exemple.fr?subject=Bonjour&body=A%20bient%C3%B4t) >> >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 40 360 80] /A << /S /URI /URI (https://example.org/) >> >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000249 00000 n 
+0000000394 00000 n 
+0000000544 00000 n 
+0000000677 00000 n 
+0000000787 00000 n 
+0000000941 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1056
+%%EOF
