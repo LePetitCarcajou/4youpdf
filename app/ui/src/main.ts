@@ -56,7 +56,16 @@ import {
   type Row,
 } from "./merge.js";
 import { follow, indent, type Follow } from "./navigation.js";
-import { attemptOpen, choices, NoticeBoard, type Leaving, type Notice, type NoticeKind } from "./notices.js";
+import {
+  attemptOpen,
+  choices,
+  NoticeBoard,
+  signatureReminder,
+  type Leaving,
+  type Notice,
+  type NoticeKind,
+  type Written,
+} from "./notices.js";
 import { browserShortcut, stopsHere } from "./shortcuts.js";
 import { cutPoints, describeParts, parseEvery, splitAt, splitDone, splitEvery } from "./split.js";
 import { ThumbnailLoader, rendererLabel, thumbnailSlots } from "./thumbnails.js";
@@ -1473,6 +1482,7 @@ async function save(): Promise<boolean> {
     if (info.encryption !== null) {
       notice("info", "Le fichier enregistré est en clair : la protection du fichier d'origine n'a pas été reportée.");
     }
+    remindSignature(info, "saved");
   } catch (e: unknown) {
     const error = asAppError(e);
     const message = error.kind === "other" ? error.message : "mot de passe";
@@ -1493,6 +1503,14 @@ async function save(): Promise<boolean> {
 // history or its save point: what they write is a copy of what the grid
 // shows, pages in their order, with the rotations applied so far.
 // ---------------------------------------------------------------------------
+
+/// After writing from a signed document: its signature stays behind.
+function remindSignature(info: DocumentInfo, written: Written): void {
+  const text = signatureReminder(info, written);
+  if (text !== null) {
+    notice("info", text);
+  }
+}
 
 /// Write the selected pages to a new file (Ctrl+E, the context menu of a
 /// tile). Unavailable without a selection, which is not an error: there is
@@ -1536,6 +1554,7 @@ async function extractSelection(): Promise<void> {
     if (info.encryption !== null) {
       notice("info", "Le fichier extrait est en clair : la protection du fichier d'origine n'a pas été reportée.");
     }
+    remindSignature(info, "extracted");
   } catch (e: unknown) {
     const error = asAppError(e);
     notice("error", `Extraction impossible : ${error.kind === "other" ? error.message : "mot de passe"}`);
@@ -1653,9 +1672,10 @@ function showSplitRefusal(message: string): void {
 /// nothing. A refusal stays in the banner, which stays open: the folder
 /// chosen, or the number typed, is what has to change.
 async function runSplit(): Promise<void> {
+  const info = state.info;
   const history = state.history;
   const form = splitBanner();
-  if (history === null || form === null) {
+  if (info === null || history === null || form === null) {
     return;
   }
   // What the field holds is read before the picker: an impossible number
@@ -1687,6 +1707,7 @@ async function runSplit(): Promise<void> {
     const report = await splitDocument(plan.parts, dir);
     closeSplit();
     notice("info", splitDone(report));
+    remindSignature(info, "split");
     setStatus(splitDone(report));
   } catch (e: unknown) {
     const error = asAppError(e);

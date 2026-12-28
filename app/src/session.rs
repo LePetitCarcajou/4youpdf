@@ -40,6 +40,9 @@ pub struct DocumentInfo {
     /// How the file is encrypted, in words, when it is. Saving produces a
     /// file in the clear.
     pub encryption: Option<String>,
+    /// Whether it carries an electronic signature, valid or not: no file
+    /// written from it is covered by that signature.
+    pub signed: bool,
 }
 
 /// Size and rotation of a page, for a placeholder of the right shape
@@ -99,6 +102,9 @@ pub enum SourceOutcome {
         /// How it is encrypted, in words, when it is: its pages are
         /// merged in the clear.
         encryption: Option<String>,
+        /// Whether it carries an electronic signature, which does not
+        /// cover the merged document.
+        signed: bool,
     },
     /// Protected by a password, which merging does not ask for: skipped.
     Protected,
@@ -906,6 +912,7 @@ fn merge_with(
                     pages: taken,
                     reconstructed: other.reconstructed().map(ToString::to_string),
                     encryption: other.encryption().map(|e| describe_encryption(&e)),
+                    signed: other.is_signed(),
                 };
                 docs.push(other);
                 selections.push(chosen);
@@ -962,6 +969,7 @@ pub fn describe(
         reconstructed: doc.reconstructed().map(ToString::to_string),
         relocated_startxref: doc.relocated_startxref(),
         encryption: doc.encryption().map(|e| describe_encryption(&e)),
+        signed: doc.is_signed(),
     })
 }
 
@@ -1656,12 +1664,14 @@ mod tests {
                     SourceOutcome::Merged {
                         pages: 1,
                         reconstructed: None,
-                        encryption: None
+                        encryption: None,
+                        signed: false
                     },
                     SourceOutcome::Merged {
                         pages: 1,
                         reconstructed: Some(_),
-                        encryption: None
+                        encryption: None,
+                        signed: false
                     }
                 ]
             ),
@@ -1690,6 +1700,26 @@ mod tests {
     }
 
     #[test]
+    fn a_signed_document_is_announced_opened_or_merged() {
+        for (name, signed) in [
+            ("signed.pdf", true),
+            ("signature-empty.pdf", false),
+            ("fields-loop.pdf", false),
+        ] {
+            let session = Session::open(60, &fixture(name), "").expect("open");
+            assert_eq!(session.info.signed, signed, "{name}");
+            let mut session = Session::open(61, &fixture("minimal.pdf"), "").expect("open");
+            assert!(!session.info.signed);
+            let merged = append(&mut session, &[fixture(name)]);
+            assert!(
+                matches!(outcomes(&merged)[..], [SourceOutcome::Merged { signed: s, .. }] if *s == signed),
+                "{name}: {:?}",
+                outcomes(&merged)
+            );
+        }
+    }
+
+    #[test]
     fn a_protected_or_refused_file_is_skipped_and_the_others_merged() {
         let mut session = Session::open(50, &fixture("minimal.pdf"), "").expect("open");
         let not_pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
@@ -1712,7 +1742,8 @@ mod tests {
                     SourceOutcome::Merged {
                         pages: 1,
                         reconstructed: None,
-                        encryption: Some(_)
+                        encryption: Some(_),
+                        signed: false
                     }
                 ]
             ),
