@@ -113,8 +113,9 @@ Version 0.6.1. What exists:
 - **Modules**: WebAssembly modules run in a Wasmtime sandbox, with limits on
   time, memory and output, and re-validation by the core of what they return;
   one module, merge, which `fyp run` launches. Only the document read and
-  write permissions exist, and modules are not signed (ADR 0003, "Limites
-  connues", in French).
+  write permissions exist. The host refuses a module that the key of the
+  project did not sign, checked offline, unless `--allow-unsigned`
+  (developer mode) is given.
 - **Desktop application** (`app/`, Tauri 2): open a PDF, see its pages as
   thumbnails or one at a time in full size, reorder them, rotate them, delete
   them, add pages chosen from other files, at the end or before a page,
@@ -155,10 +156,10 @@ is often called `python3`):
 cargo build --workspace
 cargo test --workspace
 cargo run -p fyp-cli -- info tests/fixtures/minimal.pdf
-cargo run -p fyp-cli -- modules plugins --trusted
+cargo run -p fyp-cli -- modules plugins
 python tools/build_modules.py      # modules of plugins/ -> plugins/<name>/module.wasm
 cargo run --release --manifest-path tools/bench_host/Cargo.toml -- hog 8   # loader measurements (ADR 0003, "Limites connues", in French); without an argument: the list of commands
-cargo run -p fyp-cli -- run merge tests/fixtures/minimal.pdf tests/fixtures/objstm.pdf -o fusion.pdf
+cargo run -p fyp-cli -- run merge tests/fixtures/minimal.pdf tests/fixtures/objstm.pdf -o fusion.pdf --allow-unsigned   # the module you just built is not signed
 python tools/fetch_ui_tools.py
 python tools/fetch_pdfium.py
 python tools/build_ui.py

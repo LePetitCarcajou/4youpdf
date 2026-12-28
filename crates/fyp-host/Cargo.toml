@@ -3,7 +3,7 @@ name = "fyp-host"
 description = "Loads 4YouPDF modules, enforces permissions and resource limits"
 # Not the version of the workspace: the host is versioned with the contract
 # of the modules (CLAUDE.md, ADR 0003).
-version = "0.4.0"
+version = "0.5.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -14,6 +14,9 @@ authors.workspace = true
 fyp-core = { workspace = true }
 fyp-plugin-api = { workspace = true }
 thiserror = { workspace = true }
+# The signature of a module (`signature.rs`, ADR 0003). Verifies only: it
+# cannot sign. No dependency of its own.
+minisign-verify = "0.3.2"
 # The walk before compilation (`shape.rs`). Exactly the version Wasmtime
 # uses, so that both read a module the same way: `Cargo.lock` must hold one
 # 0.254, and both move together.

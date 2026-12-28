@@ -139,6 +139,11 @@ impl Sampler {
     }
 }
 
+/// The modules measured here are not signed: a host in developer mode.
+fn developer_host() -> Result<Host, HostError> {
+    Host::new().map(Host::accept_unsigned)
+}
+
 /// A module's manifest: one action `run`, both document permissions.
 fn manifest(limits: &str) -> Manifest {
     Manifest::from_toml(&format!(
@@ -168,13 +173,13 @@ min_inputs = 0
 
 fn stack(n: usize, a: &str, b: &str) {
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-    let (found, errors) = discover(&plugins, false);
+    let (found, errors) = discover(&plugins);
     assert!(errors.is_empty(), "{errors:?}");
     let merge = found
         .iter()
         .find(|m| m.manifest.id == "org.fouryoupdf.merge")
         .expect("plugins/merge discovered");
-    let module = Host::new()
+    let module = developer_host()
         .and_then(|host| host.load(merge))
         .unwrap_or_else(|e| panic!("{e}\n(python tools/build_modules.py builds module.wasm)"));
     let a = std::fs::read(a).expect("first document");
@@ -220,7 +225,7 @@ fn hog(n: usize) {
         (drop (memory.grow (i32.const 8191)))
         (memory.fill (i32.const 0) (i32.const 1) (i32.const 536870912))
         (loop $spin (br $spin))))"#;
-    let module = Host::new()
+    let module = developer_host()
         .and_then(|host| {
             host.load_bytes(
                 manifest("timeout_ms = 3000\nmemory_mib = 512\nmax_output_mib = 2048"),
@@ -298,7 +303,7 @@ fn output(mib: usize) {
         ((pages * 65536) >> 20) + 1,
         mib + 1
     );
-    let module = Host::new()
+    let module = developer_host()
         .and_then(|host| {
             host.load_bytes(manifest(&limits), &wat::parse_str(&wat).expect("valid WAT"))
         })
@@ -545,7 +550,7 @@ fn compile(variant: &str) -> bool {
         wasm.len() as f64 / f64::from(1 << 20)
     );
     drop(bodies);
-    let host = Host::new().unwrap_or_else(|e| panic!("{e}"));
+    let host = developer_host().unwrap_or_else(|e| panic!("{e}"));
     let limits = manifest("timeout_ms = 1000\nmemory_mib = 16\nmax_output_mib = 1");
     let sampler = Sampler::start();
     let started = Instant::now();

@@ -20,7 +20,7 @@ use fyp_core::navigation::{self, Rect, Target};
 use fyp_core::ops;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_core::xref::SectionKind;
-use fyp_host::{HostError, ParamValue};
+use fyp_host::{HostError, ParamValue, SignatureProblem};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -150,6 +150,10 @@ enum Cmd {
         /// Module to use when several declare the action, e.g. `org.fouryoupdf.merge`
         #[arg(long)]
         module: Option<String>,
+        /// Developer mode: also run a module that the 4YouPDF project did
+        /// not sign. Only for a module you wrote or built yourself
+        #[arg(long)]
+        allow_unsigned: bool,
         /// Password of the encrypted inputs: the host deciphers them and
         /// the module never sees it (the output is in the clear)
         #[arg(long, default_value = "")]
@@ -159,14 +163,12 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
-    /// List modules found in a directory and why some are refused
+    /// List modules found in a directory, whether the 4YouPDF project signed
+    /// them, and why some are refused
     Modules {
         /// Directory containing one sub-directory per module
         #[arg(default_value = "plugins")]
         dir: PathBuf,
-        /// Treat modules as trusted (in-repo). Never use for downloaded modules.
-        #[arg(long)]
-        trusted: bool,
     },
 }
 
@@ -657,22 +659,67 @@ fn explain(e: &HostError) -> String {
         HostError::DuplicateId { id, .. } => format!(
             "tant que plusieurs dossiers déclarent `{id}`, aucun n'est chargé : retirer les copies en trop, ou changer l'`id` de leur manifest.toml"
         ),
+        HostError::Unsigned { problem, .. } => format!(
+            "{}. Rien n'a été exécuté. Pour un module écrit ou construit soi-même, l'option --allow-unsigned (mode développeur) le lance quand même",
+            describe_signature(*problem)
+        ),
         _ => return e.to_string(),
     };
     format!("{e}\n({hint})")
 }
 
+/// Why a module does not count as signed, as the user reads it.
+fn describe_signature(problem: SignatureProblem) -> &'static str {
+    match problem {
+        SignatureProblem::Missing => {
+            "ce module n'est pas signé par le projet 4YouPDF : rien ne dit qui l'a fait"
+        }
+        SignatureProblem::Malformed => "le fichier de signature de ce module est illisible",
+        SignatureProblem::NoProjectKey => {
+            "ce module porte une signature, mais cette version de fyp ne contient pas encore la clé du projet et ne peut pas la vérifier"
+        }
+        SignatureProblem::OtherKey => {
+            "ce module est signé par une autre clé que celle du projet 4YouPDF"
+        }
+        SignatureProblem::Mismatch => {
+            "la signature de ce module ne correspond pas à ses fichiers : ils ont été modifiés après la signature, ou elle est fausse"
+        }
+    }
+}
+
+/// The signature column of `fyp modules`.
+fn signature_state(module: &fyp_host::DiscoveredModule) -> String {
+    match module.check_signature() {
+        Ok(()) => "signé par le projet".into(),
+        Err(HostError::Unsigned { problem, .. }) => match problem {
+            SignatureProblem::Missing => "non signé".into(),
+            SignatureProblem::Malformed => "signature illisible".into(),
+            SignatureProblem::NoProjectKey => "signature non vérifiable".into(),
+            SignatureProblem::OtherKey => "signé par une autre clé".into(),
+            SignatureProblem::Mismatch => "signature fausse".into(),
+        },
+        Err(HostError::Io { path, .. }) => {
+            let file = path.file_name().unwrap_or_default().to_string_lossy();
+            format!("{file} illisible")
+        }
+        Err(_) => "refusé au chargement".into(),
+    }
+}
+
 /// `fyp run`: find the module declaring `action`, hand it the inputs in
-/// its sandbox, return the re-validated result.
+/// its sandbox, return the re-validated result. `allow_unsigned` is the
+/// developer mode: it says at each run what it lets through.
+#[allow(clippy::too_many_arguments)]
 fn run_action(
     action: &str,
     inputs: &[PathBuf],
     params: &[String],
     modules: &Path,
     module: Option<&str>,
+    allow_unsigned: bool,
     password: &str,
 ) -> anyhow::Result<Vec<u8>> {
-    let (found, refused) = fyp_host::discover(modules, false);
+    let (found, refused) = fyp_host::discover(modules);
     let candidates: Vec<&fyp_host::DiscoveredModule> = found
         .iter()
         .filter(|m| module.is_none_or(|id| m.manifest.id == id))
@@ -737,13 +784,27 @@ fn run_action(
         }
     }
 
-    let host = fyp_host::Host::new().map_err(|e| anyhow::anyhow!("{e}"))?;
+    let mut host = fyp_host::Host::new().map_err(|e| anyhow::anyhow!("{e}"))?;
+    if allow_unsigned {
+        host = host.accept_unsigned();
+    }
     let loaded = host.load(chosen).map_err(|e| match e {
-        HostError::Io { .. } => anyhow::anyhow!(
+        HostError::Io { ref path, .. } if path.ends_with(fyp_host::MODULE_FILE) => anyhow::anyhow!(
             "{e}\n(les modules du dépôt se construisent avec : python tools/build_modules.py)"
         ),
         e => anyhow::anyhow!("{}", explain(&e)),
     })?;
+    if let Some(problem) = loaded.signature_problem() {
+        eprintln!(
+            "ATTENTION    mode développeur : {}. Il se présente comme « {} », ce que rien ne prouve",
+            describe_signature(problem),
+            chosen.manifest.id
+        );
+    } else if allow_unsigned {
+        eprintln!(
+            "mode développeur : ce module est signé par le projet, --allow-unsigned est inutile"
+        );
+    }
     let permissions: Vec<String> = chosen
         .manifest
         .permissions
@@ -1174,6 +1235,7 @@ fn main() -> anyhow::Result<()> {
             params,
             modules,
             module,
+            allow_unsigned,
             password,
             force,
         } => {
@@ -1184,12 +1246,13 @@ fn main() -> anyhow::Result<()> {
                 &params,
                 &modules,
                 module.as_deref(),
+                allow_unsigned,
                 &password,
             )?;
             write_result(&output, &document, force)?;
         }
-        Cmd::Modules { dir, trusted } => {
-            let (found, errors) = fyp_host::discover(&dir, trusted);
+        Cmd::Modules { dir } => {
+            let (found, errors) = fyp_host::discover(&dir);
             for m in &found {
                 let perms: Vec<String> = m
                     .manifest
@@ -1198,10 +1261,10 @@ fn main() -> anyhow::Result<()> {
                     .map(|p| format!("{p:?}"))
                     .collect();
                 println!(
-                    "{:<24} {:<12} {:<8} {:?} [{}]",
+                    "{:<24} {:<12} {:<24} {:?} [{}]",
                     m.manifest.id,
                     m.manifest.version,
-                    if m.trusted { "trusted" } else { "sandbox" },
+                    signature_state(m),
                     m.manifest.runtime,
                     perms.join(", ")
                 );
@@ -1210,7 +1273,7 @@ fn main() -> anyhow::Result<()> {
                 eprintln!("refusé: {}", explain(e));
             }
             println!(
-                "{} module(s) accepté(s), {} refusé(s)",
+                "{} module(s) trouvé(s), {} refusé(s)",
                 found.len(),
                 errors.len()
             );
@@ -1467,7 +1530,26 @@ mod tests {
     /// `tests/run.rs` goes through the binary for the other two.
     #[test]
     fn host_refusals_say_what_is_wrong_and_what_to_change() {
-        let cases: [(HostError, &[&str]); 4] = [
+        let cases: [(HostError, &[&str]); 6] = [
+            (
+                HostError::Unsigned {
+                    module: "org.example.stranger".into(),
+                    problem: SignatureProblem::OtherKey,
+                },
+                &[
+                    "org.example.stranger",
+                    "une autre clé que celle du projet",
+                    "Rien n'a été exécuté",
+                    "--allow-unsigned",
+                ],
+            ),
+            (
+                HostError::Unsigned {
+                    module: "org.example.altered".into(),
+                    problem: SignatureProblem::Mismatch,
+                },
+                &["org.example.altered", "modifiés après la signature"],
+            ),
             (
                 HostError::LimitAboveCeiling {
                     module: "org.example.greedy".into(),

@@ -25,6 +25,7 @@ use std::fmt;
 use std::fs::File;
 use std::io::Read;
 use std::panic::{self, AssertUnwindSafe};
+use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
@@ -33,15 +34,17 @@ use std::time::{Duration, Instant};
 use fyp_core::document::Document;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_plugin_api::exchange::{self, ParamValue, Response};
-use fyp_plugin_api::{Action, Limits, Manifest, Permission, Runtime};
+use fyp_plugin_api::{Action, Limits, Manifest, ManifestError, Permission, Runtime};
+use minisign_verify::PublicKey;
 use wasmtime::{
     Config, Engine, ExternType, InstancePre, Module, OptLevel, Store, Trap, UpdateDeadline,
     WasmFeatures,
 };
 
 use crate::budget::{Held, Shared};
+use crate::signature::{self, SignatureProblem, MAX_SIGNATURE_BYTES, SIGNATURE_FILE};
 use crate::wasi::{self, Sandbox, Stop};
-use crate::{inert, shape, DiscoveredModule, HostError};
+use crate::{inert, read_manifest, shape, DiscoveredModule, HostError};
 
 /// File holding a module's code, next to its `manifest.toml`.
 pub const MODULE_FILE: &str = "module.wasm";
@@ -112,10 +115,15 @@ impl Default for HostLimits {
 
 /// The WebAssembly engine, shared by the modules of a session, with the
 /// run slots and memory budget of [`HostLimits`]. Clones share them.
+///
+/// A host only loads modules signed by the key of the project, until
+/// [`Host::accept_unsigned`] says otherwise.
 #[derive(Clone)]
 pub struct Host {
     engine: Engine,
     limits: HostLimits,
+    key: Option<PublicKey>,
+    accept_unsigned: bool,
     shared: Arc<Shared>,
 }
 
@@ -123,6 +131,7 @@ impl fmt::Debug for Host {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Host")
             .field("limits", &self.limits)
+            .field("accept_unsigned", &self.accept_unsigned)
             .finish_non_exhaustive()
     }
 }
@@ -173,7 +182,28 @@ impl Host {
             engine,
             shared: Shared::new(limits.max_concurrent_runs, budget),
             limits,
+            key: signature::project_key(),
+            accept_unsigned: false,
         })
+    }
+
+    /// The developer mode: this host also loads modules that the key of the
+    /// project did not sign, whatever identifier they give themselves. The
+    /// user must have asked for it, and be told at each run
+    /// ([`LoadedModule::signature_problem`]). The sandbox, its permissions
+    /// and its limits stay the same.
+    #[must_use]
+    pub fn accept_unsigned(mut self) -> Host {
+        self.accept_unsigned = true;
+        self
+    }
+
+    /// This host with the published test key in place of the project's.
+    /// Only the unit tests of this crate can do that.
+    #[cfg(test)]
+    fn trusting(mut self, key: PublicKey) -> Host {
+        self.key = Some(key);
+        self
     }
 
     /// What this host allows.
@@ -187,28 +217,41 @@ impl Host {
         &self.engine
     }
 
-    /// Compile the `module.wasm` of a discovered module.
+    /// Check who signed a discovered module, then compile its
+    /// `module.wasm`. The files are read once, here: what is checked is what
+    /// is compiled, and a manifest that is no longer the one discovered is
+    /// refused.
     pub fn load(&self, module: &DiscoveredModule) -> Result<LoadedModule, HostError> {
-        let path = module.dir.join(MODULE_FILE);
-        let io = |source| HostError::Io {
-            path: path.clone(),
-            source,
-        };
-        let mut wasm = Vec::new();
-        File::open(&path)
-            .map_err(io)?
-            .take(MAX_MODULE_BYTES + 1)
-            .read_to_end(&mut wasm)
-            .map_err(io)?;
-        self.load_bytes(module.manifest.clone(), &wasm)
+        let files = Files::read(module)?;
+        let signature = files.verify(self.key.as_ref());
+        self.load_checked(module.manifest.clone(), &files.wasm, signature.err())
     }
 
-    /// Check `manifest`, compile `wasm` and link it. Refused here, before
-    /// any of its code runs: a manifest that does not validate, a native
-    /// runtime, a permission the host cannot grant yet, code that is not a
-    /// WASI command (see [`HostError::BadModule`]), code whose shape could
-    /// cost too much to compile ([`HostError::ModuleTooComplex`]).
+    /// Check `manifest`, compile `wasm` and link it, without files. Nothing
+    /// signs such a module: only a host in developer mode
+    /// ([`Host::accept_unsigned`]) loads it.
     pub fn load_bytes(&self, manifest: Manifest, wasm: &[u8]) -> Result<LoadedModule, HostError> {
+        self.load_checked(manifest, wasm, Some(SignatureProblem::Missing))
+    }
+
+    /// Every load ends here. Refused, before any of the code runs: a module
+    /// the project did not sign, out of the developer mode; a manifest that
+    /// does not validate, a native runtime, a permission the host cannot
+    /// grant yet, code that is not a WASI command (see
+    /// [`HostError::BadModule`]), code whose shape could cost too much to
+    /// compile ([`HostError::ModuleTooComplex`]).
+    fn load_checked(
+        &self,
+        manifest: Manifest,
+        wasm: &[u8],
+        signature_problem: Option<SignatureProblem>,
+    ) -> Result<LoadedModule, HostError> {
+        if let (Some(problem), false) = (signature_problem, self.accept_unsigned) {
+            return Err(HostError::Unsigned {
+                module: inert::lines(&manifest.id, inert::MAX_MESSAGE),
+                problem,
+            });
+        }
         manifest
             .validate(false)
             .and_then(|()| inert::check_manifest(&manifest))
@@ -263,10 +306,7 @@ impl Host {
             }
         }
         if u64::try_from(wasm.len()).map_or(true, |n| n > MAX_MODULE_BYTES) {
-            return Err(refuse(format!(
-                "{MODULE_FILE} is larger than the {} MiB the host compiles",
-                MAX_MODULE_BYTES / MIB
-            )));
+            return Err(too_large(&manifest.id));
         }
         shape::check(wasm, ALLOWED_PROPOSALS).map_err(|refusal| match refusal {
             shape::Refusal::Invalid(e) => refuse(format!("not a valid WebAssembly module: {e:#}")),
@@ -291,6 +331,7 @@ impl Host {
             .map_err(|e| refuse(format!("{e:#}")))?;
         Ok(LoadedModule {
             manifest,
+            signature_problem,
             engine: self.engine.clone(),
             pre,
             shared: Arc::clone(&self.shared),
@@ -299,9 +340,102 @@ impl Host {
     }
 }
 
+/// The files of a module, read once and bounded.
+struct Files {
+    manifest: String,
+    wasm: Vec<u8>,
+    signature: Option<Vec<u8>>,
+}
+
+impl Files {
+    fn read(module: &DiscoveredModule) -> Result<Files, HostError> {
+        let manifest_path = module.dir.join("manifest.toml");
+        let manifest = read_manifest(&manifest_path)?;
+        if Manifest::from_toml(&manifest).as_ref() != Ok(&module.manifest) {
+            return Err(HostError::Manifest {
+                path: manifest_path,
+                source: ManifestError::Invalid("changed since the module was discovered".into()),
+            });
+        }
+        let wasm = read_up_to(&module.dir.join(MODULE_FILE), MAX_MODULE_BYTES)?;
+        if u64::try_from(wasm.len()).map_or(true, |n| n > MAX_MODULE_BYTES) {
+            return Err(too_large(&module.manifest.id));
+        }
+        // Something is there, but no signature the host can read (a
+        // directory, a file too large, no right to read it): empty, it does
+        // not decode as one either.
+        let path = module.dir.join(SIGNATURE_FILE);
+        let signature = match std::fs::metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Ok(found) if found.len() <= MAX_SIGNATURE_BYTES => {
+                Some(read_up_to(&path, MAX_SIGNATURE_BYTES).unwrap_or_default())
+            }
+            _ => Some(Vec::new()),
+        };
+        Ok(Files {
+            manifest,
+            wasm,
+            signature,
+        })
+    }
+
+    fn verify(&self, key: Option<&PublicKey>) -> Result<(), SignatureProblem> {
+        signature::verify(
+            key,
+            self.manifest.as_bytes(),
+            &self.wasm,
+            self.signature.as_deref(),
+        )
+    }
+}
+
+/// The content of `path`, cut one byte past `limit`. Refused if it is not a
+/// file: opening a named pipe would wait for a writer that never comes.
+fn read_up_to(path: &Path, limit: u64) -> Result<Vec<u8>, HostError> {
+    let io = |source| HostError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    if !std::fs::metadata(path).map_err(io)?.is_file() {
+        return Err(io(std::io::Error::other("not a regular file")));
+    }
+    let mut bytes = Vec::new();
+    File::open(path)
+        .map_err(io)?
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(io)?;
+    Ok(bytes)
+}
+
+fn too_large(module: &str) -> HostError {
+    HostError::BadModule {
+        module: module.to_string(),
+        message: format!(
+            "{MODULE_FILE} is larger than the {} MiB the host compiles",
+            MAX_MODULE_BYTES / MIB
+        ),
+    }
+}
+
+impl DiscoveredModule {
+    /// Whether the key of the project signed this module, to show it in a
+    /// list: [`HostError::Unsigned`] when it did not. [`Host::load`] checks
+    /// again, on the files as they are then.
+    pub fn check_signature(&self) -> Result<(), HostError> {
+        Files::read(self)?
+            .verify(signature::project_key().as_ref())
+            .map_err(|problem| HostError::Unsigned {
+                module: self.manifest.id.clone(),
+                problem,
+            })
+    }
+}
+
 /// A module ready to run: manifest checked, code compiled and linked.
 pub struct LoadedModule {
     manifest: Manifest,
+    signature_problem: Option<SignatureProblem>,
     engine: Engine,
     pre: InstancePre<Sandbox>,
     shared: Arc<Shared>,
@@ -363,6 +497,12 @@ impl LoadedModule {
     /// The module's manifest.
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Why this module does not count as signed by the project, when a host
+    /// in developer mode loaded it all the same. `None`: it is signed.
+    pub fn signature_problem(&self) -> Option<SignatureProblem> {
+        self.signature_problem
     }
 
     /// Run `action` on `documents` with `params`. Everything the manifest
@@ -786,6 +926,132 @@ mod tests {
         assert!(compiled.unwrap().is_ok());
     }
 
+    /// A copy of a signed fixture, in a directory of its own.
+    fn signed_copy(name: &str, to: &str) -> DiscoveredModule {
+        let dir = std::env::temp_dir().join(format!("fyp-host-{to}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for file in ["manifest.toml", MODULE_FILE, SIGNATURE_FILE] {
+            let from = signature::tests::fixtures().join(name).join(file);
+            std::fs::copy(from, dir.join(file)).unwrap();
+        }
+        let manifest = std::fs::read_to_string(dir.join("manifest.toml")).unwrap();
+        DiscoveredModule {
+            manifest: Manifest::from_toml(&manifest).unwrap(),
+            dir,
+        }
+    }
+
+    fn problem(result: Result<LoadedModule, HostError>) -> SignatureProblem {
+        match result {
+            Err(HostError::Unsigned { problem, .. }) => problem,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_module_signed_by_the_trusted_key_loads_and_no_other() {
+        let host = Host::new().unwrap().trusting(signature::tests::test_key());
+        let module = signed_copy("merge", "signed");
+        let loaded = host.load(&module).unwrap();
+        assert_eq!(loaded.signature_problem(), None);
+        assert_eq!(loaded.manifest().id, "org.fouryoupdf.merge");
+        // Its fixture answers with a message, which shows that it ran.
+        let result = loaded.run("merge", &BTreeMap::new(), &[b"%PDF-", b"%PDF-"]);
+        assert!(
+            matches!(&result, Err(HostError::ModuleFailed { message, .. }) if message == "signed fixture"),
+            "{result:?}"
+        );
+
+        // A permission added to the manifest, seen as such at discovery.
+        let path = module.dir.join("manifest.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let widened = text.replace("memory_mib = 512", "memory_mib = 1024");
+        assert!(widened != text);
+        std::fs::write(&path, &widened).unwrap();
+        let changed = DiscoveredModule {
+            dir: module.dir.clone(),
+            manifest: Manifest::from_toml(&widened).unwrap(),
+        };
+        assert_eq!(problem(host.load(&changed)), SignatureProblem::Mismatch);
+        // The developer mode still loads it, and says why it should not.
+        let loaded = host.clone().accept_unsigned().load(&changed).unwrap();
+        assert_eq!(loaded.signature_problem(), Some(SignatureProblem::Mismatch));
+        std::fs::write(&path, &text).unwrap();
+
+        // The code of another module.
+        let wasm = module.dir.join(MODULE_FILE);
+        let code = std::fs::read(&wasm).unwrap();
+        std::fs::write(&wasm, wat::parse_str(HOLDING).unwrap()).unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::Mismatch);
+        std::fs::write(&wasm, code).unwrap();
+        assert!(host.load(&module).is_ok());
+
+        // A signature too large to be one, a directory, none.
+        let signature = module.dir.join(SIGNATURE_FILE);
+        let mut padded = std::fs::read(&signature).unwrap();
+        padded.resize(usize::try_from(MAX_SIGNATURE_BYTES).unwrap() + 1, b'\n');
+        std::fs::write(&signature, &padded).unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::Malformed);
+        std::fs::remove_file(&signature).unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::Missing);
+        std::fs::create_dir(&signature).unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::Malformed);
+        std::fs::remove_dir_all(&module.dir).unwrap();
+    }
+
+    /// A link to itself: neither absent nor readable, whoever runs the test.
+    #[cfg(unix)]
+    #[test]
+    fn an_unreachable_signature_is_malformed_not_an_io_error() {
+        let host = Host::new().unwrap().trusting(signature::tests::test_key());
+        let module = signed_copy("merge", "unreachable");
+        let signature = module.dir.join(SIGNATURE_FILE);
+        std::fs::remove_file(&signature).unwrap();
+        std::os::unix::fs::symlink(SIGNATURE_FILE, &signature).unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::Malformed);
+        assert!(host.accept_unsigned().load(&module).is_ok());
+        std::fs::remove_dir_all(&module.dir).unwrap();
+    }
+
+    #[test]
+    fn a_module_signed_by_another_key_is_refused() {
+        let host = Host::new().unwrap().trusting(signature::tests::test_key());
+        let module = signed_copy("merge", "other-key");
+        std::fs::copy(
+            signature::tests::fixtures().join("merge-by-other-key.minisig"),
+            module.dir.join(SIGNATURE_FILE),
+        )
+        .unwrap();
+        assert_eq!(problem(host.load(&module)), SignatureProblem::OtherKey);
+        // The host as the product builds it does not know the test key.
+        std::fs::remove_dir_all(&module.dir).unwrap();
+        let module = signed_copy("merge", "test-key");
+        let refused = problem(Host::new().unwrap().load(&module));
+        assert_eq!(refused, SignatureProblem::OtherKey);
+        std::fs::remove_dir_all(&module.dir).unwrap();
+    }
+
+    /// The real merge module, built and then signed with the test key by
+    /// `tools/sign_modules.py`, as CI does. Elsewhere `plugins/merge` may
+    /// be unsigned, or signed with the project's key: skipped.
+    #[test]
+    fn the_merge_module_signed_by_the_tool_loads() {
+        if std::env::var_os("FYP_REQUIRE_TEST_SIGNATURES").is_none() {
+            eprintln!("FYP_REQUIRE_TEST_SIGNATURES not set: skipped");
+            return;
+        }
+        let plugins = concat!(env!("CARGO_MANIFEST_DIR"), "/../../plugins");
+        let (found, errors) = crate::discover(Path::new(plugins));
+        assert!(errors.is_empty(), "{errors:?}");
+        let merge = found
+            .iter()
+            .find(|m| m.manifest.id == "org.fouryoupdf.merge")
+            .unwrap();
+        let host = Host::new().unwrap().trusting(signature::tests::test_key());
+        assert_eq!(host.load(merge).unwrap().signature_problem(), None);
+    }
+
     const PAGE: usize = 65536;
 
     /// Grows to 641 pages (about 40 MiB), then spins until its time limit.
@@ -897,7 +1163,8 @@ min_inputs = 0
             max_concurrent_runs: 4,
             ..HostLimits::default()
         })
-        .unwrap();
+        .unwrap()
+        .accept_unsigned();
         let growing = module(&host.clone(), 60_000, GROWING);
         let grown = 641 * PAGE;
 

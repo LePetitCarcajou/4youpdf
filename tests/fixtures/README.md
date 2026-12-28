@@ -205,3 +205,24 @@ cargo test -p fyp-core --test fixtures_gen -- --ignored
 ```
 
 À ajouter au fil du développement : `/Length` indirect, LZWDecode.
+
+`signed-modules/` — des modules signés, pour les tests de `fyp-host` :
+
+- `throwaway-test-key.key` et `.pub` : une **clé de test jetable**, sans mot
+  de passe, publiée exprès. Elle ne protège rien et le logiciel ne
+  l'accepte pas : seuls les tests unitaires de `fyp-host` lui font
+  confiance. Ce n'est pas la clé du projet, dont la moitié secrète n'est
+  jamais dans le dépôt.
+- `merge/` : le manifeste de `plugins/merge` avec un code minuscule qui
+  répond « signed fixture » ; `second/` : le même sous un autre identifiant.
+  Tous deux signés par la clé de test.
+- `merge-by-other-key.minisig` : `merge/` signé par une autre clé, détruite
+  depuis. `merge-legacy.minisig` : `merge/` signé par la clé de test dans
+  l'ancien format de minisign, sans préhachage (`minisign -S -l`).
+
+Pour les refaire (minisign installé) :
+
+```
+cargo test -p fyp-host --test sandbox -- --ignored write_signed_module_fixtures
+python tools/sign_modules.py --secret-key tests/fixtures/signed-modules/throwaway-test-key.key tests/fixtures/signed-modules/merge tests/fixtures/signed-modules/second
+```

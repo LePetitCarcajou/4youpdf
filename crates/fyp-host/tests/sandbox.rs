@@ -14,7 +14,9 @@ use std::time::{Duration, Instant};
 use fyp_core::document::Document;
 use fyp_core::object::ObjRef;
 use fyp_core::ops;
-use fyp_host::{discover, Host, HostError, HostLimits, LoadedModule, ParamValue, RunOutput};
+use fyp_host::{
+    discover, Host, HostError, HostLimits, LoadedModule, ParamValue, RunOutput, SignatureProblem,
+};
 use fyp_plugin_api::exchange::Response;
 use fyp_plugin_api::Manifest;
 
@@ -25,6 +27,11 @@ fn root() -> PathBuf {
 fn fixture(name: &str) -> Vec<u8> {
     let path = root().join("tests/fixtures").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+}
+
+/// The modules written here are not signed: a host in developer mode.
+fn developer_host() -> Host {
+    Host::new().unwrap().accept_unsigned()
 }
 
 const DOCUMENTS: &str = r#"{ kind = "read_document" }, { kind = "write_document" }"#;
@@ -70,7 +77,7 @@ fn default_manifest() -> Manifest {
 
 fn load(manifest: Manifest, wat: &str) -> Result<LoadedModule, HostError> {
     let wasm = wat::parse_str(wat).unwrap_or_else(|e| panic!("{e}\n{wat}"));
-    Host::new().unwrap().load_bytes(manifest, &wasm)
+    developer_host().load_bytes(manifest, &wasm)
 }
 
 fn run(module: &LoadedModule, documents: &[&[u8]]) -> Result<RunOutput, HostError> {
@@ -210,7 +217,7 @@ fn a_module_writing_past_its_output_limit_is_stopped() {
 fn host_with(change: impl FnOnce(&mut HostLimits)) -> Host {
     let mut limits = HostLimits::default();
     change(&mut limits);
-    Host::with_limits(limits).unwrap()
+    Host::with_limits(limits).unwrap().accept_unsigned()
 }
 
 const IDLE: &str = r#"(module (memory (export "memory") 1) (func (export "_start")))"#;
@@ -225,7 +232,7 @@ fn limits_above_the_host_ceilings_are_refused_at_load() {
         "",
     );
     assert!(matches!(
-        Host::new().unwrap().load_bytes(endless, &idle),
+        developer_host().load_bytes(endless, &idle),
         Err(HostError::LimitAboveCeiling {
             limit: "timeout_ms",
             ..
@@ -258,7 +265,7 @@ fn limits_above_the_host_ceilings_are_refused_at_load() {
     let merge =
         Manifest::from_toml(&std::fs::read_to_string(root_path_of_merge_manifest()).unwrap())
             .unwrap();
-    assert!(Host::new().unwrap().load_bytes(merge, &idle).is_ok());
+    assert!(developer_host().load_bytes(merge, &idle).is_ok());
 }
 
 // The budget shared by two modules running at once is tested in
@@ -745,14 +752,12 @@ fn malformed_modules_are_refused_at_load() {
             // The text parser may refuse what the runtime would: fine.
             Err(_) => continue,
         };
-        let err = Host::new()
-            .unwrap()
+        let err = developer_host()
             .load_bytes(default_manifest(), &wasm)
             .unwrap_err();
         assert!(matches!(err, HostError::BadModule { .. }), "{why}: {err}");
     }
-    let err = Host::new()
-        .unwrap()
+    let err = developer_host()
         .load_bytes(default_manifest(), b"%PDF-1.7 is not WebAssembly")
         .unwrap_err();
     assert!(matches!(err, HostError::BadModule { .. }), "{err}");
@@ -874,8 +879,7 @@ fn modules_using_a_disabled_proposal_are_refused_at_load() {
     ];
     for (why, wat) in refused {
         let wasm = wat::parse_str(&wat).unwrap_or_else(|e| panic!("{why}: {e}\n{wat}"));
-        let err = Host::new()
-            .unwrap()
+        let err = developer_host()
             .load_bytes(default_manifest(), &wasm)
             .map(|_| ())
             .unwrap_err();
@@ -907,7 +911,7 @@ fn known_gap_an_explicit_final_subtype_without_supertype_loads() {
     let mut explicit = plain[..at].to_vec();
     explicit.extend_from_slice(&[0x01, 0x06, 0x01, 0x4F, 0x00, 0x60, 0x00, 0x00]);
     explicit.extend_from_slice(&plain[at + type_section.len()..]);
-    let host = Host::new().unwrap();
+    let host = developer_host();
     assert!(host.load_bytes(default_manifest(), &plain).is_ok());
     assert!(host.load_bytes(default_manifest(), &explicit).is_ok());
 }
@@ -1113,34 +1117,129 @@ fn install(root: &Path, name: &str, manifest: &str, message: &str) {
     .unwrap();
 }
 
+/// Writes the code of `tests/fixtures/signed-modules/`, whose README says
+/// how to sign it again: a change here voids the signatures.
 #[test]
-fn known_gap_an_impostor_of_a_repository_module_is_not_told_apart() {
-    // ADR 0003, « Limites connues »: modules are not signed yet. A module
-    // reusing the merge module's identifier and manifest is discovered,
-    // loaded and run like the real one; only its code differs. When
-    // signatures exist, this test must fail and be turned around.
+#[ignore = "writes fixtures"]
+fn write_signed_module_fixtures() {
+    let fixtures = root().join("tests/fixtures/signed-modules");
+    for (name, message) in [("merge", "signed fixture"), ("second", "second fixture")] {
+        let path = fixtures.join(name).join("manifest.toml");
+        let manifest = std::fs::read_to_string(path).unwrap();
+        install(&fixtures, name, &manifest, message);
+    }
+}
+
+#[test]
+fn an_impostor_of_a_repository_module_is_refused() {
+    // A module reusing the merge module's identifier and manifest: only its
+    // code differs, and nobody signed it.
     let root = scratch_dir("impostor");
     let merge_manifest = std::fs::read_to_string(root_path_of_merge_manifest()).unwrap();
     install(&root, "impostor", &merge_manifest, "impostor answering");
-    let one = fixture("minimal.pdf");
-    for trusted in [false, true] {
-        let (found, errors) = discover(&root, trusted);
+    let load = |host: Host| {
+        let (found, errors) = discover(&root);
         assert!(errors.is_empty(), "{errors:?}");
         let [impostor] = found.as_slice() else {
             panic!("{found:?}")
         };
         assert_eq!(impostor.manifest.id, "org.fouryoupdf.merge");
-        // `trusted` is the caller's word for the directory, not a check.
-        assert_eq!(impostor.trusted, trusted);
-        let module = Host::new().unwrap().load(impostor).unwrap();
-        let err = module
-            .run("merge", &BTreeMap::new(), &[&one, &one])
-            .unwrap_err();
+        host.load(impostor)
+    };
+    let missing = |result: Result<LoadedModule, HostError>| {
         assert!(
-            matches!(&err, HostError::ModuleFailed { message, .. } if message == "impostor answering"),
-            "{err}"
+            matches!(&result, Err(HostError::Unsigned { module, problem: SignatureProblem::Missing })
+                if module == "org.fouryoupdf.merge"),
+            "{result:?}"
         );
+    };
+    missing(load(Host::new().unwrap()));
+    missing(load(Host::with_limits(HostLimits::default()).unwrap()));
+    // Code that comes without files has no signature to check.
+    let wasm = std::fs::read(root.join("impostor").join(fyp_host::MODULE_FILE)).unwrap();
+    let manifest = Manifest::from_toml(&merge_manifest).unwrap();
+    missing(Host::new().unwrap().load_bytes(manifest, &wasm));
+
+    // The published test key signs for the tests of the host only.
+    let signed = self::root().join("tests/fixtures/signed-modules/merge");
+    for file in ["manifest.toml", "module.wasm", fyp_host::SIGNATURE_FILE] {
+        std::fs::copy(signed.join(file), root.join("impostor").join(file)).unwrap();
     }
+    let result = load(Host::new().unwrap());
+    assert!(
+        matches!(
+            result,
+            Err(HostError::Unsigned {
+                problem: SignatureProblem::OtherKey,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A directory, then a named pipe, which nothing ever writes to: opening it
+/// would wait forever, for `fyp modules` too.
+#[test]
+fn code_that_is_not_a_regular_file_is_refused_without_waiting() {
+    let root = scratch_dir("not-a-file");
+    let text = std::fs::read_to_string(root_path_of_merge_manifest()).unwrap();
+    install(&root, "odd", &text, "never runs");
+    let wasm = root.join("odd").join(fyp_host::MODULE_FILE);
+    let refused = || {
+        let (mut found, _) = discover(&root);
+        let module = found.remove(0);
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send((
+                module.check_signature(),
+                developer_host().load(&module).map(drop),
+            ));
+        });
+        let (checked, loaded) = receive
+            .recv_timeout(Duration::from_secs(20))
+            .expect("an answer, without waiting on the file");
+        assert!(matches!(checked, Err(HostError::Io { .. })), "{checked:?}");
+        assert!(matches!(loaded, Err(HostError::Io { .. })), "{loaded:?}");
+    };
+    std::fs::remove_file(&wasm).unwrap();
+    std::fs::create_dir(&wasm).unwrap();
+    refused();
+    #[cfg(unix)]
+    {
+        std::fs::remove_dir(&wasm).unwrap();
+        let made = std::process::Command::new("mkfifo").arg(&wasm).status();
+        assert!(made.unwrap().success());
+        refused();
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_developer_mode_loads_an_unsigned_module_and_says_so() {
+    let root = scratch_dir("developer");
+    let text = std::fs::read_to_string(root_path_of_merge_manifest()).unwrap();
+    install(&root, "mine", &text, "mine answering");
+    let (found, _) = discover(&root);
+    let module = developer_host().load(&found[0]).unwrap();
+    assert_eq!(module.signature_problem(), Some(SignatureProblem::Missing));
+    let one = fixture("minimal.pdf");
+    let err = module
+        .run("merge", &BTreeMap::new(), &[&one, &one])
+        .unwrap_err();
+    assert!(
+        matches!(&err, HostError::ModuleFailed { message, .. } if message == "mine answering"),
+        "{err}"
+    );
+    // The manifest seen at discovery is the one that counts.
+    std::fs::write(
+        root.join("mine/manifest.toml"),
+        text.replace("memory_mib = 512", "memory_mib = 1024"),
+    )
+    .unwrap();
+    let err = developer_host().load(&found[0]).unwrap_err();
+    assert!(err.to_string().contains("changed since"), "{err}");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -1158,7 +1257,7 @@ fn modules_sharing_an_identifier_are_all_refused() {
     install(&root, "merge", &text, "real");
     let other = text.replace("org.fouryoupdf.merge", "org.example.other");
     install(&root, "other", &other, "other");
-    let (found, errors) = discover(&root, false);
+    let (found, errors) = discover(&root);
     let ids: Vec<&str> = found.iter().map(|m| m.manifest.id.as_str()).collect();
     assert_eq!(ids, ["org.example.other"]);
     assert!(
@@ -1179,7 +1278,7 @@ fn an_oversized_manifest_is_refused_without_reading_it_whole() {
         "x".repeat(usize::try_from(fyp_host::MAX_MANIFEST_BYTES).unwrap())
     );
     install(&root, "padded", &padded, "never runs");
-    let (found, errors) = discover(&root, false);
+    let (found, errors) = discover(&root);
     assert!(found.is_empty());
     assert!(
         matches!(errors.as_slice(), [HostError::Manifest { .. }]),
@@ -1202,13 +1301,13 @@ fn merge_module() -> Option<LoadedModule> {
         eprintln!("plugins/merge/module.wasm not built (python tools/build_modules.py): skipped");
         return None;
     }
-    let (found, errors) = discover(&plugins, false);
+    let (found, errors) = discover(&plugins);
     assert!(errors.is_empty(), "{errors:?}");
     let merge = found
         .iter()
         .find(|m| m.manifest.id == "org.fouryoupdf.merge")
         .expect("merge module discovered");
-    Some(Host::new().unwrap().load(merge).unwrap())
+    Some(developer_host().load(merge).unwrap())
 }
 
 #[test]

@@ -3,7 +3,8 @@
 Fichier `manifest.toml` à la racine du module. Parsé et validé par `fyp-host`
 **avant** tout chargement de code (`fyp_plugin_api::Manifest::validate`).
 Le code est dans `module.wasm`, à côté du manifeste : une commande WASI
-compilée pour `wasm32-wasip1` (voir « Exécution » plus bas).
+compilée pour `wasm32-wasip1` (voir « Exécution » plus bas). La signature
+est dans `module.minisig` (voir « Signature »).
 
 ```toml
 id = "org.fouryoupdf.merge"       # unique, style DNS inversé
@@ -12,7 +13,7 @@ version = "0.1.0"                 # SemVer du module
 api_version = "0.2.0"             # SemVer de fyp-plugin-api ciblée
 license = "AGPL-3.0-or-later"     # SPDX ; doit être compatible AGPL pour le catalogue
 source = "https://…"              # dépôt public obligatoire pour le catalogue
-runtime = "wasm"                  # "wasm" (tiers) ou "native" (dépôt uniquement)
+runtime = "wasm"                  # "wasm" ; "native" est réservé, refusé aujourd'hui
 
 permissions = [
   { kind = "read_document" },
@@ -52,7 +53,7 @@ max = 10000
 | Règle | Conséquence |
 |---|---|
 | `api_version` incompatible avec l'hôte | refusé (`IncompatibleApi`) |
-| `runtime = "native"` hors du dépôt | refusé (`NativeNotAllowed`) |
+| `runtime = "native"` | refusé (`NativeNotAllowed`) : l'hôte ne lance que du WebAssembly |
 | `network` sans hôte ou avec `*` | refusé (`BadNetworkHosts`) |
 | une limite à zéro | refusé (`BadLimits`) |
 | action ou paramètre sans identifiant, ou déclaré deux fois | refusé (`BadIdentifier`) |
@@ -68,9 +69,11 @@ Au chargement, `fyp-host` refuse en plus :
 | caractère de contrôle ou de mise en forme bidirectionnelle (U+202E…) dans un champ texte | refusé |
 | limite au-dessus des plafonds de l'hôte (par défaut : 10 min, 4 Gio de mémoire et au plus le budget commun, 4 Gio de sortie) | refusé (`LimitAboveCeiling`) |
 | `module.wasm` qui n'est pas une commande WASI (pas d'export `_start` ou `memory`, mémoire partagée, importation autre qu'une fonction) | refusé (`BadModule`) |
+| signature du projet absente, illisible, d'une autre clé, ou qui ne correspond pas aux fichiers | refusé avant compilation (`Unsigned`, avec la raison), sauf en mode développeur |
+| manifeste changé entre la découverte et le chargement | refusé |
 | `module.wasm` de plus de 8 Mio | refusé (`BadModule`) |
 | code au-delà des plafonds de forme ci-dessous | refusé avant compilation (`ModuleTooComplex`, qui nomme le plafond) |
-| aujourd'hui (`fyp-host` 0.4.0), toute permission autre que `read_document` et `write_document` | refusé (`PermissionUnavailable`) |
+| aujourd'hui (`fyp-host` 0.5.0), toute permission autre que `read_document` et `write_document` | refusé (`PermissionUnavailable`) |
 
 ### Plafonds de forme du code
 
@@ -120,9 +123,36 @@ Une fonction trop grosse vient presque toujours d'une fonction générée ou
 d'un interpréteur : la découper, ou compiler en optimisant la taille
 (`opt-level = "s"`), peut suffire.
 
-Un `id` n'est pas une preuve d'origine : tant que les modules ne sont pas
-signés, rien ne distingue un module qui reprend l'identifiant d'un module
-du dépôt (ADR 0003, « Limites connues »).
+## Signature
+
+Un `id` n'est pas une preuve d'origine : n'importe qui peut écrire
+`org.fouryoupdf.merge` dans un manifeste. La preuve est `module.minisig`, à
+côté des deux autres fichiers : une signature au format
+[minisign](https://jedisct1.github.io/minisign/) (Ed25519, avec
+préhachage, 4 Kio au plus), faite par la clé du projet et vérifiée sans
+réseau. Sans elle, l'hôte refuse le module, quel que soit son `id`.
+
+Une seule signature couvre les deux fichiers. Le message signé est, dans cet
+ordre :
+
+1. la ligne `4youpdf-module-v1`, fin de ligne (LF) comprise ;
+2. la taille de `manifest.toml` en octets (64 bits, petit-boutiste), puis
+   son contenu exact ;
+3. la taille de `module.wasm` en octets (de même), puis son contenu exact.
+
+Changer un octet de l'un ou de l'autre annule la signature : signer en
+dernier. `python tools/sign_modules.py --secret-key <clé> [dossier…]`
+fabrique ce message et le fait signer par `minisign`. Dans le
+fichier `.minisig`, la première ligne (« untrusted comment ») et ce qui
+suivrait la quatrième ne sont pas couverts, c'est le format qui le veut ;
+l'hôte ne s'en sert pas et ne les affiche jamais.
+
+**Pour essayer ton module**, tu n'as pas besoin de signature : `fyp run …
+--allow-unsigned` (mode développeur) le lance, dans la même sandbox et avec
+les mêmes limites, en rappelant à chaque exécution que rien ne prouve son
+origine. N'emploie cette option que pour un module que tu as écrit ou
+construit toi-même. `fyp modules <dossier>` dit l'état de la signature de
+chaque module.
 
 ## Permissions sensibles
 

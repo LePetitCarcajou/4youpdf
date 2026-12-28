@@ -89,11 +89,19 @@ jobs:
       # Builds each crate of plugins/ for wasm32-wasip1 and copies it to
       # plugins/<name>/module.wasm, where fyp-host loads it.
       - run: python3 tools/build_modules.py
+      # Signed with the published test key, which only the tests of
+      # fyp-host trust: the tool, minisign and the host, end to end.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+      - run: >
+          python3 tools/sign_modules.py
+          --secret-key tests/fixtures/signed-modules/throwaway-test-key.key
+          --public-key tests/fixtures/signed-modules/throwaway-test-key.pub
       # The sandbox and `fyp run` against the real modules: here a missing
       # module.wasm fails the tests instead of skipping them.
       - run: cargo test -p fyp-host -p fyp-cli -p fyp-plugin-merge
         env:
           FYP_REQUIRE_MODULES: "1"
+          FYP_REQUIRE_TEST_SIGNATURES: "1"
 
   # The minimum Rust of the product (CLAUDE.md), which no job tried before:
   # the 1.80 once declared was false for a long time. The whole workspace is

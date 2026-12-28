@@ -179,9 +179,10 @@ de l'ADR 0003 : découverte, parsing, validation statique, chargement du
 code, présentation des permissions, vérification de la demande, exécution
 sous sandbox, re-validation. Un module hostile est l'hypothèse par défaut :
 chaque étape peut le rejeter, et le document source n'est jamais modifié en
-place. L'hôte fait aujourd'hui la découverte, la validation, le chargement,
+place. L'hôte fait aujourd'hui la découverte, la validation, la vérification
+de la signature (au chargement, avant de compiler), le chargement,
 la vérification de la demande, l'exécution sous sandbox et la re-validation.
-Manquent la signature, la présentation des modules et de leurs permissions
+Manquent la présentation des modules et de leurs permissions
 dans l'interface, où les modules ne sont pas encore intégrés, et le
 remplacement atomique : `fyp run` écrit la réécriture dans le fichier de
 sortie qu'on lui donne. D'ici là, seules les permissions de document, qui ne
@@ -196,7 +197,7 @@ flowchart TD
     disk["Dossier de modules sur disque<br/>un sous-dossier par module"] --> find["Découverte :<br/>chaque sous-dossier avec un manifeste"]
     find --> parse{"Manifeste<br/>lisible ?"}
     parse -- non --> rejected["Refusé, avec la raison<br/>montrée à l'utilisateur"]
-    parse -- oui --> validate{"Validation statique :<br/>version d'API compatible,<br/>runtime autorisé ici,<br/>permissions et paramètres bien formés,<br/>signature si exigée"}
+    parse -- oui --> validate{"Validation statique :<br/>version d'API compatible,<br/>runtime autorisé ici,<br/>permissions et paramètres bien formés,<br/>signature du projet<br/>(sauf en mode développeur)"}
     validate -- non --> rejected
     validate -- oui --> listed["Module proposé dans l'interface<br/>(palette, barre latérale)"]
     listed --> load{"Chargement du code :<br/>permissions que l'hôte sait fournir,<br/>taille et forme bornées avant de compiler,<br/>une commande WebAssembly ?"}

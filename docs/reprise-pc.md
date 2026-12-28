@@ -107,13 +107,24 @@ modules) qu'après.
 ## Ensuite
 
 - Fusionner la pull request #36, signature des modules (session v0.6.1-B,
-  questions 3 et 4), une fois la 0.6.1 publiée. De cette fusion jusqu'à
-  l'ajout de la clé publique au code, `fyp run` refuse même le module de
-  fusion, sauf avec `--allow-unsigned`.
-- Créer la clé de signature du projet (question 5), en suivant les
-  commandes que cette même pull request écrit ici. Ne pas la créer avant :
-  la commande donnée jusqu'ici aurait produit une clé que le logiciel
-  refuse.
+  questions 3 et 4). La clé de signature du projet (question 5) existe
+  depuis le 27 décembre 2026, dans `cles-4youpdf`, le dossier de Martin ; sa
+  moitié publique est dans `crates/fyp-host/src/signature.rs`. Garder ce
+  dossier en double sur une clé USB rangée à part, et le mot de passe dans
+  un gestionnaire de mots de passe : l'un ou l'autre perdu, la clé ne sert
+  plus à rien. Ne jamais mettre `4youpdf.key` dans le dépôt ni l'envoyer à
+  qui que ce soit, à Claude non plus.
+- Signer le module de fusion, une fois cette pull request fusionnée et
+  récupérée sur le PC. `minisign` demande le mot de passe de la clé :
+
+  ```powershell
+  python tools\build_modules.py
+  python tools\sign_modules.py --minisign $HOME\minisign\minisign-win64\x86_64\minisign.exe --secret-key $HOME\cles-4youpdf\4youpdf.key --public-key $HOME\cles-4youpdf\4youpdf.pub
+  cargo run -p fyp-cli -- modules plugins
+  ```
+
+  La dernière commande doit dire « signé par le projet ». Chaque nouvelle
+  construction du module demande une nouvelle signature.
 - Les autres sessions du palier v0.6.2 : la fin de v0.6.1-G
   (avertissement pour un PDF signé), sur le PC ;
   `copie-partielle-ressources` dans le cloud. Puis la clôture et le tag

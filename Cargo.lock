@@ -1635,10 +1635,11 @@ dependencies = [
 
 [[package]]
 name = "fyp-host"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "fyp-core",
  "fyp-plugin-api",
+ "minisign-verify",
  "thiserror 1.0.69",
  "wasmparser 0.254.2",
  "wasmtime",
@@ -2865,6 +2866,12 @@ name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"

@@ -51,8 +51,10 @@ coordonnée avec vous.
   fenêtre, ouvrait de lui-même sont coupées, par des réglages que Microsoft
   ne documente pas : vérifié pour une version de WebView2 et une minute et
   demie d'observation (`docs/charte.md`, promesse 2).
-- Les modules du catalogue seront signés et leur code source public : ni le
-  catalogue ni la signature n'existent encore (ADR 0003, « Limites connues »).
+- L'hôte ne lance un module que s'il porte la signature du projet, vérifiée
+  sans réseau, sauf en mode développeur (`--allow-unsigned`), demandé à
+  chaque exécution. Le catalogue, dont les modules seront signés et le
+  code source public, n'existe pas encore (ADR 0003).
 
 Voir `docs/adr/0003-securite-modules.md` pour le modèle complet.
 
