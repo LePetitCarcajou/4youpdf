@@ -404,10 +404,24 @@ Les étapes 4 et 5 du bloc A (§ 6), dans la fenêtre, sur le PC : la
 recherche (Ctrl+F rendu à l'application), puis la sélection et la copie.
 Elles s'appuient sur le texte lu par le noyau (ci-dessus).
 
+### Le modèle d'édition — dans le cloud, après le texte dans le noyau
+Décidé par Martin le 28 décembre 2026 (ADR 0009) : le fichier d'origine
+n'est jamais modifié ; le noyau tient à côté une couche de changements et
+un journal des gestes, qui porte l'annulation. Écrire sur une page en a
+besoin : les étapes 1 à 4 de l'ADR sont finies avant la v0.11.0.
+- Étapes 1 (la couche), 2 (le journal et son budget mémoire) et
+  4 (enregistrer par ajout, pour garder une signature) : dans le cloud,
+  **une seule session cloud à la fois**, après les étapes 1 à 3 du bloc A.
+- Étape 3 (l'historique de la fenêtre s'appuie sur celui du noyau) : sur
+  le PC.
+- Chaque étape touche `fyp-core` : un brief par étape, qui dit exactement
+  ce qu'il ouvre (ADR 0009, « Règle pour toucher le noyau »).
+
 ### v0.11.0 — Rampe « écrire sur une page » (à découper à son ouverture)
 Écrire du texte n'importe où sur une page et y poser l'image de sa
 signature manuscrite (bloc B, point 3, § 6). Avec elle, la **version à
 montrer** du § 4 est atteinte.
+Elle s'appuie sur le modèle d'édition (ci-dessus, ADR 0009).
 
 Un palier suit chacune de ces rampes si la dette le demande, et au plus
 tard la v0.11.0.

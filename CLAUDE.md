@@ -202,7 +202,7 @@ sessions suivantes.
 - `docs/paliers.md` : rampes et paliers, nommage des versions, règle de
   périmètre, grille de sortie de palier.
 - `docs/adr/` : décisions (0003 sécurité des modules, 0004 principes UI,
-  0005 rendu PDFium, 0006 réseau, 0007 WebView).
+  0005 rendu PDFium, 0006 réseau, 0007 WebView, 0009 modèle d'édition).
 - `docs/backlog-ui.md`, `docs/backlog-technique.md`.
 - `app/README.md` : comportement de l'application, section par fonction.
 - `docs/sessions/_gabarit.md` : format d'un brief.
