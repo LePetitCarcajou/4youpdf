@@ -7,7 +7,9 @@
 > Dernière mise à jour : 27 décembre 2026, palier v0.6.1 clos (version
 > 0.6.1) ; prochain jalon : le palier v0.6.2, puis la
 > rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre des
-> versions revu le même jour avec Martin (§ 5). Ce que
+> versions revu le même jour avec Martin (§ 5), puis au bilan du soir :
+> une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
+> chantiers repoussés après la 1.0. Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
 > `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
 > commandes à coller : `docs/reprise-pc.md`.
@@ -37,6 +39,23 @@ explicites).
 version mineure (`v0.N.0`). Un palier n'ajoute rien : il solde la dette, la
 sécurité et la documentation fausse, et se tague en correctif (`v0.N.1`).
 Détail dans `docs/paliers.md`.
+
+**La spec d'abord, le code ensuite.** Dit par Martin le 27 décembre 2026 :
+« on fait des specs et on vibe code, mais suivant la spec ». Le code de
+4YouPDF est écrit par une IA (Claude Code) et relu par des IA ; aucun
+expert humain ne le relit, et Martin a choisi le même jour de ne pas en
+faire une condition de la 1.0. Ce qui tient le code à ce qui a été décidé
+n'est donc pas une relecture humaine, mais quatre contrôles qui existent
+déjà :
+- la spec : un brief par session, avec ses décisions, son périmètre et son
+  critère de fin (`docs/sessions/_gabarit.md`) ;
+- deux contradicteurs qui ne voient pas la conversation : le testeur, qui
+  cherche à mettre le travail en défaut, et le relecteur, qui le compare au
+  brief (`CLAUDE.md`, « Sous-agents ») ;
+- les vérifications de la CI à chaque pull request (tests, lint, licences,
+  fuzz chaque nuit) ;
+- le palier après chaque rampe, avec sa grille de sortie et la charte
+  relue promesse par promesse (`docs/paliers.md`, `docs/charte.md`).
 
 **Taille d'un jalon.** Un jalon = **une seule capacité** visible ou un seul
 chantier de dette, **1 à 3 sessions** Claude Code, un **critère de fin
@@ -119,6 +138,21 @@ laisse la dette n° 2.
 
 La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 
+**Avant la 1.0 : la version à montrer.** Décidée par Martin le 27 décembre
+2026, et obligatoire : le but est un outil PDF libre, complet et sûr, face
+à Adobe, et cette version en est la première marche. C'est celle qu'on
+peut mettre entre les mains de quelqu'un. Elle sait, en plus de ranger les
+pages et de naviguer :
+- lire confortablement (ajustement à la largeur, plein écran), dans le
+  nouveau visuel ;
+- rechercher, sélectionner et copier du texte ;
+- imprimer ;
+- écrire du texte sur une page et y poser l'image de sa signature.
+Ces quatre points sont aussi des critères de la 1.0, ci-dessous ; l'ordre
+qui y mène est au § 5. Chercher des utilisateurs n'est pas une priorité
+tant qu'elle n'existe pas (Martin, le même jour) : on prévoit pour eux,
+sans les attendre.
+
 **Aux utilisateurs — « vous pouvez désinstaller votre lecteur actuel »**
 - [ ] Le banc de fidélité ne signale aucune perte de contenu silencieuse
       sur le corpus de référence.
@@ -156,12 +190,9 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 - [ ] `fyp-plugin-api` en 1.0 : contrat figé, changement cassant = 2.0.
 - [ ] Installation d'un module depuis un fichier, vérification de signature
       sans réseau, écran de consentement aux permissions (ADR 0003, 0006).
-- [ ] Catalogue signé consultable hors de l'application (ADR 0003, point 5).
 - [ ] Documentation pour auteurs, gabarit de module, un exemple complet.
 
 **Normes**
-- [ ] Rapport de conformité PDF/A et PDF/UA (validation, sans correction
-      assistée pour la 1.0).
 - [ ] Validation des signatures PAdES présentes dans un document.
 
 **Distribution — ressembler à VLC**
@@ -176,7 +207,10 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
       version et commit.
 - [ ] Documentation utilisateur.
 
-**Explicitement repoussé en 1.x** : conformité PDF/X, PDF/E, PDF/VT et
+**Explicitement repoussé en 1.x** : rapports de conformité PDF/A et PDF/UA
+et catalogue signé de modules (décidé par Martin le 27 décembre 2026 ; la
+signature des modules et leur installation depuis un fichier restent des
+critères de la 1.0), conformité PDF/X, PDF/E, PDF/VT et
 correction assistée, signature PAdES (signer, pas seulement valider), OCR,
 rédaction irréversible, filigrane et numérotation des pages, macOS (décidé
 par Martin le 27 décembre 2026, `docs/etude-linux-macos.md`), téléphone
@@ -346,12 +380,46 @@ versions, d'abord sous le numéro v0.7.1.
 - Fin : checklist manuelle ; rien de modifié dans `render.rs` hors besoin
   démontré.
 
-### v0.9.0 — Rampe « ce que contient le fichier » (2 à 3 sessions)
+### Le texte dans le noyau — dans le cloud, dès la fin de la v0.6.2
+Décidé par Martin le 27 décembre 2026 : le texte est le chantier le plus
+long et presque tout en dépend, et ses premières étapes ne touchent pas la
+fenêtre. Elles avancent donc dans le cloud pendant que le PC fait le
+visuel, **une seule session cloud à la fois**, et seulement une fois la
+v0.6.2 finie.
+- Les étapes 1 à 3 du bloc A (§ 6) : extraction du texte et `fyp text`,
+  palier de l'interpréteur de contenu, polices composites et position de
+  chaque caractère.
+- Sans effet dans la fenêtre : chaque étape sort avec la version taguée à
+  ce moment-là, comme la lecture des signets est sortie en v0.5.1.
+- Le brief de chaque étape autorise à toucher à `fyp-core`.
+
+### v0.9.0 — Rampe « imprimer » (à découper à son ouverture)
+Avancée du bloc B le 27 décembre 2026 : presque tout le monde imprime.
+- D'abord un ADR sur l'approche (§ 7), puis Ctrl+P et le bouton.
+- Fin : une impression réelle ou vers un fichier, comparée à la page
+  affichée ; choix des pages et de l'orientation.
+
+### v0.10.0 — Rampe « chercher et copier du texte » (à découper à son ouverture)
+Les étapes 4 et 5 du bloc A (§ 6), dans la fenêtre, sur le PC : la
+recherche (Ctrl+F rendu à l'application), puis la sélection et la copie.
+Elles s'appuient sur le texte lu par le noyau (ci-dessus).
+
+### v0.11.0 — Rampe « écrire sur une page » (à découper à son ouverture)
+Écrire du texte n'importe où sur une page et y poser l'image de sa
+signature manuscrite (bloc B, point 3, § 6). Avec elle, la **version à
+montrer** du § 4 est atteinte.
+
+Un palier suit chacune de ces rampes si la dette le demande, et au plus
+tard la v0.11.0.
+
+### Rampe « ce que contient le fichier » (2 à 3 sessions), après la version à montrer
 Décidée par Martin le 27 décembre 2026, après comparaison de la norme avec
 ce document : quatre oublis, dont un (les numéros de page) est en v0.8.0.
-Les trois autres, avec le confort de lecture, dépassaient trois sessions :
-la v0.8.0 est coupée en deux, et l'impression et le texte reculent d'un
-numéro. Détail de chaque point : `docs/backlog-ui.md`.
+D'abord numérotée v0.9.0, elle passe après la version à montrer au bilan
+du même jour : chercher un mot et imprimer servent à tout le monde, ces
+trois points à moins de gens. Choix du coordinateur sur la recommandation
+du bilan, que Martin peut renverser ; numéro donné à l'ouverture. Détail
+de chaque point : `docs/backlog-ui.md`.
 - Pièces jointes : les lister et en enregistrer une sur demande, dont les
   données d'une facture Factur-X. Jamais ouvertes ni lancées par 4YouPDF.
 - Commentaires déjà présents : une liste, un clic mène à la page.
@@ -363,24 +431,11 @@ numéro. Détail de chaque point : `docs/backlog-ui.md`.
   la taille piégés ; un fichier dont on a effacé les informations, relu,
   n'en contient plus.
 
-### v0.10.0 — Rampe « imprimer » (à découper à son ouverture)
-Avancée du bloc B le 27 décembre 2026 : presque tout le monde imprime.
-- D'abord un ADR sur l'approche (§ 7), puis Ctrl+P et le bouton.
-- Fin : une impression réelle ou vers un fichier, comparée à la page
-  affichée ; choix des pages et de l'orientation.
-
-Un palier suit chacune de ces trois rampes si la dette le demande, et au
-plus tard la v0.10.0.
-
-### v0.11.0 et suivantes — Le texte (bloc A)
-Rechercher, sélectionner et copier. Le découpage est celui du bloc A (§ 6) :
-plus d'une rampe, chacune suivie de son palier. Les numéros suivants
-glissent d'autant.
-
 ### Rampe « calques » (2 sessions), après le texte
 Demandée par Martin le 6 décembre 2026, placée après la lecture,
 l'impression et le texte le 27 décembre 2026 ; numéro donné à
-l'ouverture. Cocher et décocher les calques d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
+l'ouverture. Au bilan du même jour, la repousser après la 1.0 a été
+proposé ; Martin n'a pas tranché, elle garde sa place. Cocher et décocher les calques d'un PDF (contenu optionnel, ISO 32000-2, 8.11), par exemple les couches
 d'un plan de salle.
 - Noyau : lire les calques (`/OCProperties` : groupes `/OCGs`, leur nom,
   la configuration par défaut `/D` avec `/BaseState`, `/ON`, `/OFF`,
@@ -408,7 +463,8 @@ Chaque ligne deviendra un jalon numéroté quand elle entrera dans l'horizon
 détaillé. Un palier s'intercale au moins après chaque bloc.
 
 **Bloc A — Le texte** *(clé de voûte : recherche, sélection, annotations,
-PDF/UA et, plus tard, OCR et rédaction en dépendent)*
+PDF/UA et, plus tard, OCR et rédaction en dépendent ; étapes 1 à 3 dans le
+cloud dès la fin de la v0.6.2, étapes 4 et 5 en v0.10.0 : § 5)*
 1. Extraction du texte par le noyau, polices simples et `/ToUnicode` ;
    commande `fyp text` ; comparaison avec `pdftotext` sur un sous-ensemble
    du corpus ; nouvelle cible de fuzz.
@@ -425,12 +481,13 @@ dépôt : un palier à lui seul. Depuis v0.5.1, la copie de PDFium vit dans
 le processus de rendu.
 
 **Bloc B — Interagir avec le document**
-1. Impression : avancée en v0.10.0 (§ 5).
+1. Impression : avancée en v0.9.0 (§ 5).
 2. Annotations de balisage : surligner, souligner, barrer, note
    (ISO 32000-2, 12.5.6).
 3. Remplir un formulaire AcroForm et l'enregistrer.
    - Écrire du texte n'importe où sur une page, pour un formulaire sans
-     champs, comme un papier scanné.
+     champs, comme un papier scanné. Avancé en v0.11.0, avec l'image de la
+     signature (§ 5).
    - Poser l'image de sa signature manuscrite. Ce n'est pas une signature
      électronique, et l'interface le dit. L'image reste sur la machine.
 4. Protéger par mot de passe (chiffrement AES-256 à l'écriture).
@@ -441,12 +498,11 @@ le processus de rendu.
 2. Installer un module depuis un fichier, écran des permissions.
 3. `fyp-plugin-api` 1.0 candidat, documentation pour auteurs, gabarit,
    exemple complet.
-4. Catalogue signé hors application.
+4. Catalogue signé hors application : après la 1.0 (§ 4).
 
 **Bloc D — Normes**
-1. Rapport de conformité PDF/A.
-2. Rapport de conformité PDF/UA.
-3. Validation des signatures PAdES (hors ligne, et dit comme tel).
+1. Validation des signatures PAdES (hors ligne, et dit comme tel).
+2. Rapports de conformité PDF/A et PDF/UA : après la 1.0 (§ 4).
 
 **Bloc E — Distribution** *(Linux et macOS : `docs/etude-linux-macos.md`)*
 1. Installeur Windows signé.
@@ -460,8 +516,12 @@ le processus de rendu.
 
 **1.0.0-rc — Palier de sortie**
 - Gel des fonctionnalités ; tous les critères du § 4 cochés ; revue de
-  sécurité (externe si possible) ; round-trip du corpus bloquant ; banc de
-  fidélité propre ; puis 1.0.0.
+  sécurité par les moyens du projet (§ 2), une relecture humaine extérieure
+  restant bienvenue sans être une condition (Martin, 27 décembre 2026) ;
+  round-trip du corpus bloquant ; banc de fidélité propre ; puis 1.0.0.
+
+**Après la 1.0 — normes et catalogue** : rapports de conformité PDF/A et
+PDF/UA, catalogue signé de modules (§ 4).
 
 **Après la 1.0 — macOS** *(`docs/etude-linux-macos.md`)*
 1. La fenêtre (1 session) : plafond de mémoire, processus de rendu arrêté

@@ -194,7 +194,7 @@ fermée qui ne voit que ce que l'hôte lui donne.
 
 **Manque**
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
-  PDF/UA au bloc D.
+  PDF/UA après la 1.0 (décidé par Martin le 27 décembre 2026).
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
   Avertissement : palier v0.6.2 (session v0.6.1-G, seconde partie) ;
