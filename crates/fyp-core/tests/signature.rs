@@ -482,8 +482,13 @@ fn objects_long_to_read_do_not_make_the_search_last() {
     let blanks = b" ".repeat(6_000_000);
     let field = [&blanks[..], b"<< /FT /Tx >>"].concat();
     let page = [&blanks[..], b"<< /Type /Page >>"].concat();
+    // Refused at once: only telling whether the cut at 8 MiB is to blame
+    // goes through the rest, to the cut or to a blank just before it.
+    let bracket = [&b")"[..], &b"a".repeat(9 << 20)].concat();
+    let before = b"a".repeat((8 << 20) - 1_000);
+    let bracket_then_blanks = [&b")"[..], &before, &b" ".repeat(1 << 20)].concat();
     let limits = DecodeLimits::default();
-    for body in [refused, field] {
+    for body in [refused, field, bracket, bracket_then_blanks] {
         assert_stops(
             &compressed(LISTED, ONE_PAGE, &at_one_place(20, &body)),
             limits,
@@ -500,8 +505,87 @@ fn objects_long_to_read_do_not_make_the_search_last() {
     assert!(!is_signed(&short));
 }
 
-/// The same with one object of the file itself, read for every field that
-/// takes its type from it: an array, or a stream, never closed.
+/// An object stream that could not be read is remembered with its error,
+/// which quotes the file: here the megabytes of a filter's name, copied for
+/// each field.
+#[test]
+fn a_long_error_given_again_does_not_make_the_search_last() {
+    let name = "x".repeat(1_000_000);
+    let streams = vec![(
+        format!("/N 1 /First 4 /Filter /{name}"),
+        b"5 0 ".to_vec(),
+        1,
+    )];
+    let fields = "<</FT 5 0 R>>".repeat(100);
+    let form = format!("/AcroForm << /Fields [{fields}] /SigFlags 1 >>");
+    assert_stops(
+        &compressed(&form, ONE_PAGE, &streams),
+        DecodeLimits::default(),
+    );
+}
+
+/// One text field with a widget on each of many pages: its `/Kids` is as
+/// long as the document, and read once, not once per widget. The document
+/// has a signature field besides, empty or not, on its last page.
+#[test]
+fn a_field_repeated_on_many_pages_is_read_to_the_end() {
+    let count = 6_000;
+    let (first_page, first_widget) = (8, 8 + count);
+    let refs = |first: usize| -> String {
+        (first..first + count)
+            .map(|num| format!("{num} 0 R "))
+            .collect()
+    };
+    for (form, value, expected) in [
+        ("/Fields [5 0 R 6 0 R] /SigFlags 1", "", false),
+        ("/Fields [5 0 R]", "/V 7 0 R", true),
+    ] {
+        let mut objects = vec![
+            format!("<< /Type /Catalog /Pages 2 0 R /AcroForm << {form} >> >>"),
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {count} >>",
+                refs(first_page)
+            ),
+            "null".into(),
+            "null".into(),
+            format!("<< /FT /Tx /T (a) /Kids [{}] >>", refs(first_widget)),
+            format!("<< {WIDGET} /FT /Sig /T (s) {value} >>"),
+            SIGNATURE.into(),
+        ];
+        objects.extend((0..count).map(|i| {
+            let more = if i + 1 == count { " 6 0 R" } else { "" };
+            let widget = first_widget + i;
+            format!("<< /Type /Page /Parent 2 0 R /Annots [{widget} 0 R{more}] >>")
+        }));
+        objects.extend((0..count).map(|_| format!("<< {WIDGET} /Parent 5 0 R >>")));
+        assert_eq!(is_signed(&build(&objects)), expected, "{form}");
+    }
+}
+
+/// The limit grows with the file: 40 MB gone through is not too much for
+/// one of a megabyte, and the answer is not left to `/SigFlags`.
+#[test]
+fn a_larger_file_may_be_read_for_longer() {
+    let long = format!("({})", "x".repeat(1_000_000));
+    let fields = "<</FT 6 0 R>>".repeat(40);
+    let form = format!("/AcroForm << /Fields [{fields}] /SigFlags 1 >>");
+    assert!(!is_signed(&two_pages(&form, "", &["null", &long])));
+}
+
+/// Pages whose `/Kids` leads back to their parent.
+#[test]
+fn a_loop_of_pages_is_read_once() {
+    let form = "/Pages 5 0 R /AcroForm << /Fields [] /SigFlags 1 >>";
+    let loops = [
+        "<< /Type /Pages /Kids [6 0 R 3 0 R] >>",
+        "<< /Type /Pages /Kids [5 0 R] >>",
+    ];
+    assert!(!is_signed(&two_pages(form, "", &loops)));
+}
+
+/// Long objects once more, but of the file itself, one of them read for
+/// every field that takes its type from it: an array, or a stream, never
+/// closed.
 #[test]
 fn an_object_never_closed_does_not_make_the_search_last() {
     let filler = "1 ".repeat(500_000);
