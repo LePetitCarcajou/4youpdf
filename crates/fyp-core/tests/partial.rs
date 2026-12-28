@@ -8,37 +8,9 @@
 
 mod common;
 
-use common::{dangling_references, tests_dir};
+use common::{build, dangling_references, stream, tests_dir};
 use fyp_core::document::Document;
 use fyp_core::ops::{self, Leftovers, Selection};
-
-/// One-section PDF where `objects[i]` is object `i + 1`.
-fn build(objects: &[String]) -> Vec<u8> {
-    let mut out = b"%PDF-1.7\n".to_vec();
-    let mut offsets = Vec::new();
-    for (i, body) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
-    }
-    let startxref = out.len();
-    let size = offsets.len() + 1;
-    out.extend_from_slice(format!("xref\n0 {size}\n0000000000 65535 f \n").as_bytes());
-    for offset in &offsets {
-        out.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
-    }
-    out.extend_from_slice(
-        format!("trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{startxref}\n%%EOF\n")
-            .as_bytes(),
-    );
-    out
-}
-
-fn stream(dict: &str, data: &str) -> String {
-    format!(
-        "<< {dict} /Length {} >>\nstream\n{data}\nendstream",
-        data.len()
-    )
-}
 
 /// The objects of `leftovers.pdf`, three pages. A marker `MARK-Pn-…` holds
 /// to page n alone, `MARK-P1P2-…` to pages 1 and 2, `MARK-DOC-…` to the
@@ -317,6 +289,8 @@ fn a_partial_copy_says_what_it_left() {
                 "/PieceInfo".to_string(),
                 "/AcroForm/XFA".to_string(),
             ],
+            resources: 0,
+            unread: Vec::new(),
         }
     );
     let (_, left) = ops::delete_pages_reporting(&doc, &[0]).unwrap();
@@ -1033,16 +1007,22 @@ fn trees_that_share_their_children_are_pruned_in_bounded_time() {
 /// What a kept page is drawn with is no node of a tree, whatever names it.
 #[test]
 fn a_tree_that_names_what_a_kept_page_draws_with_does_not_erase_it() {
-    let resources = "<< /Font << /F1 8 0 R >> /X (KEEP-RESOURCES) >>";
+    let resources = "<< /Font << /F1 8 0 R >> /ProcSet [(KEEP-RESOURCES)] >>";
     let font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /X (KEEP-FONT) >>";
+    let content = stream("", "BT /F1 9 Tf (KEEP-CONTENT) Tj ET");
     for catalog in [
         "/AcroForm << /Fields [7 0 R] >>",
-        "/AcroForm << /Fields [8 0 R 5 0 R] >>",
+        "/AcroForm << /Fields [8 0 R 9 0 R] >>",
         "/StructTreeRoot << /K [8 0 R] >>",
         "/StructTreeRoot << /K [7 0 R] >>",
         "/Outlines << /First 7 0 R /Last 8 0 R >>",
     ] {
-        let file = two_pages(catalog, "/Resources 7 0 R", "", &[resources, font]);
+        let file = two_pages(
+            catalog,
+            "/Resources 7 0 R /Contents 9 0 R",
+            "",
+            &[resources, font, &content],
+        );
         first_page_alone(catalog, &file);
     }
 }
@@ -1053,11 +1033,12 @@ fn a_tree_that_names_what_a_kept_page_draws_with_does_not_erase_it() {
 fn an_annotation_list_of_a_page_left_out_does_not_erase_what_a_kept_page_uses() {
     let file = two_pages(
         "",
-        "/Resources 7 0 R",
+        "/Resources 7 0 R /Contents 9 0 R",
         "/Annots [5 0 R 7 0 R 8 0 R]",
         &[
-            "<< /Font << /F1 8 0 R >> /X (KEEP-RESOURCES) >>",
+            "<< /Font << /F1 8 0 R >> /ProcSet [(KEEP-RESOURCES)] >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /X (KEEP-FONT) >>",
+            &stream("", "BT /F1 9 Tf (KEEP-CONTENT) Tj ET"),
         ],
     );
     first_page_alone("a stale list of annotations", &file);
@@ -1598,5 +1579,87 @@ fn the_loose_fixture_keeps_its_first_page_and_nothing_of_the_other() {
         "LEAK-FILE",
     ] {
         assert!(!holds(&out, mark), "page 2 took {mark}");
+    }
+}
+
+/// The objects of `shared-resources.pdf`: three pages under one list of
+/// resources, inherited from the page tree. Page n draws its image, writes
+/// with its font and draws its form, which carries a text; the form of page
+/// 3 names the common list as its own.
+fn shared_resources() -> Vec<u8> {
+    let mut objects = vec![
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 200] /Resources 6 0 R >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 8 0 R >>".into(),
+        "<< /Type /Page /Parent 2 0 R /Contents 9 0 R >>".into(),
+        "<< /ProcSet [/PDF /Text /ImageB] /XObject << /Im1 10 0 R /Im2 11 0 R /Im3 12 0 R /Fm1 13 0 R /Fm2 14 0 R /Fm3 15 0 R >> /Font << /F1 16 0 R /F2 17 0 R /F3 18 0 R >> >>".into(),
+    ];
+    for n in 1..=3 {
+        objects.push(stream(
+            "",
+            &format!("q 60 0 0 60 10 130 cm /Im{n} Do Q\nBT /F{n} 14 Tf 10 100 Td (Page {n}) Tj ET\n/Fm{n} Do"),
+        ));
+    }
+    for n in 1..=3 {
+        // 16 x 1 grey samples.
+        objects.push(stream(
+            "/Type /XObject /Subtype /Image /Width 16 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &format!("MARK-P{n}-IMAGE..."),
+        ));
+    }
+    for (n, own) in [
+        (1, "<< /Font << /F 16 0 R >> >>"),
+        (2, "<< /Font << /F 17 0 R >> >>"),
+        (3, "6 0 R"),
+    ] {
+        let font = if n == 3 { "F3" } else { "F" };
+        objects.push(stream(
+            &format!("/Type /XObject /Subtype /Form /BBox [0 0 200 200] /Resources {own}"),
+            &format!("BT /{font} 10 Tf 10 50 Td (MARK-P{n}-FORM) Tj ET"),
+        ));
+    }
+    for (n, base) in [(1, "Helvetica"), (2, "Times-Roman"), (3, "Courier")] {
+        objects.push(format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{base} /Mark (MARK-P{n}-FONT) >>"
+        ));
+    }
+    build(&objects)
+}
+
+fn shared_resources_path() -> std::path::PathBuf {
+    tests_dir().join("fixtures").join("shared-resources.pdf")
+}
+
+/// Writes `tests/fixtures/shared-resources.pdf`.
+#[test]
+#[ignore = "rewrites tests/fixtures/shared-resources.pdf"]
+fn generate_shared_resources() {
+    std::fs::write(shared_resources_path(), shared_resources()).unwrap();
+}
+
+/// Each selection of pages has the image, the font and the form, with its
+/// text, of its pages, and of no other.
+#[test]
+fn a_form_xobject_only_another_page_draws_does_not_stay() {
+    let bytes = std::fs::read(shared_resources_path()).unwrap();
+    assert_eq!(bytes, shared_resources(), "not what generates the fixture");
+    let doc = Document::open(&bytes).unwrap();
+    for selection in 1..8usize {
+        let kept: Vec<usize> = (0..3).filter(|p| selection & (1 << p) != 0).collect();
+        let (out, left) = ops::extract_pages_reporting(&doc, &kept).unwrap();
+        for page in 0..3 {
+            for part in ["IMAGE", "FONT", "FORM"] {
+                let marker = format!("MARK-P{}-{part}", page + 1);
+                let there = out.windows(marker.len()).any(|w| w == marker.as_bytes());
+                assert_eq!(there, kept.contains(&page), "{marker} in pages {kept:?}");
+            }
+        }
+        assert_eq!(left.resources, 3 * (3 - kept.len()), "{kept:?}");
+        assert!(left.unread.is_empty());
+        let again = Document::open(&out).unwrap();
+        assert!(again.reconstructed().is_none());
+        assert!(dangling_references(&again).is_empty());
+        assert_eq!(ops::pages(&again).unwrap().len(), kept.len());
     }
 }

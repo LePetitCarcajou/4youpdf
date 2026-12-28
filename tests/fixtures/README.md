@@ -181,6 +181,15 @@ par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
   signature. Les trois sont produits et lus par
   `crates/fyp-core/tests/signature.rs` (générateur ignoré), et lus par les
   tests de `fyp-cli`, de l'application et par `tools/ui_smoke/signed.py`.
+- `shared-resources.pdf` — trois pages sous une seule liste de ressources,
+  héritée du nœud `/Pages` : une image, une police et un formulaire XObject
+  qui porte un texte pour chaque page, marqués `MARK-P1-IMAGE`,
+  `MARK-P2-FORM`, etc. Le formulaire de la page 3 nomme la liste commune
+  comme la sienne. Une copie de quelques pages n'a que les marqueurs des
+  siennes. Produit et lu par `crates/fyp-core/tests/partial.rs`
+  (`generate_shared_resources`, ignoré, puis
+  `a_form_xobject_only_another_page_draws_does_not_stay`), lu aussi par
+  `crates/fyp-cli/tests/write.rs`.
 
 Table de cas, pas un PDF :
 

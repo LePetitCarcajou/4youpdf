@@ -83,7 +83,7 @@ where
 
 /// Most bytes one byte of deflated data stands for (RFC 1951: 258 for two
 /// bits), rounded up.
-const MOST_INFLATION: usize = 1040;
+pub(crate) const MOST_INFLATION: usize = 1040;
 
 /// [`decode_stream_with`], adding to `handled` the bytes each filter took
 /// and gave, whether it succeeded or not: what decoding cost, which the size
@@ -611,6 +611,105 @@ pub fn ascii85_decode(data: &[u8]) -> Result<Vec<u8>> {
 }
 
 // ---------------------------------------------------------------------------
+// Decoding that admits no loss
+// ---------------------------------------------------------------------------
+
+/// [`decode_stream_with`] for a caller that must not take a part for the
+/// whole: data that stops before its filter says it ends, which the tolerant
+/// reading yields as it is, is an [`Error::Filter`]. A wrong or missing
+/// checksum after complete deflate data (RFC 1950) loses nothing and is
+/// accepted.
+pub(crate) fn decode_stream_whole<R>(
+    dict: &Dict,
+    data: &[u8],
+    resolve: R,
+    limits: DecodeLimits,
+) -> Result<Vec<u8>>
+where
+    R: Fn(&Object) -> Result<Object>,
+{
+    let mut current = data.to_vec();
+    for (name, parms) in &filter_chain(dict, &resolve)? {
+        if !is_complete(name, &current, limits) {
+            return Err(Error::Filter {
+                filter: name.as_str_lossy(),
+                message: "data without its end".into(),
+            });
+        }
+        current = apply_filter(name, parms.as_ref(), &current, &resolve, limits)?;
+        if current.len() > limits.max_output {
+            return Err(limit(limits, "decoded stream data"));
+        }
+    }
+    Ok(current)
+}
+
+/// Whether `data` holds the end-of-data mark of filter `name`. A filter with
+/// no such mark, or that is not implemented, is left to [`apply_filter`].
+fn is_complete(name: &Name, data: &[u8], limits: DecodeLimits) -> bool {
+    match name.0.as_slice() {
+        b"FlateDecode" | b"Fl" => deflate_ends(data, limits),
+        b"ASCIIHexDecode" | b"AHx" => data.contains(&b'>'),
+        b"ASCII85Decode" | b"A85" => data.contains(&b'~'),
+        b"RunLengthDecode" | b"RL" => {
+            let mut at = 0usize;
+            loop {
+                at = match data.get(at) {
+                    None => return false,
+                    Some(128) => return true,
+                    Some(&length @ 0..=127) => at.saturating_add(usize::from(length) + 2),
+                    Some(_) => at.saturating_add(2),
+                };
+            }
+        }
+        _ => true,
+    }
+}
+
+/// Whether the zlib data [`flate_decode`] reads reaches its last block
+/// (RFC 1951, 3.2.3), or stops after an empty stored block: some programs,
+/// Acrobat among them, flush their data that way and never close it. A cut
+/// elsewhere does not look like that. Nothing is kept of what it inflates
+/// to; an empty stream has nothing to lose. Past the limit it is left to the
+/// decoding to say so.
+fn deflate_ends(data: &[u8], limits: DecodeLimits) -> bool {
+    let start = data
+        .iter()
+        .position(|&b| !is_whitespace(b))
+        .unwrap_or(data.len());
+    let zlib = data.get(start..).unwrap_or_default();
+    // Without a sound header, `flate_decode` reads raw deflate data.
+    let sound = matches!(zlib, [method, flags, ..]
+        if method & 0x0F == 8 && (u16::from(*method) << 8 | u16::from(*flags)) % 31 == 0);
+    let mut rest = if sound {
+        zlib.get(2..).unwrap_or_default()
+    } else {
+        data
+    };
+    if zlib.is_empty() {
+        return true;
+    }
+    let mut state = flate2::Decompress::new(false);
+    let mut sink = vec![0u8; 32 * 1024];
+    loop {
+        let (taken, given) = (state.total_in(), state.total_out());
+        match state.decompress(rest, &mut sink, flate2::FlushDecompress::None) {
+            Ok(flate2::Status::StreamEnd) => return true,
+            Err(_) => return false,
+            Ok(_) => {}
+        }
+        let step = usize::try_from(state.total_in() - taken).unwrap_or(usize::MAX);
+        rest = rest.get(step..).unwrap_or_default();
+        if step == 0 && state.total_out() == given {
+            return rest.is_empty() && data.ends_with(&[0, 0, 0xFF, 0xFF]);
+        }
+        if state.total_out() > u64::try_from(limits.max_output).unwrap_or(u64::MAX) {
+            return true;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // RunLengthDecode (ISO 32000-2, 7.4.5)
 // ---------------------------------------------------------------------------
 
@@ -1077,5 +1176,51 @@ mod tests {
             decode_stream_with(&d, &bomb, direct, limits),
             Err(Error::LimitExceeded { limit: 1000, .. })
         ));
+    }
+
+    /// Data cut anywhere is refused; what only its checksum lacks, or that
+    /// ends on a flush, is whole.
+    #[test]
+    fn data_without_its_end_is_not_taken_for_the_whole() {
+        let whole = |filter: &str, data: &[u8]| {
+            let dict = dict(&format!("<< /Filter /{filter} >>"));
+            decode_stream_whole(&dict, data, direct, DecodeLimits::default())
+        };
+        let text: Vec<u8> = (0..5000u32)
+            .flat_map(|i| (i * i).to_string().into_bytes())
+            .collect();
+        let packed = zlib(&text);
+        assert_eq!(whole("FlateDecode", &packed).as_ref(), Ok(&text));
+        let bare = &packed[..packed.len() - 4];
+        assert_eq!(whole("FlateDecode", bare).as_ref(), Ok(&text));
+        assert_eq!(whole("FlateDecode", b""), Ok(Vec::new()));
+        for cut in [3, 100, packed.len() / 2, packed.len() - 5] {
+            assert!(whole("FlateDecode", &packed[..cut]).is_err(), "{cut}");
+        }
+        let mut flushed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        flushed.write_all(&text).expect("compress");
+        flushed.flush().expect("flush");
+        assert_eq!(whole("FlateDecode", flushed.get_ref()).as_ref(), Ok(&text));
+        let raw = &packed[2..packed.len() - 4];
+        assert_eq!(whole("FlateDecode", raw).as_ref(), Ok(&text));
+        assert_eq!(whole("AHx", b"41 42>"), Ok(b"AB".to_vec()));
+        assert!(whole("AHx", b"41 42").is_err());
+        assert!(whole("A85", b"87cUR").is_err());
+        assert_eq!(whole("RL", b"\x01ab\xFFc\x80"), Ok(b"abcc".to_vec()));
+        assert!(whole("RL", b"\x05ab").is_err());
+        assert!(whole("RL", b"\x01ab").is_err());
+        assert!(whole("LZWDecode", b"").is_err());
+    }
+
+    /// The end of a bomb is not looked for past the limit.
+    #[test]
+    fn looking_for_the_end_stops_at_the_limit() {
+        let packed = zlib(&vec![0; 8 << 20]);
+        let tight = DecodeLimits {
+            max_output: 1 << 16,
+            ..DecodeLimits::default()
+        };
+        let found = decode_stream_whole(&dict("<< /Filter /Fl >>"), &packed, direct, tight);
+        assert!(matches!(found, Err(Error::LimitExceeded { .. })));
     }
 }

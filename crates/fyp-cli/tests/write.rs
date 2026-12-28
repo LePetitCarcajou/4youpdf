@@ -538,3 +538,48 @@ fn rewriting_a_signed_file_warns_and_goes_on() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The images and forms that only other pages draw are counted, and a page
+/// that could not be read to its end is named: it kept them.
+#[test]
+fn a_copy_says_what_became_of_the_shared_resources() {
+    let dir = temp_dir("shared");
+    let source = fixture("shared-resources.pdf");
+    let said = |output: &Output| String::from_utf8_lossy(&output.stderr).into_owned();
+    let extract = |source: &Path, pages: &str, to: &str| {
+        let to = dir.join(to);
+        let output = fyp(&[
+            Path::new("pages"),
+            Path::new("extract"),
+            source,
+            Path::new(pages),
+            Path::new("-o"),
+            &to,
+        ]);
+        assert!(output.status.success(), "{}", said(&output));
+        (std::fs::read(&to).unwrap(), said(&output))
+    };
+    let (bytes, text) = extract(&source, "2", "two.pdf");
+    assert!(holds(&bytes, "MARK-P2-FORM") && !holds(&bytes, "MARK-P1"));
+    assert!(text.contains(
+        "non repris   6 ressources (images, polices, dessins) qu'aucune page gardée n'emploie"
+    ));
+    assert!(!text.contains("attention"), "{text}");
+
+    // The same length, and a string that never closes on page 2.
+    let mut damaged = std::fs::read(&source).unwrap();
+    let at = damaged
+        .windows(8)
+        .position(|w| w == b"(Page 2)")
+        .expect("the text of page 2");
+    damaged[at + 7] = b' ';
+    let source = dir.join("damaged.pdf");
+    std::fs::write(&source, &damaged).unwrap();
+    let (bytes, text) = extract(&source, "2-3", "damaged-two.pdf");
+    assert!(holds(&bytes, "MARK-P1-FORM"));
+    assert!(
+        text.contains("attention    la page 2 n'a pas pu être lue en entier"),
+        "{text}"
+    );
+    std::fs::remove_dir_all(&dir).unwrap();
+}

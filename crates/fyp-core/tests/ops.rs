@@ -22,9 +22,14 @@ const DEPTH: usize = 64;
 const SOURCES_WITH_DEAD_DESTINATIONS: [&str; 1] = ["dest-missing-page.pdf"];
 
 /// Fixtures whose pages point at what belongs to several pages (a form
-/// field, a structure element): a copy of some pages changes what a kept
-/// page reaches, on purpose. `tests/partial.rs` checks them.
-const SOURCES_FOR_PARTIAL_COPIES: [&str; 2] = ["leftovers.pdf", "leftovers-loose.pdf"];
+/// field, a structure element, a list of resources): a copy of some pages
+/// changes what a kept page reaches, on purpose. `tests/partial.rs` checks
+/// them.
+const SOURCES_FOR_PARTIAL_COPIES: [&str; 3] = [
+    "leftovers.pdf",
+    "leftovers-loose.pdf",
+    "shared-resources.pdf",
+];
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = tests_dir().join("fixtures").join(name);
