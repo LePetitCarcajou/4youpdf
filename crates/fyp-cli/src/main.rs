@@ -282,8 +282,21 @@ fn open_for_reading<'a>(
     Ok(doc)
 }
 
-/// Open an input for an operation and say when it is encrypted: the
-/// output of every operation is in the clear.
+/// Say, on the standard error, that `doc` is signed: every operation
+/// rewrites the file, which its signature no longer covers. Whether the
+/// signature is valid is not known.
+fn warn_signed(path: &Path, doc: &Document<'_>) {
+    if doc.is_signed() {
+        eprintln!(
+            "attention    {} est signé électroniquement : la signature ne couvrira pas la sortie, gardez l'original",
+            path.display()
+        );
+    }
+}
+
+/// Open an input for an operation and say when it is encrypted, as the
+/// output of every operation is in the clear, and when it is signed
+/// ([`warn_signed`]).
 fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Result<Document<'a>> {
     let doc = open_for_reading(path, bytes, password)?;
     if let Some(e) = doc.encryption() {
@@ -293,6 +306,7 @@ fn open_input<'a>(path: &Path, bytes: &'a [u8], password: &str) -> anyhow::Resul
             describe_encryption(&e)
         );
     }
+    warn_signed(path, &doc);
     Ok(doc)
 }
 
@@ -1136,6 +1150,14 @@ fn main() -> anyhow::Result<()> {
                     if let Some(e) = doc.encryption() {
                         println!("chiffrement  {}", describe_encryption(&e));
                     }
+                    println!(
+                        "signé        {}",
+                        if doc.is_signed() {
+                            "oui (signature présente, validité non vérifiée)"
+                        } else {
+                            "non"
+                        }
+                    );
                     if let Some(at) = doc.relocated_startxref() {
                         println!(
                             "startxref    faux, table trouvée à l'offset {at} (toléré, sans reconstruction)"
@@ -1199,6 +1221,7 @@ fn main() -> anyhow::Result<()> {
                     describe_encryption(&e)
                 );
             }
+            warn_signed(&input, &doc);
             let style = if xref_stream {
                 XrefStyle::Stream
             } else {
