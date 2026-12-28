@@ -3,8 +3,9 @@
 //! tables and streams, `/Prev` chain, object streams, reconstruction by
 //! scan, `/Encrypt` and the key derivation of fyp-crypto), then every
 //! object the table lists, every stream decoded through its filters, the
-//! page tree, two page operations, and the writer in both styles, each
-//! output opened again. Any byte sequence yields Ok or Err, never a panic.
+//! page tree, the search for a signature, two page operations, and the
+//! writer in both styles, each output opened again. Any byte sequence yields
+//! Ok or Err, never a panic.
 //! Seeded from tests/fixtures and tests/corpus (fuzz/README.md).
 #![no_main]
 use libfuzzer_sys::fuzz_target;
@@ -39,6 +40,7 @@ fuzz_target!(|data: &[u8]| {
     };
     read_everything(&doc);
     let _ = doc.page_count();
+    let _ = doc.is_signed();
     if let Ok(pages) = ops::pages(&doc) {
         let all: Vec<usize> = (0..pages.len()).collect();
         let _ = ops::rotate(&doc, &all, 90);

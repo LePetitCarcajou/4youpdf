@@ -187,7 +187,8 @@ export function refusalHolds(refusal: MergeRefusal, typed: boolean, at: number |
 
 /// One notice per file that deserves one, in the order of the files: a
 /// file skipped, with why; a file merged after being repaired, or
-/// deciphered, on the way in. A clean file merged needs none.
+/// deciphered, on the way in, or whose signature is left behind. A clean
+/// file merged needs none.
 export function mergeNotices(sources: readonly SourceReport[]): [NoticeKind, string][] {
   const notices: [NoticeKind, string][] = [];
   for (const source of sources) {
@@ -206,6 +207,12 @@ export function mergeNotices(sources: readonly SourceReport[]): [NoticeKind, str
           notices.push([
             "warn",
             `${name} est chiffré (${outcome.encryption}). Ses pages sont fusionnées EN CLAIR, sans protection.`,
+          ]);
+        }
+        if (outcome.signed) {
+          notices.push([
+            "warn",
+            `${name} est signé électroniquement. Sa signature ne couvrira pas le document fusionné : gardez l'original.`,
           ]);
         }
         break;

@@ -22,6 +22,7 @@ pub mod object;
 pub mod ops;
 pub mod parser;
 pub mod recover;
+pub mod signature;
 pub mod version;
 pub mod writer;
 pub mod xref;

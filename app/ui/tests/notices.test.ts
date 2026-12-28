@@ -4,7 +4,7 @@
 // changes would be lost is a notice too, with three ways out.
 
 import type { AppError, DocumentInfo } from "../src/api.js";
-import { attemptOpen, choices, NoticeBoard } from "../src/notices.js";
+import { attemptOpen, choices, NoticeBoard, signatureReminder } from "../src/notices.js";
 import { equal, run, test } from "./check.js";
 
 /// A document as the Rust side describes it.
@@ -19,6 +19,7 @@ function described(path: string, extra: Partial<DocumentInfo> = {}): DocumentInf
     reconstructed: null,
     relocated_startxref: null,
     encryption: null,
+    signed: false,
     ...extra,
   };
 }
@@ -62,6 +63,32 @@ test("a failed opening keeps the notices of the document on screen and adds one 
     [["error", "Impossible d'ouvrir C:\\docs\\notes.txt : en-tête %PDF absent"]],
     "the failure, reported once",
   );
+});
+
+test("a signed document is announced when it opens, and after each file written", async () => {
+  const signed = described("C:\\docs\\contrat.pdf", { signed: true });
+  const board = new NoticeBoard();
+  await attemptOpen(board, answering(signed), signed.path);
+  equal(
+    board.list.map((n) => [n.kind, n.role, n.text]),
+    [
+      [
+        "warn",
+        "document",
+        "Ce document est signé électroniquement. L'enregistrer avec 4YouPDF rendra sa signature invalide : gardez l'original.",
+      ],
+    ],
+    "the banner",
+  );
+  const end = "par la signature électronique du document d'origine : gardez l'original.";
+  equal(signatureReminder(signed, "saved"), `Le fichier enregistré n'est pas couvert ${end}`, "saved");
+  equal(signatureReminder(signed, "extracted"), `Le fichier extrait n'est pas couvert ${end}`, "extracted");
+  equal(signatureReminder(signed, "split"), `Les fichiers découpés ne sont pas couverts ${end}`, "split");
+
+  const plain = described("C:\\docs\\lettre.pdf");
+  await attemptOpen(board, answering(plain), plain.path);
+  equal([...board.list], [], "nothing for a document without a signature");
+  equal(signatureReminder(plain, "saved"), null, "nor once saved");
 });
 
 test("a second failure replaces the error of the first; other notices stay", async () => {

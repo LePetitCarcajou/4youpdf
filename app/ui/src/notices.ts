@@ -2,7 +2,7 @@
 // `tests/notices.test.ts` checks them without a DOM.
 //
 // Some describe the document on screen (repaired, table found elsewhere,
-// encrypted) and last as long as it is shown. The others report something
+// encrypted, signed) and last as long as it is shown. The others report something
 // that happened (a refused deletion, a save, a failed opening) and stay
 // until closed. Only a successful opening clears them: an attempt that
 // fails leaves the document on screen and every notice in place, and adds
@@ -225,7 +225,32 @@ function documentNotices(info: DocumentInfo): [NoticeKind, string][] {
       `Fichier chiffré (${info.encryption}). L'enregistrement produira un fichier EN CLAIR, sans protection.`,
     ]);
   }
+  if (info.signed) {
+    notices.push([
+      "warn",
+      "Ce document est signé électroniquement. L'enregistrer avec 4YouPDF rendra sa signature invalide : gardez l'original.",
+    ]);
+  }
   return notices;
+}
+
+/// What was just written from a document: saved whole, or some pages of
+/// it, in one file or several.
+export type Written = "saved" | "extracted" | "split";
+
+/// The reminder after writing from a signed document; `null` when it is
+/// not signed. What is written is never covered by its signature, whether
+/// that one is still in it or not.
+export function signatureReminder(info: DocumentInfo, written: Written): string | null {
+  if (!info.signed) {
+    return null;
+  }
+  const files = {
+    saved: "Le fichier enregistré n'est pas couvert",
+    extracted: "Le fichier extrait n'est pas couvert",
+    split: "Les fichiers découpés ne sont pas couverts",
+  };
+  return `${files[written]} par la signature électronique du document d'origine : gardez l'original.`;
 }
 
 /// Last component of a path, Windows or POSIX separators.

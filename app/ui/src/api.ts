@@ -19,6 +19,8 @@ export interface DocumentInfo {
   reconstructed: string | null;
   relocated_startxref: number | null;
   encryption: string | null;
+  /// Whether it carries an electronic signature, valid or not.
+  signed: boolean;
 }
 
 export interface SaveReport {
@@ -32,7 +34,7 @@ export interface SaveReport {
 /// protected by a password, which merging does not ask for; refused, not
 /// read or not opened even after repair.
 export type SourceOutcome =
-  | { kind: "merged"; pages: number; reconstructed: string | null; encryption: string | null }
+  | { kind: "merged"; pages: number; reconstructed: string | null; encryption: string | null; signed: boolean }
   | { kind: "protected" }
   | { kind: "refused"; message: string };
 

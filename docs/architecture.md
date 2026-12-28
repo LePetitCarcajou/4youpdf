@@ -49,6 +49,7 @@ d'un module.
 | 7. Écriture | `writer` | 7.5.5, 7.5.8 | fait, testé (table classique ou flux xref, round-trip sur toutes les fixtures, `fyp rewrite`) |
 | 8. Opérations de pages | `ops` | 7.7.3, 12.3 | fait, testé (fusion avec une sélection de pages par document, extraction, découpage, rotation, suppression ; `fyp merge`, `fyp pages`, `fyp split`) |
 | 9. Navigation | `navigation` | 7.9.2.2, 7.9.6, 12.3, 12.5.6.5, 12.6.4 | fait, testé (signets, liens d'une page, destinations nommées, actions `/GoTo` et `/URI` ; lecture seule ; `fyp outline`, `fyp links`) |
+| 10. Signature | `signature` | 12.7.5.5, 12.8 | présence seulement, testée (`Document::is_signed`, lecture seule ; `fyp info`) ; aucune validation |
 
 Principe de tolérance : la lecture accepte ce que les lecteurs majeurs
 acceptent (xref reconstruite par scan, `/Length` faux, `endobj` manquant,
@@ -621,6 +622,42 @@ séquences de langue `ESC … ESC` des chaînes Unicode sont retirées. Elle ne
 peut pas échouer. Dans `outline`, un `/Title` absent ou qui n'est pas une
 chaîne donne une chaîne vide.
 
+### Présence d'une signature (`signature`)
+
+`Document::is_signed()` dit si un document porte une signature électronique
+(ISO 32000-2, 12.7.5.5 et 12.8), en lecture seule, à côté de `encryption()`.
+Elle ne dit pas si la signature est bonne : rien ne la vérifie. Trois
+endroits, dans l'ordre :
+
+- `/Perms` du catalogue (12.8.6), qui cite une signature de certification ou
+  de droits d'usage ;
+- l'arbre `/AcroForm /Fields` : un champ `/FT /Sig` dont la valeur `/V` est
+  un dictionnaire, l'un et l'autre hérités d'un parent s'il le faut
+  (12.7.4.1) ;
+- les annotations de chaque page, en remontant `/Parent` : un champ que
+  `/Fields` ne cite pas. L'arbre des pages est parcouru ici, sans
+  `ops::pages`, pour que ce qu'il coûte soit compté.
+
+Un champ de signature vide n'est pas une signature. Un `/V` présent mais
+illisible compte pour une : mieux vaut un avertissement de trop. Une entrée
+`null` vaut une entrée absente (7.3.9). Trois bornes : les nœuds déjà vus
+arrêtent les boucles ; un `Budget` borne la mémoire ; le texte parcouru
+(`Document::text_read`, au plus 32 Mio plus 16 fois la taille du fichier ;
+un octet décodé compte pour un huitième) borne le temps, même quand la
+lecture ou le décodage échoue, ou traverse des mégaoctets de blancs. La recherche interrompue s'en remet à `/SigFlags`. Elle ne laisse pas
+plus d'object streams décodés qu'elle n'en a trouvé, pour ne pas alourdir une
+fusion. Aucune structure illisible ne fait échouer l'ouverture. Limites : un fichier déjà réécrit par
+4YouPDF garde l'ancienne signature et reste annoncé signé (`/ByteRange`
+n'est pas contrôlé).
+
+`fyp info` affiche « signé », et chaque commande qui réécrit un PDF signé
+l'écrit sur la sortie d'erreur, sans changer son code de sortie. La fenêtre
+l'annonce (`app/README.md`). Sur le corpus, le 27 décembre 2026 : 17
+fichiers annoncés signés sur les 4 485 qui s'ouvrent (44 ne s'ouvrent pas).
+MuPDF (PyMuPDF, `Widget.is_signed` sur chaque page) n'en trouve aucun autre.
+Trois des 17 n'ont que `/Perms /UR3`, les droits d'usage qu'Adobe posait sur
+des formulaires que personne n'a signés.
+
 ### Corpus public et rapport
 
 `tools/fetch_corpus.py` télécharge les suites de test publiques (pdf.js,
@@ -880,7 +917,8 @@ archive portable. Répartition :
   de suppression, menu du clic droit, clavier). Un document réparé ou
   chiffré est annoncé avec la cause et la description du chiffrement que
   donne aussi `fyp info`, et l'enregistrement d'un fichier chiffré est
-  annoncé comme produisant un fichier en clair.
+  annoncé comme produisant un fichier en clair ; un document signé, comme
+  perdant la validité de sa signature une fois enregistré.
 - **Distribution (Windows)** : un installeur NSIS, pour l'utilisateur
   courant et sans droits d'administrateur, et une archive portable, tous
   deux avec PDFium et les licences, non signés, construits par

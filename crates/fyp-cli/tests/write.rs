@@ -469,3 +469,72 @@ fn a_merge_of_some_pages_says_what_it_left() {
     assert!(holds(&bytes, "MARK-P2-FIELD") && !holds(&bytes, "MARK-P1-FIELD"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Every command that rewrites a signed file warns on the standard error,
+/// and still succeeds; an empty signature field is not a signature.
+#[test]
+fn rewriting_a_signed_file_warns_and_goes_on() {
+    let dir = temp_dir("signed");
+    let warning = "est signé électroniquement";
+    for (name, expected) in [
+        ("signed.pdf", true),
+        ("signature-empty.pdf", false),
+        ("fields-loop.pdf", false),
+    ] {
+        let input = fixture(name);
+        let input = input.as_path();
+        let out = dir.join("out.pdf");
+        let plain = fixture("minimal.pdf");
+        let p = Path::new;
+        let mut commands: Vec<Vec<&Path>> = vec![
+            vec![p("rewrite"), input, &out],
+            vec![p("pages"), p("extract"), input, p("1"), p("-o"), &out],
+            vec![p("pages"), p("delete"), input, p("1"), p("-o"), &out],
+            vec![
+                p("pages"),
+                p("rotate"),
+                input,
+                p("1"),
+                p("--degrees"),
+                p("90"),
+                p("-o"),
+                &out,
+            ],
+            vec![p("split"), input, p("--every"), p("1"), p("-o"), &out],
+            vec![p("merge"), &plain, input, p("-o"), &out],
+        ];
+        if modules_built() {
+            commands.push(vec![
+                p("run"),
+                p("--allow-unsigned"),
+                p("merge"),
+                &plain,
+                input,
+                p("-o"),
+                &out,
+            ]);
+        }
+        for args in commands {
+            let _ = std::fs::remove_file(&out);
+            let _ = std::fs::remove_dir_all(&out);
+            let result = fyp(&args);
+            let said = String::from_utf8_lossy(&result.stderr);
+            assert!(result.status.success(), "{args:?}: {said}");
+            assert_eq!(
+                said.matches(warning).count(),
+                usize::from(expected),
+                "{args:?}: {said}"
+            );
+        }
+        let info = fyp(&[Path::new("info"), input]);
+        let said = String::from_utf8_lossy(&info.stdout);
+        let line = if expected {
+            "signé        oui (signature présente, validité non vérifiée)"
+        } else {
+            "signé        non"
+        };
+        assert!(said.lines().any(|l| l == line), "{name}: {said}");
+        assert!(info.stderr.is_empty());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

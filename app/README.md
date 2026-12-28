@@ -377,6 +377,12 @@ ici).
   chiffrement que donne aussi `fyp info` ; un fichier protégé par un mot de
   passe le demande dans le même bandeau, et l'enregistrement d'un fichier
   chiffré est annoncé comme produisant un fichier en clair.
+- Un document signé électroniquement est annoncé de même : l'enregistrer rend
+  sa signature invalide, il faut garder l'original. Un rappel suit chaque
+  enregistrement, extraction et découpage (`signatureReminder` de
+  `notices.ts`). Rien n'est bloqué. La fenêtre ne dit jamais si la signature
+  est bonne : 4YouPDF ne la vérifie pas. Un champ de signature vide n'est pas
+  annoncé.
 - Les bandeaux ne sont remplacés qu'une fois un autre fichier ouvert. Une
   ouverture qui échoue laisse le document affiché, ses bandeaux et la barre
   d'état tels quels, et ajoute un seul message d'erreur (celui d'un échec
@@ -786,7 +792,8 @@ et ce que le champ prend.
   autres sont fusionnés sans lui, et la barre d'état compte les pages
   ajoutées et les fichiers ignorés. Un fichier réparé à la lecture, ou
   chiffré avec un mot de passe utilisateur vide, est fusionné et annoncé de
-  même, ses pages en clair. Quand aucun fichier ne peut l'être, le bandeau
+  même, ses pages en clair ; un fichier signé l'est aussi, sa signature ne
+  couvrant pas le document fusionné. Quand aucun fichier ne peut l'être, le bandeau
   le dit et rien ne change. Le mot de passe d'un fichier à fusionner n'est
   pas demandé (`docs/backlog-ui.md`).
 - Une fusion ne perd rien : elle ne pose pas la question des modifications
@@ -925,7 +932,8 @@ aussi : le découpage est un geste de la grille.
   écrits et où (« 3 fichiers écrits dans D:\\… : de « doc_partie-01.pdf » à
   « doc_partie-03.pdf ». »).
 - Un document chiffré est extrait et découpé **en clair**, comme il est
-  enregistré ; l'extraction le dit dans un bandeau.
+  enregistré ; l'extraction le dit dans un bandeau. Un document signé donne
+  un rappel après l'une comme après l'autre.
 
 Pourquoi Ctrl+E et Ctrl+D : ces combinaisons ne servent nulle part ailleurs,
 ni dans les raccourcis du navigateur que l'interface neutralise (WebView2 n'a
@@ -1448,6 +1456,11 @@ sélecteur natif, dont le côté Rust compte les pages ; l'extraction refusée
 sur le fichier du document ouvert. Il se relance après
 `python tools/build_ui.py` et `cargo build -p fyp-app`, aucune autre
 instance de 4YouPDF ouverte.
+
+`python tools/ui_smoke/signed.py`, dans les mêmes conditions, ouvre
+`signed.pdf` et lit le bandeau, puis le rappel après un enregistrement, une
+extraction et un découpage ; `signature-empty.pdf` ne donne ni l'un ni
+l'autre, et y fusionner `signed.pdf` est annoncé.
 
 `python tools/ui_smoke/navigation.py`, dans les mêmes conditions, ouvre
 `outline.pdf` et `links.pdf` : le panneau des signets (lignes, retraits,

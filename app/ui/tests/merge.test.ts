@@ -198,7 +198,7 @@ function source(name: string, outcome: SourceOutcome): SourceReport {
 }
 
 function merged(name: string, pages: number, extra: Partial<Extract<SourceOutcome, { kind: "merged" }>> = {}): SourceReport {
-  return source(name, { kind: "merged", pages, reconstructed: null, encryption: null, ...extra });
+  return source(name, { kind: "merged", pages, reconstructed: null, encryption: null, signed: false, ...extra });
 }
 
 test("a clean file merged gets no notice, and the status says where its pages came from", () => {
@@ -230,6 +230,19 @@ test("a file merged after a repair, or deciphered, is said so", () => {
     "one notice each",
   );
   equal(mergeStatus(sources), "3 pages de 2 fichiers ajoutées (Ctrl+Z pour annuler).", "both merged");
+});
+
+test("a signed file merged is announced, and never said to be valid", () => {
+  equal(
+    mergeNotices([merged("contrat.pdf", 2, { signed: true })]),
+    [
+      [
+        "warn",
+        "« contrat.pdf » est signé électroniquement. Sa signature ne couvrira pas le document fusionné : gardez l'original.",
+      ],
+    ],
+    "one notice",
+  );
 });
 
 test("a protected or refused file is said so, in its place, and the others merge", () => {

@@ -125,9 +125,8 @@ modules) qu'après.
 
   La dernière commande doit dire « signé par le projet ». Chaque nouvelle
   construction du module demande une nouvelle signature.
-- Les autres sessions du palier v0.6.2 : la fin de v0.6.1-G
-  (avertissement pour un PDF signé), sur le PC ;
-  `copie-partielle-ressources` dans le cloud. Puis la clôture et le tag
+- L'autre session du palier v0.6.2 : `copie-partielle-ressources`, dans le
+  cloud (l'avertissement pour un PDF signé est fait). Puis la clôture et le tag
   v0.6.2.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des

@@ -191,10 +191,10 @@ fermée qui ne voit que ce que l'hôte lui donne.
 **Manque**
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
   PDF/UA après la 1.0 (décidé par Martin le 27 décembre 2026).
-- Enregistrer un PDF signé électroniquement rend sa signature invalide,
-  sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
-  Avertissement : palier v0.6.2 (session v0.6.1-G, seconde partie) ;
-  validation des signatures : bloc D.
+- Enregistrer un PDF signé électroniquement rend sa signature invalide. La
+  fenêtre et la ligne de commande le disent depuis le 27 décembre 2026
+  (session v0.6.1-G, seconde partie ; palier v0.6.2). 4YouPDF ne vérifie
+  aucune signature et ne sait pas enregistrer sans invalider : bloc D.
 - Une fusion perd les pièces jointes, les calques et la structure
   d'accessibilité des fichiers ajoutés, sans le dire
   (`docs/backlog-ui.md`) : palier v0.7.1 pour les pièces jointes, v0.7.2
