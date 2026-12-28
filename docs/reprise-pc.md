@@ -1,14 +1,13 @@
 # Reprendre sur le PC : ordre de passage et commandes prêtes à coller
 
-Écrit le 10 décembre 2026, dans le cloud, pendant que le PC de Martin est
-éteint. État de `main` à ce moment : pull requests #1 à #11 et #13
-fusionnées (#12 fermée sans fusion, remplacée par #11). La version du
-workspace est 0.5.0 ; rien n'est encore tagué au-delà de `v0.5.0`.
+Écrit le 10 décembre 2026, mis à jour le 27 décembre 2026 à la clôture du
+palier v0.6.1. Les versions 0.5.1 et 0.6.0 sont publiées : leurs étapes
+sont retirées de cette page.
 
-Le principe : **publier 0.5.1 puis 0.6.0 avant d'ouvrir quoi que ce soit
-de nouveau**. Chaque étape ci-dessous se fait dans l'ordre ; on ne passe
-à la suivante que quand la précédente est poussée et que le robot de la
-CI (le programme qui revérifie tout sur GitHub) est vert.
+Le principe : **publier la 0.6.1 avant d'ouvrir quoi que ce soit de
+nouveau**. On ne passe à une étape que quand la précédente est finie et
+que le robot de la CI (le programme qui revérifie tout sur GitHub) est
+vert.
 
 Toutes les commandes se collent dans **PowerShell**, ouvert dans le
 dossier du dépôt.
@@ -25,7 +24,8 @@ recommandation ci-dessous est une décision, reportée dans son brief.
 2. **Ouvrir un lien web** : par le module officiel de Tauri, appelé
    seulement depuis Rust (recommandé, `docs/sessions/v0.6.0-B.md`), ou
    par un appel fait main.
-3. **Le prochain palier, v0.6.1, solde la dette des modules** : compiler
+3. **Le palier v0.6.1 solde la dette des modules** (la signature est
+   passée en v0.6.2 le 27 décembre 2026) : compiler
    un module avec des plafonds, puis signer les modules
    (`docs/sessions/v0.6.1-A.md` et `v0.6.1-B.md`). Recommandé : oui, en
    admettant les deux petites bibliothèques que nomment ces briefs
@@ -76,110 +76,42 @@ python tools\build_ui.py
 cargo deny check
 ```
 
-Ces quatre commandes doivent finir sans `FAILED` ni `error`. La première
-règle au passage la checklist manuelle de la session C1 (le
-comportement de `fyp` sous Windows) : si elle est verte, il n'y a rien à
-faire de plus pour C1.
+Ces quatre commandes doivent finir sans `FAILED` ni `error`.
 
-Puis la vérification à la main que C1 avait laissée, pour en être sûr
-(facultatif) :
+## Étape 2 — Publier la 0.6.1
 
-```powershell
-cargo run -q -p fyp-cli -- merge tests\fixtures\minimal.pdf -o $env:TEMP\essai.pdf
-cargo run -q -p fyp-cli -- merge tests\fixtures\minimal.pdf -o $env:TEMP\essai.pdf
-cargo run -q -p fyp-cli -- merge tests\fixtures\mixed12.pdf -o $env:TEMP\essai.pdf --force
-Get-ChildItem -Force $env:TEMP | Where-Object Name -like '.essai.pdf*'
-Remove-Item $env:TEMP\essai.pdf
-```
-
-Attendu : la première écrit, la deuxième refuse (« existe déjà … --force »),
-la troisième remplace, l'avant-dernière n'affiche rien.
-
-## Étape 2 — Session v0.5.1-C2 : la fenêtre écrit sans rien perdre
-
-Dans le dossier du dépôt, lancer Claude Code (`claude`), puis taper :
-
-```
-/session v0.5.1-C2
-```
-
-Quand elle a fini : faire la checklist manuelle de son rapport
-(`docs\sessions\v0.5.1-C2-rapport.md`, cases « Résultat : »), puis :
+Quand la pull request de clôture est fusionnée, que la CI de `main` est
+verte et que les vérifications du PC sont remplies
+(`docs/sessions/v0.6.1-cloture-rapport.md`, § 8) :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ..\4YouPDF-patches\v0.5.1-C2\commits.ps1
-git push
+git switch main
+git pull --ff-only origin main
+python tools\check_version.py --tag v0.6.1
 ```
 
-Attendre que la CI soit verte sur GitHub.
-
-## Étape 3 — Clôture de v0.5.1, puis le tag
-
-Dans Claude Code : `/clear`, puis
-
-```
-/session v0.5.1-cloture
-```
-
-Checklist manuelle, puis :
+La dernière commande doit répondre `0.6.1`. Alors seulement, le tag, qui
+déclenche la publication :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ..\4YouPDF-patches\v0.5.1-cloture\commits.ps1
-git push
-```
-
-CI verte, puis le tag, qui déclenche la publication :
-
-```powershell
-git tag -a v0.5.1 -m "v0.5.1: isolated rendering, safe writes"
-git push origin v0.5.1
+git tag -a v0.6.1 -m "v0.6.1: user protection"
+git push origin v0.6.1
 ```
 
 Vérifier sur la page Releases de GitHub que les fichiers s'appellent
-`4YouPDF_0.5.1_…`.
+`4YouPDF_0.6.1_…`, puis mettre en tête de ses notes le paragraphe « À
+faire si… » du CHANGELOG : elles sont écrites par un robot, qui ne le
+reprend pas. Ne fusionner la pull request #36 (signature des
+modules) qu'après.
 
-## Étape 4 — Session v0.6.0-B : les signets et les liens dans la fenêtre
+## Ensuite
 
-Elle a besoin de la réponse à la question 2 ci-dessus. Dans Claude Code :
-`/clear`, puis
-
-```
-/session v0.6.0-B
-```
-
-Checklist manuelle (ouvrir pour de vrai une adresse web), puis :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ..\4YouPDF-patches\v0.6.0-B\commits.ps1
-git push
-```
-
-## Étape 5 — Clôture de v0.6.0, puis le tag
-
-`/clear`, puis `/session v0.6.0-cloture`. Checklist, puis :
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ..\4YouPDF-patches\v0.6.0-cloture\commits.ps1
-git push
-```
-
-CI verte, puis :
-
-```powershell
-git tag -a v0.6.0 -m "v0.6.0: outline and links"
-git push origin v0.6.0
-```
-
-## Étape 6 — Ensuite
-
-- Fusionner les pull requests du palier v0.6.1 préparées dans le cloud
-  (questions 3 et 4), s'il y en a.
-- Créer la clé de signature du projet (question 5), une fois la session
-  v0.6.1-B fusionnée. Télécharger `minisign-…-win64.zip` depuis la page
+- Créer la clé de signature du projet (question 5), avant de fusionner la
+  pull request #36. Télécharger `minisign-…-win64.zip` depuis la page
   officielle (<https://github.com/jedisct1/minisign/releases>), l'extraire
-  et ouvrir PowerShell dans son dossier `x86_64`, où est `minisign.exe`, puis
-  (version 2 ou plus récente ; `-E` demande une clé Ed25519, la seule que le
-  logiciel lise) :
+  et ouvrir PowerShell dans son dossier `x86_64`, où est `minisign.exe`,
+  puis (version 2 ou plus récente ; `-E` demande une clé Ed25519, la seule
+  que le logiciel lise) :
 
   ```powershell
   New-Item -ItemType Directory -Force $HOME\cles-4youpdf | Out-Null
@@ -196,7 +128,11 @@ git push origin v0.6.0
   non plus. Seule la dernière commande affiche quelque chose à partager :
   les deux lignes de `4youpdf.pub`, la clé publique. La seconde commence
   par `RW` ; elle ira dans `PROJECT_KEY`
-  (`crates/fyp-host/src/signature.rs`), par une petite session.
+  (`crates/fyp-host/src/signature.rs`), dans la pull request #36.
+- Fusionner la pull request #36, signature des modules (session v0.6.1-B,
+  questions 3 et 4), une fois la clé publique ajoutée à cette pull request.
+  Fusionnée avant, elle ferait refuser même le module de fusion par
+  `fyp run`, sauf avec `--allow-unsigned`.
 - Signer le module de fusion, une fois la clé publique dans le code :
 
   ```powershell
@@ -207,6 +143,10 @@ git push origin v0.6.0
 
   La dernière commande doit dire « signé par le projet ». Chaque nouvelle
   construction du module demande une nouvelle signature.
+- Les autres sessions du palier v0.6.2 : la fin de v0.6.1-G
+  (avertissement pour un PDF signé), sur le PC ;
+  `copie-partielle-ressources` dans le cloud. Puis la clôture et le tag
+  v0.6.2.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.

@@ -14,7 +14,9 @@ any for-profit organisation.
   remains out of reach: `docs/backlog-technique.md` (in French)).
 - A core — everything that runs outside the module sandbox — that never
   reaches the network: no telemetry, no automatic update, no setting to turn
-  one on.
+  one on. On Windows, the window is displayed by WebView2, a component of
+  Microsoft: what 4YouPDF cuts of its own traffic, and what is not measured,
+  is in `docs/charte.md` (in French).
 - Sandboxed modules (WebAssembly) with explicit permissions: a merge module
   cannot talk to the network, and a module that needs to will only be able to
   reach the exact servers it declares, shown to you and subject to your
@@ -75,7 +77,7 @@ signed.
 
 ## State
 
-Version 0.6.0. What exists:
+Version 0.6.1. What exists:
 
 - **Core** (`fyp-core`, `fyp-crypto`): reading of cross-reference tables
   (classic, in streams, hybrid, `/Prev` chain), of object streams and of the
@@ -89,7 +91,9 @@ Version 0.6.0. What exists:
 - **Page operations**: merge (every page of each file, or the pages chosen
   from each), extract, split, rotate and delete, through the `fyp` command
   line, which writes each file atomically and refuses to replace an
-  existing one without `--force`.
+  existing one without `--force`. A file made of some of the pages leaves
+  out what belonged only to the others, with the limits that `SECURITY.md`
+  (in French) states.
 - **Navigation**: reading of the outline (bookmarks) and of the link
   annotations, shown by `fyp outline` and `fyp links`, and in the window
   (below).

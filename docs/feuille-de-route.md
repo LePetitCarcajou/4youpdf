@@ -4,8 +4,8 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 27 décembre 2026, rampe v0.6.0 close (version
-> 0.6.0, publiée le même jour) ; prochain jalon : le palier v0.6.1, puis la
+> Dernière mise à jour : 27 décembre 2026, palier v0.6.1 clos (version
+> 0.6.1) ; prochain jalon : le palier v0.6.2, puis la
 > rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre des
 > versions revu le même jour avec Martin (§ 5). Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
@@ -80,7 +80,8 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.4.1 | palier | WebView durcie (CSP stricte, capabilities réduites, port de débogage et menu contextuel natif fermés en release, ADR 0007) ; documentation rendue vraie ; fixture `mixed12.pdf` et son générateur ; fins de ligne du dépôt |
 | v0.5.0 | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
 | v0.5.1 | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
-| **v0.6.0** | rampe | Navigation dans la fenêtre : panneau des signets (F6), liens internes cliquables, lien web montré dans un bandeau, son site à part, puis ouvert par le navigateur ou la messagerie du système sur un bouton seulement ; la fenêtre ne navigue jamais. Plafonds mémoire contre les fichiers piégés pour signets, liens, fusion et découpage, dans le noyau, la CLI et la fenêtre. La lecture par le noyau et `fyp outline`, `fyp links` étaient sortis en v0.5.1 |
+| v0.6.0 | rampe | Navigation dans la fenêtre : panneau des signets (F6), liens internes cliquables, lien web montré dans un bandeau, son site à part, puis ouvert par le navigateur ou la messagerie du système sur un bouton seulement ; la fenêtre ne navigue jamais. Plafonds mémoire contre les fichiers piégés pour signets, liens, fusion et découpage, dans le noyau, la CLI et la fenêtre. La lecture par le noyau et `fyp outline`, `fyp links` étaient sortis en v0.5.1 |
+| **v0.6.1** | palier | Protection de l'utilisateur : un fichier fait de quelques pages ne garde plus ce qui ne tenait qu'aux autres, aux limites près que donne `SECURITY.md` (ressources partagées : v0.6.2) ; liens `mailto:` piégés refusés ; ni téléchargement, ni sélecteurs du navigateur, ni réseau pour la page ; WebView2 ne signale plus ses plantages à Microsoft et ne s'y connecte plus de lui-même ; modules trop complexes refusés avant compilation (`fyp-host` 0.4.0) |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -98,7 +99,7 @@ côtés.
    révocation à écrire. La compilation est bornée par la
    forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
    (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
-   installable depuis un fichier. → palier obligatoire avant le bloc C.
+   installable depuis un fichier. → signature en v0.6.2, avant le bloc C.
 2. **Processus de rendu aux droits de l'utilisateur : isolé, pas encore
    sandboxé.** Un défaut de PDFium exploité ne fait plus tomber la fenêtre
    et ne donne la main que sur ce processus, mais celui-ci lit et écrit
@@ -129,7 +130,8 @@ La 1.0 est une promesse de stabilité. Chaque critère doit être vérifiable.
 - [ ] Remplir un formulaire et l'enregistrer.
 - [ ] Écrire du texte sur une page et y poser l'image de sa signature
       (ajouté par Martin le 27 décembre 2026).
-- [ ] Être averti avant de modifier un PDF signé électroniquement (v0.6.1-G).
+- [ ] Être averti avant de modifier un PDF signé électroniquement (prévu en
+      v0.6.2).
 - [x] Opérations de pages complètes depuis l'interface : fusion par plages,
       extraction, découpage, rotation, réordonnancement, suppression
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
@@ -244,35 +246,40 @@ clôture : `docs/sessions/v0.6.0-cloture-rapport.md`). La dette de la rampe est 
 backlog (vue de destination non appliquée, liste figée des seconds
 niveaux…).
 
-### v0.6.1 — Palier « modules bornés et signés »
-Décidé par Martin le 10 décembre 2026 : solder la dette n° 1 (§ 3),
-condition du bloc C. C'est le prochain jalon. Les sessions A et B peuvent
-tourner dans le cloud.
-- Session A : plafonds de forme vérifiés avant de compiler un module
-  (`docs/sessions/v0.6.1-A.md`, dans le cloud). Faite le 27 décembre 2026
-  (`docs/sessions/v0.6.1-A-rapport.md`).
-- Session B : modules signés par la clé du projet, vérifiés sans réseau
-  (`docs/sessions/v0.6.1-B.md`, dans le cloud). Faite le 27 décembre 2026
-  (`docs/sessions/v0.6.1-B-rapport.md`). Reste à Martin : créer la clé
-  (`docs/reprise-pc.md`, étape 6).
-- Session C (27 décembre 2026, ajoutée par Martin, sur son PC) : un lien
-  `mailto:` ne peut plus demander de pièce jointe, une adresse web sans
-  site n'est plus suivie, la fenêtre ne télécharge rien
-  (`docs/sessions/v0.6.1-C.md`). Faite.
-- Session E (27 décembre 2026, ajoutée par Martin après l'audit de
-  sécurité du jour, dans le cloud) : un fichier fait de quelques pages ne
-  garde rien des autres (`docs/sessions/v0.6.1-E.md`). Faite.
-- Session F (27 décembre 2026, sur son PC ; les sélecteurs demandés par Martin, le réseau
-  ajouté par le coordinateur) : la page
-  n'a plus les sélecteurs de fichiers du navigateur, et son navigateur n'a
-  plus de réseau
-  (`docs/sessions/v0.6.1-F.md`). Faite, pull request #28.
-- Session G (ajoutée par Martin le 27 décembre 2026, sur son PC) : avertir
-  qu'enregistrer un PDF signé invalide sa signature, garder les rapports
-  de plantage de WebView2 sur la machine
-  (`docs/sessions/v0.6.1-G.md`). À lancer après la session F, qui coupe le
-  réseau de WebView2. Les lettres D et E sont aux sessions issues de
-  l'audit de sécurité.
+### v0.6.1 — Palier « protéger l'utilisateur » : clos
+Ouvert le 10 décembre 2026 sous le nom « modules bornés et signés », élargi
+le 27 décembre après la revue de la charte et l'audit de sécurité, puis
+publié plus tôt que prévu, avec l'accord de Martin le même jour, pour ne pas
+faire attendre la session E. Sessions du 27 décembre 2026 :
+- A : plafonds de forme vérifiés avant de compiler un module.
+- C : un lien `mailto:` ne demande plus de pièce jointe, une adresse web
+  sans site n'est plus suivie, la fenêtre ne télécharge rien.
+- E : un fichier fait de quelques pages ne garde plus ce qui ne tenait
+  qu'aux autres, aux limites près que donne `SECURITY.md`.
+- F : la page n'a plus les sélecteurs de fichiers du navigateur, et son
+  navigateur n'a plus de réseau.
+- G, première partie : les plantages de WebView2 ne sont plus signalés à
+  Microsoft.
+- H, sur le PC : WebView2 ne se connecte plus de lui-même à Microsoft.
+- Clôture : `docs/sessions/v0.6.1-cloture-rapport.md`.
+
+La lettre D a servi de nom provisoire et n'a pas de session. B et la fin de
+G passent en v0.6.2 ; leurs briefs gardent leur nom.
+
+### v0.6.2 — Palier « modules signés et suites de l'audit » (3 sessions)
+Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
+- Session v0.6.1-B, dans le cloud : modules signés par la clé du projet,
+  vérifiés sans réseau. Faite le 27 décembre 2026
+  (`docs/sessions/v0.6.1-B-rapport.md`), pull request #36. Reste à Martin :
+  créer la clé sur son PC (`docs/reprise-pc.md`, « Ensuite »). Tant que sa
+  moitié publique n'est pas dans le logiciel, l'hôte refuse même le module
+  de fusion du dépôt, sauf avec `--allow-unsigned`.
+- Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
+  signé invalide sa signature (`docs/sessions/v0.6.1-G.md`).
+- Session `copie-partielle-ressources`, dans le cloud : une page extraite
+  n'emporte pas les images ni les dessins des autres (brief :
+  `docs/sessions/copie-partielle-ressources.md`).
+- Fin : grille de `docs/paliers.md`.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
@@ -281,7 +288,7 @@ Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
 austère et plus accueillante, qui reste un logiciel de travail. Il a
 approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
 ambiances (la claire par défaut, la sombre au choix), et les fait passer
-avant les calques. Sur le PC, après le tag v0.6.1.
+avant les calques. Sur le PC, après le tag v0.6.2.
 - Session A : couleurs claires, barre d'outils aux boutons nommés, barre
   de sélection, grille des pages (`docs/sessions/v0.7.0-A.md`).
 - Session B : lecture d'une page, signets et vignettes, écran d'accueil

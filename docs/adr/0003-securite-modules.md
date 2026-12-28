@@ -271,7 +271,9 @@ Résultat, sur quelque 2 000 fonctions hostiles, tirées au hasard sous les
 plafonds puis cherchées pour être les plus longues ou les plus gourmandes :
 aucune ne dépasse 2 s ni 360 Mio. Le module accepté le plus long qu'on ait
 mesuré en entier (`bench_host compile worst`, 8 Mio) prend 19 s et
-+203 Mio ; le plus gourmand, 4,6 s et +398 Mio. Multiplier le temps des
++203 Mio ; le plus gourmand, 4,6 s et +398 Mio. Le premier, remesuré
+le 27 décembre 2026 sous Windows, sur le PC de Martin : 13,6 s, 202 Mio au
+plus haut. Multiplier le temps des
 autres fonctions par le nombre que les plafonds laissent passer ne donne pas
 plus de 20 s. L'objectif était une minute et 1 Gio.
 
@@ -289,7 +291,7 @@ ADR ; garder l'artefact compilé en cache demanderait
 charger un module hors du thread de l'interface.
 
 **La clé du projet n'est pas encore dans le logiciel.** Martin la crée sur
-son PC (`docs/reprise-pc.md`, étape 6). D'ici là, tout module est refusé
+son PC (`docs/reprise-pc.md`, « Ensuite »). D'ici là, tout module est refusé
 hors du mode développeur, avec cette raison s'il porte une signature.
 
 **Une signature ne se retire pas.** Un module signé puis reconnu défectueux

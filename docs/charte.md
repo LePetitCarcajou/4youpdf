@@ -11,8 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 24 décembre 2026, version 0.6.0 du workspace (clôture de la rampe
-v0.6.0).
+État au 27 décembre 2026, version 0.6.1 du workspace (clôture du palier
+v0.6.1).
 
 ## 1. Libre et gratuit, pour toujours
 
@@ -70,16 +70,40 @@ v0.6.0).
   `showSaveFilePicker`, `showOpenFilePicker` ni `showDirectoryPicker`, par
   lesquels un script pouvait lire ou écrire sans passer par le côté Rust ;
   `navigation.py` le vérifie dans la fenêtre réelle.
+- Depuis le même jour (session v0.6.1-G), un plantage de WebView2 n'envoie
+  plus de rapport à Microsoft, sous Windows. Avant, chaque plantage provoqué
+  en déclenchait un, même réseau du navigateur coupé, et la copie de mémoire
+  écrite à cette occasion contenait parfois le nom du fichier ouvert ou un
+  bout de son texte. `tools/ui_smoke/crash_reports.py` fait planter la
+  fenêtre réelle et vérifie, dans le registre de WebView2, qu'aucun envoi
+  n'est tenté (WebView2 159).
+- Depuis le même jour (session v0.6.1-H), WebView2 ne charge plus sa
+  connexion au compte Microsoft, sous Windows. Avant, dès le deuxième
+  lancement, elle ouvrait une connexion chiffrée vers Microsoft, sans action
+  de l'utilisateur et sans qu'on sache ce qu'elle envoyait.
+  `tools/ui_smoke/own_traffic.py` lance six fois la fenêtre réelle et ne voit
+  aucune connexion hors de la machine (WebView2 159).
 
 **Manque**
-- WebView2, le composant de Windows qui affiche la fenêtre, parle à
-  Microsoft pour son propre compte. D'après Microsoft
+- WebView2, le composant de Windows qui affiche la fenêtre, est à
+  Microsoft. D'après Microsoft
   (<https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy>,
-  lu le 27 décembre 2026 ; rien n'a été mesuré ici), il envoie toujours un
-  minimum de données techniques, qu'aucune application ne peut couper, et,
-  s'il plante, une copie partielle de sa mémoire, qui pourrait contenir un
-  bout du document affiché. Couper cet envoi : session v0.6.1-G
-  (`docs/sessions/v0.6.1-G.md`).
+  lu le 27 décembre 2026), il collecte toujours un minimum de données
+  techniques, qu'aucune application ne peut couper. Ce qu'un service de
+  Windows enverrait pour lui n'a pas été mesuré, ni ce qui se passe au-delà
+  d'environ une minute et demie.
+- Les fonctions coupées pour qu'il ne se connecte pas au compte Microsoft ne
+  sont pas documentées, et peuvent changer avec une version de WebView2
+  (`docs/backlog-technique.md`, « WebView2 se connecte à Microsoft dès le
+  deuxième lancement »).
+- Un plantage que Windows traite lui-même, ou celui de 4YouPDF et non de
+  WebView2, suit les réglages de Windows, qui peut en envoyer un rapport :
+  non essayé.
+- L'argument qui coupe les rapports de plantage n'est pas documenté par
+  Microsoft, qui peut le changer avec une version de WebView2
+  (`docs/backlog-technique.md`, « La coupure des rapports de plantage tient
+  à un argument non documenté »). Un plantage laisse toujours une copie
+  partielle de la mémoire dans le profil, sur la machine.
 - Un script glissé dans la page (un PDF ne peut pas en faire exécuter)
   pourrait lire ou écrire sur un partage réseau
   (`\\hôte\…`) par les commandes de l'application, qui acceptent tout chemin
@@ -146,7 +170,7 @@ fermée qui ne voit que ce que l'hôte lui donne.
 
 **Manque** (bloc C de la feuille de route)
 - La clé du projet, à créer par Martin sur son PC (`docs/reprise-pc.md`,
-  étape 6), puis sa moitié publique dans le logiciel : sans elle, aucun
+  « Ensuite »), puis sa moitié publique dans le logiciel : sans elle, aucun
   module n'est accepté comme signé. Condition : avant tout module
   installable depuis un fichier.
 - Remplacer une clé volée ou perdue, et refuser un ancien module signé
@@ -173,7 +197,8 @@ fermée qui ne voit que ce que l'hôte lui donne.
   PDF/UA au bloc D.
 - Enregistrer un PDF signé électroniquement rend sa signature invalide,
   sans avertissement (vérifié avec `fyp pages rotate` le 27 décembre 2026).
-  Avertissement : session v0.6.1-G ; validation des signatures : bloc D.
+  Avertissement : palier v0.6.2 (session v0.6.1-G, seconde partie) ;
+  validation des signatures : bloc D.
 - Une fusion perd les pièces jointes, les calques et la structure
   d'accessibilité des fichiers ajoutés, sans le dire
   (`docs/backlog-ui.md`) : palier v0.7.1 pour les pièces jointes, v0.7.2

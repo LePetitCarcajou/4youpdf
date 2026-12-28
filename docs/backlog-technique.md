@@ -120,16 +120,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
     tampon final côté fenêtre ; une mémoire partagée seulement si elle
     vient sans `unsafe` dans notre code ni dépendance que Martin n'a pas
     acceptée.
-- [ ] **Activer le signalement privé des vulnérabilités sur le dépôt, avant
-  la première release publique** (consigné le 13 septembre 2026, réduit le
-  16). Choix fait le 16 septembre 2026 : le signalement privé de GitHub
-  plutôt qu'une adresse, et `SECURITY.md` et `MAINTAINERS.md` sont écrits
-  pour lui. Ce qu'ils disent n'est vrai qu'une fois le réglage activé
-  (Settings, Code security, « Private vulnerability reporting »), ce que
-  seul un administrateur du dépôt peut faire : l'API
-  `private-vulnerability-reporting` répondait encore `"enabled": false` le
-  16 septembre 2026. Vérifier ensuite que « Report a vulnerability »
-  apparaît dans l'onglet Security, puis retirer cette entrée.
 - [ ] **`CHANGELOG.md` : les versions d'avant 0.4.0, et qui l'écrit**
   (consigné le 13 septembre 2026 comme « Générer `CHANGELOG.md` ou le
   retirer », réduit le 17). Depuis le 17 septembre 2026, le fichier est
@@ -379,13 +369,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   des octets que personne n'a encore validés ; ses tests coupent un module
   partout et changent chacun de ses octets, sans plus. Une cible de `fuzz/`
   sur `shape::check`, avec le module de fusion pour graine.
-- [ ] **Les plafonds de forme n'ont été mesurés que sous Linux, dans le
-  cloud** (consigné le 27 décembre 2026, session v0.6.1-A). Relancer
-  `bench_host compile worst` sur le PC de Martin à la clôture de v0.6.1, et
-  après chaque changement de Wasmtime ou de `regalloc2` : attendu, une
-  vingtaine de secondes et moins de 300 Mio. Le `Cargo.lock` du banc n'est pas
-  suivi par Git : lancer d'abord `cargo update` dans `tools/bench_host`,
-  sans quoi il mesure les versions d'avant.
+- [ ] **Remesurer les plafonds de forme à chaque changement de Wasmtime**
+  ou de `regalloc2` (consigné le 27 décembre 2026, session v0.6.1-A ; réduit
+  à la clôture du palier v0.6.1). Référence, `bench_host compile worst` :
+  19 s sous Linux dans le cloud, 13,6 s et 202 Mio sur le PC de Martin.
+  Le `Cargo.lock` du banc n'est pas suivi par Git : lancer d'abord
+  `cargo update` dans `tools/bench_host`, sans quoi il mesure les versions
+  d'avant.
 - [ ] **Les plafonds de forme refusent des modules réels** (consigné le
   27 décembre 2026, session v0.6.1-A, par le relecteur). PDFium (une
   fonction de 308 Kio), MuPDF (9,9 Mio) et un décodeur AVIF sont refusés ;
@@ -629,13 +619,21 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   compromis qui écrirait dans un `memfd` ou un tmpfs échapperait au
   plafond, que `VmRSS` aurait compté. À décider avant de livrer Linux :
   ajouter `RssShmem`.
-- [ ] **Protéger `main` sur GitHub** (consigné le 3 décembre 2026, session
-  pilotage-mobile). Le garde Git des sessions (`.claude/hooks/garde_git.py`)
-  ne voit que les commandes Bash : un outil GitHub branché sur la session
-  (serveur MCP) ou une commande qu'il lit mal y échappe. Seule une règle de
-  protection de `main` (pull request obligatoire, fusion en *squash*, pas
-  d'envoi forcé ni de suppression) tient pour tous. Réglage du dépôt, à
-  faire par Martin.
+- [ ] **Exiger des tests verts avant de fusionner dans `main`** (consigné
+  le 3 décembre 2026 comme « Protéger `main` sur GitHub », réduit le
+  27 décembre 2026, clôture du palier v0.6.1). Lu ce jour-là par l'API de
+  GitHub : une règle protège `main`, qui n'avance que par une pull request
+  et refuse l'envoi forcé et la suppression. Reste : aucun job de la CI n'y
+  est obligatoire, si bien qu'une pull request rouge peut être fusionnée,
+  et la fusion en *squash* n'est pas imposée. Réglages du dépôt, à faire par
+  Martin : exiger tous les jobs, sauf le test macOS, parfois annulé faute de
+  machine ; n'admettre que le *squash*.
+- [ ] **Les notes d'une Release ne reprennent pas `CHANGELOG.md`** (consigné
+  le 27 décembre 2026, clôture du palier v0.6.1, relecteur). `release.yml`
+  les écrit par git-cliff d'après les sujets des commits : un conseil de
+  sécurité n'y figure que si on l'ajoute à la main après la publication.
+  Prendre la section de la version dans `CHANGELOG.md`, et refuser le tag si
+  elle manque.
 - [ ] **Les hooks du dépôt ne tournent pas dans une session cloud**
   (consigné le 10 décembre 2026, fil « Réparer le testeur dans le cloud »).
   Le dossier d'une session cloud est le parent du dépôt et le dépôt n'y est
@@ -827,17 +825,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   v0.6.0, relecteur). `open` 5.4.5 appelle `ShellExecuteExW`, comme le
   disent `app/README.md`, `docs/architecture.md` et `app/src/links.rs`.
   Corriger le commentaire à la prochaine session `app/`.
-- [ ] **`docs/reprise-pc.md` s'arrête au tag v0.6.0** (consigné le
-  24 décembre 2026, clôture de la rampe v0.6.0, relecteur). Son étape 5
-  (clôture de v0.6.0 puis tag) sera faite après cette session, et l'en-tête
-  de la feuille de route y renvoie pour l'ordre des prochaines sessions. La
-  réécrire pour le palier v0.6.1 (fusion des pull requests v0.6.1-A et B,
-  `minisign`) avant la prochaine session sur le PC.
-  Complété le 27 décembre 2026 (session v0.6.1-C, relecteur) : le palier
-  compte trois sessions ; la reprise doit citer v0.6.1-C, faite sur le PC,
-  et les briefs `v0.6.1-A.md` et `v0.6.1-B.md` disent encore « session 1
-  sur 2 » et « 2 sur 2 ». Complété le même jour (session v0.6.1-F) : le
-  palier en compte davantage, citer aussi v0.6.1-F, faite sur le PC.
 - [x] **La page peut ouvrir les sélecteurs de fichiers du navigateur**
   (consigné le 27 décembre 2026, session v0.6.1-C, testeur). Fait le même
   jour, session v0.6.1-F : `BROWSER_ARGUMENTS` (`app/src/main.rs`) coupe
@@ -889,6 +876,54 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   un message comme celui de WebView2 manquant ; il couvrirait aussi une
   fenêtre absente vue deux fois par le testeur après une copie tuée, non
   reproduite en six essais.
+- [ ] **La coupure des rapports de plantage tient à un argument non
+  documenté** (consigné le 27 décembre 2026, session v0.6.1-G).
+  `--edge-webview-disable-crash-reporting=1` (`BROWSER_ARGUMENTS`,
+  `app/src/main.rs`) est ce que WebView2 159 donne à son navigateur pour
+  `IsCustomCrashReportingEnabled` ; Microsoft peut le renommer, et seul
+  `tools/ui_smoke/crash_reports.py`, lancé à la main, le verrait. Demander à
+  wry d'exposer le réglage (`webview2-com` a déjà
+  `set_is_custom_crash_reporting_enabled`), puis à Tauri de le transmettre ;
+  d'ici là, relancer le script à chaque clôture de palier.
+- [ ] **Les copies de mémoire d'un plantage restent dans le profil**
+  (consigné le 27 décembre 2026, session v0.6.1-G). WebView2 les écrit dans
+  `EBWebView\Crashpad\reports`, de 5 à 35 Mo chacune, et l'une d'elles peut
+  contenir le nom du fichier ouvert ou un bout de son texte. Elles ne
+  partent plus, mais rien ne dit à l'utilisateur qu'elles existent. Celles
+  du processus graphique et du navigateur contiennent aussi les variables
+  d'environnement, et celles d'une copie portable voyagent avec son dossier
+  `data`. WebView2 semble retirer les plus anciennes, règle non établie
+  (testeur, relecteur). À étudier : les effacer au démarrage.
+- [ ] **WebView2 se connecte à Microsoft dès le deuxième lancement**
+  (consigné le 27 décembre 2026, session v0.6.1-G, testeur ; réduit le même
+  jour, session v0.6.1-H). La connexion au compte Microsoft
+  (`oneauth.dll`), qui l'ouvrait, n'est plus chargée : `BROWSER_ARGUMENTS`
+  coupe quatre fonctions, et `tools/ui_smoke/own_traffic.py` ne voit plus de
+  connexion avec WebView2 159. Reste : Microsoft ne documente pas ces
+  fonctions, et des utilisateurs rapportent que celles qu'il faut couper
+  changent selon la version
+  (<https://github.com/MicrosoftEdge/WebView2Feedback/issues/5760>, sans
+  réponse au 27 décembre 2026). Si `msOneAuthWAM` ou `msForceOneAuthWAM`
+  cessait d'agir, les deux autres feraient partir la connexion dès le
+  premier lancement (mesuré par le testeur) : les retirer alors, ou quand
+  la version 158 n'aura plus cours. Relancer le script à chaque clôture de
+  palier ; suivre ce signalement pour un réglage officiel.
+- [x] **`crash_reports.py` croit WebView2 sur parole** (consigné le
+  27 décembre 2026, session v0.6.1-G, testeur et relecteur). Fait le même
+  jour, session v0.6.1-H : il relève aussi les connexions des processus de
+  l'application, `crashpad-handler` compris.
+- [ ] **`own_traffic.py` n'observe qu'environ une minute et demie** (consigné
+  le 27 décembre 2026, session v0.6.1-H, relecteur). Avec la v0.6.0, une
+  demande d'Edge est partie environ 60 secondes après le lancement ; une
+  demande plus tardive passerait inaperçue. Faire une fois une observation
+  longue (30 minutes ou plus) sur un profil déjà utilisé, et en noter la
+  durée dans `docs/charte.md`.
+- [ ] **La grille de sortie de palier ne cite pas les scripts à relancer**
+  (consigné le 27 décembre 2026, session v0.6.1-H, relecteur).
+  `own_traffic.py` et `crash_reports.py` vérifient des arguments non
+  documentés de WebView2 et doivent être relancés à chaque clôture, mais
+  `docs/paliers.md` ne cite aucun script : seuls ce backlog et
+  `app/README.md` le disent.
 - [ ] **Rien n'avertit quand wry change ses arguments par défaut** (consigné
   le 27 décembre 2026, session v0.6.1-F, relecteur). `BROWSER_ARGUMENTS`
   (`app/src/main.rs`) recopie le `--disable-features` de wry 0.55.1 et son
@@ -1224,8 +1259,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   de contenu (opérateurs `Do`, `Tf`, `gs`, `cs`, `sh`, `BDC`, et les
   XObjects imbriqués) pour ne garder de `/Resources` que les noms dont la
   page se sert : le noyau n'a pas encore de lecteur de flux de contenu.
-  Session à part, à cadrer par un brief ; en attendant, `SECURITY.md` et
-  `CHANGELOG.md` le disent.
+  Session à part : brief `docs/sessions/copie-partielle-ressources.md`
+  (27 décembre 2026, palier v0.6.2) ; en attendant,
+  `SECURITY.md` et `CHANGELOG.md` le disent.
 - [ ] **Une copie partielle ne reprend pas les fils d'articles** (consigné
   le 27 décembre 2026, session v0.6.1-E). `/Threads` (ISO 32000-2, 12.4.3)
   n'est pas dans la liste des entrées qu'une copie partielle reprend du
@@ -1247,13 +1283,6 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   déjà présent avant la session), et un préfixe de libellé d'une page
   laissée reste lisible. Les réduire aux pages gardées est une opération
   à part.
-- [ ] **Mesurer la copie partielle sur le corpus** (consigné le 27 décembre
-  2026, session v0.6.1-E). Le corpus ne se télécharge pas depuis une
-  session dans le cloud (hôtes non autorisés) : le brief demandait le
-  nombre de fichiers dont l'extraction de la page 1 retire quelque chose,
-  par famille. À faire sur le PC : `cargo test -p fyp-core --test corpus`,
-  puis une boucle `fyp pages extract <fichier> 1` qui compte les lignes
-  « non repris ».
 - [ ] **Copie partielle : ce que des fichiers hors norme font encore
   passer ou perdre** (consigné le 27 décembre 2026, session v0.6.1-E,
   second tour du testeur et relecture). Aucun de ces cas n'est écrit par un
@@ -1359,3 +1388,34 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   propre action et la débite du budget ; aucun test n'échoue si le débit
   est retiré. Ajouter un test où de nombreux signets partagent une action
   lourde à `/Next` et où l'extraction rend `LimitExceeded`.
+- [ ] **Aucun test de l'application ne garde les copies partielles**
+  (consigné le 27 décembre 2026, clôture du palier v0.6.1, testeur).
+  `leftovers.pdf` n'est lu que par les tests de `fyp-core` et de `fyp-cli` ;
+  la fenêtre passe par le même code, ce que le testeur a vérifié par une
+  sonde jetable. À la prochaine session `app/` : dans `app/src/session.rs`,
+  extraire, découper, enregistrer après suppression et fusionner une partie,
+  puis chercher les marqueurs des pages laissées.
+- [ ] **`fyp` se tait quand des ressources partagées restent** (consigné le
+  27 décembre 2026, clôture du palier v0.6.1, testeur). Une page gardée qui
+  partage son `/Resources` avec une page laissée emporte ses images et ses
+  dessins, et aucune ligne ne le dit. À traiter avec « Une copie partielle
+  garde ce qu'une page gardée partage avec une page laissée ».
+- [ ] **`fetch_corpus.py` ne sait pas reprendre les commits de
+  `SOURCES.md`** (consigné le 27 décembre 2026, clôture du palier v0.6.1,
+  relecteur). Sur une copie neuve, il télécharge la tête du jour des trois
+  dépôts, si bien que le relevé du corpus ne se compare plus au précédent.
+  Ajouter une option qui prend les commits inscrits dans
+  `tests/corpus/SOURCES.md`.
+- [ ] **`tools/release_smoke.ps1` ne trouve pas la fenêtre sur un bureau
+  invisible** (consigné le 27 décembre 2026, clôture du palier v0.6.1,
+  essais sur le PC). Il lit `MainWindowTitle`, revenu vide : Windows y
+  ajoute au processus une fenêtre visible sans titre
+  (`UAC_InputIndicatorOverlayWnd`). Chercher la fenêtre par son titre parmi
+  toutes celles du processus. En attendant, ses deux contrôles de fenêtre
+  échouent à tort sur ce bureau.
+- [ ] **Une copie partielle garde les numéros libres de l'original**
+  (consigné le 27 décembre 2026, clôture du palier v0.6.1, essais sur le
+  PC). Une page extraite d'un PDF balisé de 274 pages pèse 778 Ko pour
+  72 objets : sa table garde 32 311 entrées libres. Aucun contenu n'y
+  reste, seulement du poids. Renuméroter les objets à l'écriture, ou écrire
+  la table sans ces entrées.

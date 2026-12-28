@@ -679,7 +679,7 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.6.0 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.6.1 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait
@@ -756,7 +756,8 @@ archive portable. Répartition :
   hors de l'origine de l'interface (`on_navigation`), n'ouvre aucune
   autre fenêtre (`on_new_window`) et ne télécharge rien (`on_download`) ;
   la page n'a ni les sélecteurs de fichiers du navigateur ni
-  de chemin vers le réseau (`BROWSER_ARGUMENTS`, Windows).
+  de chemin vers le réseau, et un plantage de WebView2 n'envoie pas de
+  rapport (`BROWSER_ARGUMENTS`, Windows).
 - **Rendu (`app/src/render.rs` et `app/src/render/`)** : PDFium par
   `pdfium-render`, chargé à l'exécution, dans un processus à part
   (ADR 0008) : `fyp-app` relancé avec `--fyp-render-worker`, argument que

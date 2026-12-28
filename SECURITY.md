@@ -36,15 +36,21 @@ coordonnée avec vous.
   métadonnées (titre, auteur, XMP) ; le titre d'un signet qui ne menait à
   aucune page ; ce
   qui est sur une page gardée, même invisible à l'écran (calque masqué,
-  texte hors cadre) ; **une image ou une police qu'une page gardée partage
-  avec une page laissée**, quand le fichier range leurs ressources dans
-  une liste commune (certains scanners le font) ; les préfixes de
+  texte hors cadre) ; **une image, une police ou un dessin, texte compris,
+  qu'une page gardée partage avec une page laissée**, quand le fichier range
+  leurs ressources dans une liste commune (certains scanners et certaines
+  imprimantes PDF le font) ; les préfixes de
   numérotation des pages et les noms des calques
   (`docs/backlog-technique.md`, `docs/backlog-ui.md`).
 - Un module tiers s'exécute en WebAssembly sans accès au disque, au réseau
   ni aux autres modules, sauf permission déclarée dans son manifeste et
   accordée par l'utilisateur.
-- Aucune télémétrie, aucune connexion sortante sans action explicite.
+- 4YouPDF n'envoie aucune télémétrie et n'ouvre aucune connexion ; un lien
+  web n'est confié au navigateur du système que sur un bouton. Sous Windows,
+  les connexions que WebView2, le composant de Microsoft qui affiche la
+  fenêtre, ouvrait de lui-même sont coupées, par des réglages que Microsoft
+  ne documente pas : vérifié pour une version de WebView2 et une minute et
+  demie d'observation (`docs/charte.md`, promesse 2).
 - L'hôte ne lance un module que s'il porte la signature du projet, vérifiée
   sans réseau, sauf en mode développeur (`--allow-unsigned`), demandé à
   chaque exécution. La clé du projet n'est pas encore dans le logiciel :
