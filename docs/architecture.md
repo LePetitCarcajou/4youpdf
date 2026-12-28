@@ -41,6 +41,7 @@ d'un module.
 | Couche | Module | Norme | État |
 |---|---|---|---|
 | 1. Lexique | `lexer` | ISO 32000-2, 7.2 | fait, testé |
+| Flux de contenu, lecture seule | `content` | ISO 32000-2, 7.8.2 | fait, testé ; dit seulement quelles ressources un contenu nomme |
 | 2. Objets | `object`, `parser` | 7.3 | fait, testé |
 | 3. Fichier | `version`, `xref` | 7.5 | fait, testé (table classique, flux xref, chaîne `/Prev`, `/XRefStm` des fichiers hybrides) |
 | 4. Filtres | `filters` | 7.4 | fait, testé (Flate + prédicteurs TIFF/PNG, ASCIIHex, ASCII85, RunLength, `/Crypt`) ; LZW et filtres image à venir |
@@ -489,7 +490,35 @@ avec une erreur nette hors limites.
     `/ParentTree`, `/IDTree` et `/Names /Dests` sont réécrits en une seule
     feuille, avec les seules entrées qui restent ; les signets gardés sont
     reliés et comptés de nouveau.
-  - Bornes : chaque arbre est lu avec une règle, un objet est l'enfant du
+  - Ressources (`ops/partial/resources.rs`) : chaque page gardée ne garde
+    de son `/Resources` que les noms que son contenu emploie. Le contenu est
+    lu par `content`, jamais réécrit. Sont lus aussi les contenus qui
+    dessinent dans une page : formulaires XObject, motifs pavés, glyphes de
+    polices de type 3, groupe d'un masque, apparences, icônes et
+    recouvrement des annotations gardées. Chacun reçoit de même sa propre
+    liste réduite ; `/DR`, celui du formulaire comme ceux que de vieux
+    logiciels écrivent dans les champs, garde ce que nomment les `/DA` et
+    les apparences des champs gardés. Ce qu'aucune page gardée ne dessine
+    (note qu'une réponse seule nomme, données privées d'un logiciel dans
+    `/PieceInfo`) reste, mais perd sa liste, qui ramènerait la liste
+    commune. Un nom absent de la liste d'un
+    contenu est cherché dans toutes les listes au-dessus (le formulaire qui
+    le dessine, la page), et reste partout où il est trouvé : les lecteurs
+    ne s'accordent pas sur la bonne. Un homonyme qui appartient à une page
+    laissée peut donc rester, sans avertissement. Une catégorie vidée reste,
+    vide : l'ôter enverrait les lecteurs chercher au-dessus. Une liste partagée n'est jamais modifiée : chaque page en
+    reçoit une nouvelle, et l'ancienne tombe si plus rien ne la nomme.
+    `/ProcSet` et les espaces `/DefaultGray`, `/DefaultRGB` et
+    `/DefaultCMYK`, employés sans être nommés, restent.
+  - **Dans le doute, tout reste** : un contenu qui n'est pas lu jusqu'au
+    bout avec certitude (filtre non décodé, flux coupé, chaîne jamais
+    fermée, fin d'image en ligne ambiguë) laisse entières sa liste et
+    celles de ce qui le dessine, et `Leftovers::unread` nomme la page. Si la lecture
+    entière bute sur une limite, aucune liste n'est réduite et toutes les
+    pages sont nommées ; l'opération, elle, réussit.
+  - Bornes : la lecture des contenus n'est pas récursive, un formulaire
+    n'est lu qu'une fois, ce qu'elle garde est débité du budget de
+    l'opération et ce qu'elle parcourt d'un compte à part. Chaque arbre est lu avec une règle, un objet est l'enfant du
     premier nœud qui le nomme, et un tableau qui est un objet à part est lu
     par son premier lecteur. Un arbre en boucle, très profond, ou dont tous
     les nœuds nomment la même liste d'enfants coûte sa taille ; ce qui est
@@ -506,10 +535,8 @@ avec une erreur nette hors limites.
     dictionnaire d'information), qui décrivent le fichier ; un signet qui
     ne menait nulle part (un titre de chapitre sans cible ni signet
     dessous), avec son titre ; tout ce qui
-    est sur une page gardée ; **ce qu'une page gardée partage avec une
-    page laissée**, par exemple une image rangée dans un `/Resources`
-    commun aux deux (les flux de contenu ne sont pas lus pour savoir ce
-    que la page dessine vraiment) ; `/PageLabels` et `/OCProperties`,
+    est sur une page gardée ; les ressources d'une page qui n'a pas pu être
+    lue jusqu'au bout ; `/PageLabels` et `/OCProperties`,
     recopiés entiers (préfixes de numérotation et noms de calques des
     pages laissées). `docs/backlog-technique.md` les porte.
   - Compte rendu : `extract_pages_reporting`, `delete_pages_reporting` et
@@ -540,8 +567,9 @@ leurs ressources et leurs annotations, et une référence venue d'ailleurs
 copies.
 
 Tests de la copie partielle : `crates/fyp-core/tests/partial.rs`, sur
-`leftovers.pdf`, `leftovers-loose.pdf` et des fichiers fabriqués en
-mémoire. Tests des opérations (`crates/fyp-core/tests/ops.rs`) : sur les
+`leftovers.pdf`, `leftovers-loose.pdf`, `shared-resources.pdf` et des
+fichiers fabriqués en mémoire, et `partial_resources.rs` pour les
+ressources, une forme par test. Tests des opérations (`crates/fyp-core/tests/ops.rs`) : sur les
 autres fixtures à arbre de pages et sur une dizaine de fichiers du corpus (signets avec actions,
 destinations `/Dests` 1.1, formulaires, arbre profond, arbre bouclé, page
 dupliquée, object streams), chaque résultat s'ouvre sans reconstruction,

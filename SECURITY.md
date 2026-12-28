@@ -36,10 +36,18 @@ coordonnée avec vous.
   métadonnées (titre, auteur, XMP) ; le titre d'un signet qui ne menait à
   aucune page ; ce
   qui est sur une page gardée, même invisible à l'écran (calque masqué,
-  texte hors cadre) ; **une image, une police ou un dessin, texte compris,
-  qu'une page gardée partage avec une page laissée**, quand le fichier range
-  leurs ressources dans une liste commune (certains scanners et certaines
-  imprimantes PDF le font) ; les préfixes de
+  texte hors cadre). Quand le fichier range les images, les polices et les
+  dessins de ses pages dans une liste commune (certains scanners et
+  certaines imprimantes PDF le font), chaque page gardée ne garde que ceux
+  que son contenu emploie. **Exception : une page que 4YouPDF ne sait pas
+  lire jusqu'au bout** (contenu abîmé, ou compressé en LZW, ancien procédé
+  que le noyau ne décode pas) garde toute sa liste, donc peut-être une image
+  ou un texte d'une autre page ; la ligne de commande nomme ces pages, la
+  fenêtre pas encore. Quand le document est trop gros pour que ses pages
+  soient lues en entier, elles gardent aussi leur liste, avec le même
+  avertissement. Dans des fichiers inhabituels, un dessin que la page nomme
+  sans le montrer, ou qui porte le même nom que celui qu'elle montre, peut
+  rester sans avertissement. Restent aussi les préfixes de
   numérotation des pages et les noms des calques
   (`docs/backlog-technique.md`, `docs/backlog-ui.md`).
 - 4YouPDF dit qu'un PDF porte une signature électronique, et que ce qu'il

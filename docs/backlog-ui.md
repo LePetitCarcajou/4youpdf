@@ -514,6 +514,13 @@ la liste une fois fait.
   de la feuille de route). L'ADR 0004, point 3, en fait l'accès principal
   aux outils ; aucun jalon ne la portait. À placer quand les outils ne
   tiendront plus dans la barre.
+- [ ] **Avertir dans la fenêtre qu'une page extraite garde peut-être une
+  image d'une autre** (consigné le 28 décembre 2026, session
+  copie-partielle-ressources). Une page que le noyau ne sait pas lire
+  jusqu'au bout garde toute la liste de ressources que le fichier lui
+  associe. `fyp` la nomme (`ops::Leftovers::unread`) ; la fenêtre appelle
+  les fonctions sans compte rendu et ne dit rien. C'est un avertissement de
+  sécurité : à faire avant l'entrée suivante, au même endroit.
 - [ ] **Dire dans la fenêtre ce qu'une extraction n'a pas repris**
   (consigné le 27 décembre 2026, session v0.6.1-E). Depuis cette session,
   un fichier fait de quelques pages ne garde ni les champs de formulaire,

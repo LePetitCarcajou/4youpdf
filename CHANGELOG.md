@@ -6,6 +6,24 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
+## [0.6.2] — à paraître
+
+### Sécurité
+
+- **core :** un fichier fait de quelques pages d'un document (extraction,
+  suppression de pages, découpage, fusion d'une partie d'un fichier) ne
+  garde plus l'image, la police ou le dessin, texte compris, que seule une
+  autre page employait, même quand le document range ceux de toutes ses
+  pages dans une même liste. C'était la limite annoncée en 0.6.1. **Si vous
+  avez extrait des pages avec une version antérieure pour en cacher
+  d'autres, refaites l'opération depuis le document d'origine.**
+- **Ce qui peut encore rester** : une page que 4YouPDF ne sait pas lire
+  jusqu'au bout, ou un document trop gros, garde toute sa liste. La ligne
+  de commande nomme ces pages (« attention ») ; la fenêtre ne le dit pas
+  encore. Les autres limites de la 0.6.1 demeurent : informations du
+  fichier, noms de calques, préfixes de numérotation, ce qui est sur une
+  page gardée même invisible à l'écran.
+
 ## [0.6.1] — 27 décembre 2026
 
 Un palier : protéger l'utilisateur (`docs/paliers.md`). Aucune fonction
