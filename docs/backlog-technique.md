@@ -1456,3 +1456,15 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur). Un fichier
   RC4 de 2 Mo fait de chaînes vides occupe la recherche d'une signature 11 s,
   et cette durée croît avec la taille du fichier.
+- [ ] **Les prédicteurs et l'index d'un object stream coûtent plus que ce que
+  compte la recherche d'une signature** (consigné le 28 décembre 2026, session
+  v0.6.1-G, seconde partie, testeur). Un fichier de 16 Ko à prédicteur TIFF
+  d'un bit par composante l'occupe 13,6 s, un de 24 Ko à en-têtes de
+  9 millions de paires 3,2 s. Borné, et ancien dans son principe : un
+  catalogue dans un tel flux occupe déjà la v0.6.1 6,8 s. Compter au plein
+  tarif la sortie d'un prédicteur et l'en-tête (`/First`).
+- [ ] **Deux fautes dans la recherche d'une signature passent les tests**
+  (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur) :
+  `other_fields` jamais consulté, et la relecture après la coupe à 8 Mio non
+  comptée. Pour la première, un test à 100 000 champs compressés, signature
+  vide et `/SigFlags 1`.
