@@ -53,10 +53,8 @@ coordonnée avec vous.
   demie d'observation (`docs/charte.md`, promesse 2).
 - L'hôte ne lance un module que s'il porte la signature du projet, vérifiée
   sans réseau, sauf en mode développeur (`--allow-unsigned`), demandé à
-  chaque exécution. La clé du projet n'est pas encore dans le logiciel :
-  d'ici là, aucun module n'est accepté hors de ce mode. Le catalogue, dont
-  les modules seront signés et le code source public, n'existe pas encore
-  (ADR 0003).
+  chaque exécution. Le catalogue, dont les modules seront signés et le
+  code source public, n'existe pas encore (ADR 0003).
 
 Voir `docs/adr/0003-securite-modules.md` pour le modèle complet.
 

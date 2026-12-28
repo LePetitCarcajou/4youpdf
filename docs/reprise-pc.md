@@ -106,38 +106,20 @@ modules) qu'après.
 
 ## Ensuite
 
-- Créer la clé de signature du projet (question 5), avant de fusionner la
-  pull request #36. Télécharger `minisign-…-win64.zip` depuis la page
-  officielle (<https://github.com/jedisct1/minisign/releases>), l'extraire
-  et ouvrir PowerShell dans son dossier `x86_64`, où est `minisign.exe`,
-  puis (version 2 ou plus récente ; `-E` demande une clé Ed25519, la seule
-  que le logiciel lise) :
-
-  ```powershell
-  New-Item -ItemType Directory -Force $HOME\cles-4youpdf | Out-Null
-  .\minisign.exe -G -E -p $HOME\cles-4youpdf\4youpdf.pub -s $HOME\cles-4youpdf\4youpdf.key
-  Get-Content $HOME\cles-4youpdf\4youpdf.pub
-  ```
-
-  `minisign` demande deux fois un mot de passe : en choisir un long et le
-  garder dans un gestionnaire de mots de passe. Perdu, il ne se retrouve
-  pas, et la clé ne sert plus à rien.
-
-  Copier le dossier `cles-4youpdf` sur une clé USB rangée à part. Ne
-  jamais le mettre dans le dépôt ni l'envoyer à qui que ce soit, à Claude
-  non plus. Seule la dernière commande affiche quelque chose à partager :
-  les deux lignes de `4youpdf.pub`, la clé publique. La seconde commence
-  par `RW` ; elle ira dans `PROJECT_KEY`
-  (`crates/fyp-host/src/signature.rs`), dans la pull request #36.
 - Fusionner la pull request #36, signature des modules (session v0.6.1-B,
-  questions 3 et 4), une fois la clé publique ajoutée à cette pull request.
-  Fusionnée avant, elle ferait refuser même le module de fusion par
-  `fyp run`, sauf avec `--allow-unsigned`.
-- Signer le module de fusion, une fois la clé publique dans le code :
+  questions 3 et 4). La clé de signature du projet (question 5) existe
+  depuis le 27 décembre 2026, dans `cles-4youpdf`, le dossier de Martin ; sa
+  moitié publique est dans `crates/fyp-host/src/signature.rs`. Garder ce
+  dossier en double sur une clé USB rangée à part, et le mot de passe dans
+  un gestionnaire de mots de passe : l'un ou l'autre perdu, la clé ne sert
+  plus à rien. Ne jamais mettre `4youpdf.key` dans le dépôt ni l'envoyer à
+  qui que ce soit, à Claude non plus.
+- Signer le module de fusion, une fois cette pull request fusionnée et
+  récupérée sur le PC. `minisign` demande le mot de passe de la clé :
 
   ```powershell
   python tools\build_modules.py
-  python tools\sign_modules.py --minisign <dossier>\minisign.exe --secret-key $HOME\cles-4youpdf\4youpdf.key --public-key $HOME\cles-4youpdf\4youpdf.pub
+  python tools\sign_modules.py --minisign $HOME\minisign\minisign-win64\x86_64\minisign.exe --secret-key $HOME\cles-4youpdf\4youpdf.key --public-key $HOME\cles-4youpdf\4youpdf.pub
   cargo run -p fyp-cli -- modules plugins
   ```
 

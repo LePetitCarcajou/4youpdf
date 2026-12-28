@@ -169,10 +169,6 @@ fermée qui ne voit que ce que l'hôte lui donne.
   module ne parle à l'hôte que par le contrat.
 
 **Manque** (bloc C de la feuille de route)
-- La clé du projet, à créer par Martin sur son PC (`docs/reprise-pc.md`,
-  « Ensuite »), puis sa moitié publique dans le logiciel : sans elle, aucun
-  module n'est accepté comme signé. Condition : avant tout module
-  installable depuis un fichier.
 - Remplacer une clé volée ou perdue, et refuser un ancien module signé
   mais défectueux (ADR 0003, « Limites connues »).
 - Compiler un module dans un processus à part, qu'on peut arrêter : la seule

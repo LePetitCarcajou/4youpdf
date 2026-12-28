@@ -114,8 +114,8 @@ côtés.
 ### Dettes connues, par ordre de gravité
 
 1. **Dette WASM** : la signature des modules est vérifiée depuis `fyp-host`
-   0.5.0 (session v0.6.1-B), mais la clé du projet reste à créer, et sa
-   révocation à écrire. La compilation est bornée par la
+   0.5.0 (session v0.6.1-B), avec la clé de Martin, mais la révocation
+   d'une clé ou d'un module reste à écrire. La compilation est bornée par la
    forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
    (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
    installable depuis un fichier. → signature en v0.6.2, avant le bloc C.
@@ -183,7 +183,7 @@ sans les attendre.
 - [ ] Compilation des modules bornée (pour les formes connues, session
       v0.6.1-A ; borne complète : un processus à part, ADR 0003),
       modules signés et vérifiés hors ligne (vérification : faite, session
-      v0.6.1-B ; clé du projet et révocation : à faire).
+      v0.6.1-B ; révocation : à faire).
 - [ ] Fuzzing continu en CI ; politique de sécurité publiée (versions suivies).
 
 **Aux auteurs de modules**
@@ -304,10 +304,9 @@ G passent en v0.6.2 ; leurs briefs gardent leur nom.
 Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session v0.6.1-B, dans le cloud : modules signés par la clé du projet,
   vérifiés sans réseau. Faite le 27 décembre 2026
-  (`docs/sessions/v0.6.1-B-rapport.md`), pull request #36. Reste à Martin :
-  créer la clé sur son PC (`docs/reprise-pc.md`, « Ensuite »). Tant que sa
-  moitié publique n'est pas dans le logiciel, l'hôte refuse même le module
-  de fusion du dépôt, sauf avec `--allow-unsigned`.
+  (`docs/sessions/v0.6.1-B-rapport.md`), pull request #36, clé publique de
+  Martin comprise. Reste à Martin, une fois fusionnée : signer le module de
+  fusion sur son PC (`docs/reprise-pc.md`, « Ensuite »).
 - Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
   signé invalide sa signature (`docs/sessions/v0.6.1-G.md`).
 - Session `copie-partielle-ressources`, dans le cloud : une page extraite

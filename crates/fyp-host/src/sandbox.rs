@@ -1028,10 +1028,7 @@ mod tests {
         std::fs::remove_dir_all(&module.dir).unwrap();
         let module = signed_copy("merge", "test-key");
         let refused = problem(Host::new().unwrap().load(&module));
-        assert!(matches!(
-            refused,
-            SignatureProblem::NoProjectKey | SignatureProblem::OtherKey
-        ));
+        assert_eq!(refused, SignatureProblem::OtherKey);
         std::fs::remove_dir_all(&module.dir).unwrap();
     }
 

@@ -1170,7 +1170,7 @@ fn an_impostor_of_a_repository_module_is_refused() {
         matches!(
             result,
             Err(HostError::Unsigned {
-                problem: SignatureProblem::NoProjectKey | SignatureProblem::OtherKey,
+                problem: SignatureProblem::OtherKey,
                 ..
             })
         ),

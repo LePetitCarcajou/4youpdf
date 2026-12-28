@@ -290,9 +290,11 @@ ADR ; garder l'artefact compilé en cache demanderait
 `Module::deserialize`, `unsafe` dans Wasmtime, donc interdit ici. D'ici là,
 charger un module hors du thread de l'interface.
 
-**La clé du projet n'est pas encore dans le logiciel.** Martin la crée sur
-son PC (`docs/reprise-pc.md`, « Ensuite »). D'ici là, tout module est refusé
-hors du mode développeur, avec cette raison s'il porte une signature.
+**Une seule personne signe.** Martin a créé la clé du projet sur son PC le
+27 décembre 2026 ; sa moitié publique est dans `signature.rs`
+(`PROJECT_KEY`), sa moitié secrète n'existe que chez Martin. Un module
+construit depuis le dépôt n'est pas signé : il demande le mode développeur,
+ou la signature de Martin.
 
 **Une signature ne se retire pas.** Un module signé puis reconnu défectueux
 reste accepté, et une version ancienne peut être remise à la place d'une

@@ -114,8 +114,8 @@ Version 0.6.1. What exists:
   time, memory and output, and re-validation by the core of what they return;
   one module, merge, which `fyp run` launches. Only the document read and
   write permissions exist. The host refuses a module that the key of the
-  project did not sign, checked offline; that key does not exist yet, so
-  modules run in developer mode only, with `--allow-unsigned`.
+  project did not sign, checked offline, unless `--allow-unsigned`
+  (developer mode) is given.
 - **Desktop application** (`app/`, Tauri 2): open a PDF, see its pages as
   thumbnails or one at a time in full size, reorder them, rotate them, delete
   them, add pages chosen from other files, at the end or before a page,

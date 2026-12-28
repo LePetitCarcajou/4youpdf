@@ -19,9 +19,9 @@ pub(crate) const MAX_SIGNATURE_BYTES: u64 = 4 << 10;
 
 /// The public key of the project, as the second line of `4youpdf.pub`
 /// gives it: an Ed25519 key, which starts with `RW`. The secret half never
-/// leaves its owner's computer. `None` until that key exists: no module is
-/// then accepted as signed.
-const PROJECT_KEY: Option<&str> = None;
+/// leaves its owner's computer. A build that holds `None` accepts no module as
+/// signed.
+const PROJECT_KEY: Option<&str> = Some("RWSK+bw9RZfyp8cFaS7SNxhBVPLOUehpfQwfnCC36OJ6e5LJuwx7VWWc");
 
 /// First bytes of the signed message. The key of the project may sign other
 /// things one day: none of them starts like this. A change of the layout
@@ -134,8 +134,8 @@ pub(crate) mod tests {
         let post_quantum = "U0wBI0VniavN7yAhIiMkJSYnKCkqKywtLi+ZDOYph5KxKIRqjko6aJVM";
         assert!(PublicKey::from_base64(post_quantum).is_ok());
         assert!(!is_ed25519(post_quantum));
-        assert!(PROJECT_KEY.is_none_or(is_ed25519));
-        assert_eq!(project_key().is_some(), PROJECT_KEY.is_some());
+        assert!(PROJECT_KEY.is_some_and(is_ed25519));
+        assert!(project_key().is_some());
         if let Some(key) = project_key() {
             let published = String::from_utf8(read("throwaway-test-key.pub")).unwrap();
             let line = published.lines().nth(1).unwrap();
