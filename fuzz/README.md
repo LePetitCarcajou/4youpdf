@@ -12,7 +12,7 @@ cargo +nightly fuzz run document fuzz/corpus/document tests/fixtures tests/corpu
 
 | Cible | Ce qu'elle appelle | Amorces |
 |---|---|---|
-| `document` | `Document::open` sur des octets arbitraires, avec le mot de passe vide puis, s'il est refusé, le mot de passe propriétaire des fixtures : en-tête, tables et flux de références croisées, chaîne `/Prev`, object streams, reconstruction par scan, `/Encrypt` et fyp-crypto ; puis chaque objet de la table, chaque flux décodé par ses filtres, l'arbre des pages, `ops::rotate` et `ops::merge`, et l'écriture dans les deux styles, chaque sortie rouverte et relue | `tests/fixtures`, `tests/corpus` |
+| `document` | `Document::open` sur des octets arbitraires, avec le mot de passe vide puis, s'il est refusé, le mot de passe propriétaire des fixtures : en-tête, tables et flux de références croisées, chaîne `/Prev`, object streams, reconstruction par scan, `/Encrypt` et fyp-crypto ; puis chaque objet de la table, chaque flux décodé par ses filtres, l'arbre des pages, la recherche d'une signature, `ops::rotate` et `ops::merge`, et l'écriture dans les deux styles, chaque sortie rouverte et relue | `tests/fixtures`, `tests/corpus` |
 | `filters` | les filtres seuls : la chaîne d'un dictionnaire de flux écrit en tête de l'entrée, puis chaque décodeur et les prédicteurs appelés directement avec des paramètres hostiles | `tests/fixtures` |
 | `navigation` | `Document::open`, puis `navigation::outline` (signets, leurs boucles et leur profondeur, destinations nommées par `/Dests` et par l'arbre de noms, actions) et `navigation::links` sur chaque page, jusqu'à 256 pages ; `text_string` sur l'entrée elle-même | `tests/fixtures`, `tests/corpus` |
 | `parse_object` | le lexer et le parseur d'un objet isolé | aucune |

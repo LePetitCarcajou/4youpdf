@@ -204,7 +204,11 @@ impl<'a> Parser<'a> {
         let end = match end {
             Some(e) => e,
             None => {
-                let rel = find(&input[start..], b"endstream").ok_or(Error::UnexpectedEof)?;
+                let rel = find(&input[start..], b"endstream").ok_or_else(|| {
+                    // All of it was searched: `reached` says so.
+                    self.lexer.seek(input.len());
+                    Error::UnexpectedEof
+                })?;
                 let mut e = start + rel;
                 // Strip the EOL that precedes `endstream`.
                 if e > start && input[e - 1] == b'\n' {
@@ -271,6 +275,12 @@ impl<'a> Parser<'a> {
         self.peeked
             .last()
             .map_or_else(|| self.lexer.pos(), |(_, offset)| *offset)
+    }
+
+    /// Farthest byte offset looked at, tokens pushed back included: what
+    /// parsing cost, whether it succeeded or not.
+    pub(crate) fn reached(&self) -> usize {
+        self.lexer.pos()
     }
 }
 

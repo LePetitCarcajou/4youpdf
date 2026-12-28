@@ -174,6 +174,13 @@ par `crates/fyp-cli/tests/navigation.rs` (`fyp outline`, `fyp links`) :
   `crates/fyp-core/tests/partial.rs` (`generate_leftovers_loose`, ignoré,
   puis `the_loose_fixture_keeps_its_first_page_and_nothing_of_the_other`) ;
   les autres formes du même fichier de tests sont fabriquées en mémoire.
+- `signed.pdf` — deux pages, un champ de signature rempli sur la première,
+  `/ByteRange` exact mais signature inventée : aucun outil ne la dira bonne.
+- `signature-empty.pdf` — le même champ sans `/V` : à signer, pas signé.
+- `fields-loop.pdf` — arbre de champs dont un enfant cite son parent, sans
+  signature. Les trois sont produits et lus par
+  `crates/fyp-core/tests/signature.rs` (générateur ignoré), et lus par les
+  tests de `fyp-cli`, de l'application et par `tools/ui_smoke/signed.py`.
 
 Table de cas, pas un PDF :
 

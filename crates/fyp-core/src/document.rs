@@ -16,6 +16,7 @@
 //! file was protected.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::encryption::{Crypt, Encryption};
@@ -48,7 +49,13 @@ pub struct Document<'a> {
     /// Object streams already decoded. Decoding one is the expensive part;
     /// parsing an object out of it is cheap.
     object_streams: Mutex<StreamCache>,
+    /// See [`Document::text_read`].
+    text_read: AtomicUsize,
 }
+
+/// How many bytes filters go through while the parser reads one, at least:
+/// decoding counts that much less in [`Document::text_read`].
+const DECODING_SPEED: usize = 8;
 
 /// Bytes of decoded object streams that may be decoded a second time after
 /// leaving the cache, as a multiple of [`DecodeLimits::max_retained`]. A
@@ -293,6 +300,7 @@ impl Clone for Document<'_> {
             relocated_startxref: self.relocated_startxref,
             crypt: self.crypt.clone(),
             object_streams: Mutex::new(self.cache().clone()),
+            text_read: AtomicUsize::new(self.text_read()),
         }
     }
 }
@@ -369,6 +377,7 @@ impl<'a> Document<'a> {
             relocated_startxref,
             crypt: None,
             object_streams: Mutex::new(StreamCache::new(limits.max_retained)),
+            text_read: AtomicUsize::new(0),
         };
         // With `crypt` still unset, `resolve` returns the `/Encrypt`
         // dictionary as stored, which is what the handler needs (7.6.3).
@@ -436,6 +445,11 @@ impl<'a> Document<'a> {
         })
     }
 
+    /// Size of the file.
+    pub(crate) fn input_len(&self) -> usize {
+        self.input.len()
+    }
+
     /// Let go of the decoded object streams this document keeps, to make
     /// room while it stays open unused. Reading an object they hold decodes
     /// them again.
@@ -450,9 +464,21 @@ impl<'a> Document<'a> {
     }
 
     /// Bytes of decoded object streams kept now.
-    #[cfg(test)]
     pub(crate) fn decoded_kept(&self) -> usize {
         self.cache().retained
+    }
+
+    /// Bytes parsed to read objects since the document opened, and a share
+    /// of those decoded, wrapping around. It grows whether an object could be read or not:
+    /// megabytes may be gone through for one that ends in an error, or for
+    /// a few bytes after white space, which the size of what was read does
+    /// not tell.
+    pub(crate) fn text_read(&self) -> usize {
+        self.text_read.load(Ordering::Relaxed)
+    }
+
+    fn count_text(&self, bytes: usize) {
+        self.text_read.fetch_add(bytes, Ordering::Relaxed);
     }
 
     /// Trailer of the newest cross-reference section (ISO 32000-2, 7.5.5).
@@ -548,7 +574,10 @@ impl<'a> Document<'a> {
                 message: format!("object {} {} lies beyond end of file", r.num, r.gen),
             });
         }
-        let (found, obj) = Parser::at(self.input, offset).parse_indirect()?;
+        let mut parser = Parser::at(self.input, offset);
+        let parsed = parser.parse_indirect();
+        self.count_text(parser.reached().saturating_sub(offset));
+        let (found, obj) = parsed?;
         if found != r {
             return Err(Error::Syntax {
                 offset,
@@ -599,6 +628,7 @@ impl<'a> Document<'a> {
         let cut = stream.data.get(..end);
         let mut parser = Parser::at(cut.unwrap_or(&stream.data), offset);
         let mut parsed = parser.parse_object();
+        self.count_text(parser.reached().saturating_sub(offset));
         if cut.is_some_and(|cut| stopped_by_the_cut(&parsed, &parser, cut, offset)) {
             // The parser looks past the object, and may have stopped in a
             // neighbour that is too long itself: an object ends where the
@@ -615,6 +645,7 @@ impl<'a> Document<'a> {
                     limit: MAX_COMPRESSED_OBJECT,
                     what: "an object stored in an object stream",
                 })?;
+            self.count_text(next.len().saturating_sub(offset));
             parsed = Parser::at(next, offset).parse_object();
         }
         let obj = parsed.map_err(|e| bad(format!("object {num} at offset {offset}: {e}")))?;
@@ -692,8 +723,16 @@ impl<'a> Document<'a> {
         };
         let count = int("N")?.ok_or_else(|| bad("no /N"))?;
         let first = int("First")?.ok_or_else(|| bad("no /First"))?;
-        let decoded =
-            filters::decode_stream_with(&dict, &data, |o| self.resolve_top_level(o), self.limits)?;
+        let mut handled = 0;
+        let decoded = filters::decode_stream_counting(
+            &dict,
+            &data,
+            |o| self.resolve_top_level(o),
+            self.limits,
+            &mut handled,
+        );
+        self.count_text(handled / DECODING_SPEED);
+        let decoded = decoded?;
         ObjectStream::from_decoded(stream_num, decoded, count, first, self.limits.max_retained)
     }
 }

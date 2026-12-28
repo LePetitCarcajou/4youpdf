@@ -78,13 +78,43 @@ pub fn decode_stream_with<R>(
 where
     R: Fn(&Object) -> Result<Object>,
 {
+    decode_stream_counting(dict, data, resolve, limits, &mut 0)
+}
+
+/// Most bytes one byte of deflated data stands for (RFC 1951: 258 for two
+/// bits), rounded up.
+const MOST_INFLATION: usize = 1040;
+
+/// [`decode_stream_with`], adding to `handled` the bytes each filter took
+/// and gave, whether it succeeded or not: what decoding cost, which the size
+/// of the result does not tell.
+pub(crate) fn decode_stream_counting<R>(
+    dict: &Dict,
+    data: &[u8],
+    resolve: R,
+    limits: DecodeLimits,
+    handled: &mut usize,
+) -> Result<Vec<u8>>
+where
+    R: Fn(&Object) -> Result<Object>,
+{
     let chain = filter_chain(dict, &resolve)?;
-    if chain.is_empty() {
-        return Ok(data.to_vec());
-    }
     let mut current = data.to_vec();
+    *handled = handled.saturating_add(current.len());
     for (name, parms) in &chain {
-        current = apply_filter(name, parms.as_ref(), &current, &resolve, limits)?;
+        let applied = apply_filter(name, parms.as_ref(), &current, &resolve, limits);
+        let given = match &applied {
+            Ok(out) => out.len(),
+            Err(Error::LimitExceeded { .. }) => limits.max_output,
+            // The predictor may be what fails, everything once inflated.
+            Err(_) if takes_predictor(name) => current
+                .len()
+                .saturating_mul(MOST_INFLATION)
+                .min(limits.max_output),
+            Err(_) => 0,
+        };
+        *handled = handled.saturating_add(given);
+        current = applied?;
         if current.len() > limits.max_output {
             return Err(limit(limits, "decoded stream data"));
         }
