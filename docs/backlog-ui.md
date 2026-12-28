@@ -337,18 +337,21 @@ la liste une fois fait.
   l'arbre de chaque fichier, comme `/Dests`, sans qu'un nom en double en
   écrase un autre ; regarder aussi `/AF` au catalogue (14.13).
 - [ ] **Voir et enregistrer les pièces jointes** (consigné le 27 décembre
-  2026 ; rampe v0.9.0). Rien ne les montre. Une facture Factur-X est un PDF
+  2026 ; rampe « ce que contient le fichier »).
+  Rien ne les montre. Une facture Factur-X est un PDF
   qui porte ses données en pièce jointe. Une pièce jointe peut être
   dangereuse : 4YouPDF ne l'ouvre et ne la lance jamais, l'enregistre
   seulement sur demande, nettoie le nom proposé et borne la taille décodée.
   À couvrir : `/EmbeddedFiles` (7.11.4), les annotations de fichier joint
   (12.5.6.15) et les fichiers associés (14.13).
 - [ ] **Lister les commentaires déjà présents** (consigné le 27 décembre
-  2026 ; rampe v0.9.0). Le bloc B prévoit d'ajouter une note, rien ne
+  2026 ; rampe « ce que contient le fichier »).
+  Le bloc B prévoit d'ajouter une note, rien ne
   prévoyait de lire celles des autres : auteur, date, texte, réponses
   (12.5.6.2), et un clic mène à la page.
 - [ ] **Voir et effacer les informations du fichier** (consigné le
-  27 décembre 2026 ; rampe v0.9.0). Auteur, titre, dates, logiciel :
+  27 décembre 2026 ; rampe « ce que contient le fichier »).
+  Auteur, titre, dates, logiciel :
   dictionnaire d'informations et flux de métadonnées (14.3), à effacer
   ensemble. L'interface devra dire ce que cela n'efface pas : le contenu
   des pages, les commentaires, les métadonnées propres aux images.
