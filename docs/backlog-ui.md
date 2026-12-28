@@ -546,3 +546,9 @@ la liste une fois fait.
   supprimé des pages puis enregistré par-dessus ne l'a plus, et rien ne lui
   est proposé. À cadrer avec « Le contenu invisible d'une page gardée part
   avec elle ».
+- [ ] **Le rappel d'un fichier signé disparaît quand on enregistre avant
+  d'ouvrir un autre document** (consigné le 27 décembre 2026, session
+  v0.6.1-G, seconde partie, testeur ; lu dans le code, non essayé).
+  L'ouverture réussie efface les bandeaux, donc aussi celui qui vient d'être
+  posé. Le rappel du chiffrement suit le même chemin. Le bandeau de
+  l'ouverture avait déjà prévenu.

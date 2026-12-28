@@ -1419,3 +1419,24 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   72 objets : sa table garde 32 311 entrées libres. Aucun contenu n'y
   reste, seulement du poids. Renuméroter les objets à l'écriture, ou écrire
   la table sans ces entrées.
+- [ ] **Un fichier déjà réécrit par 4YouPDF est encore annoncé signé**
+  (consigné le 27 décembre 2026, session v0.6.1-G, seconde partie). Rien
+  n'est retiré du fichier, donc l'ancienne signature y reste, sans valeur.
+  Contrôler que `/ByteRange` couvre encore le fichier permettrait de dire
+  « signé, puis modifié » ; à faire avec la validation des signatures
+  (bloc D).
+- [ ] **`fyp info` répond « signé non » quand le catalogue est illisible**
+  (consigné le 27 décembre 2026, session v0.6.1-G, seconde partie,
+  relecteur). `Document::is_signed` rend `false` si `catalog()` échoue :
+  l'absence de réponse se lit comme une réponse. Remède : un résultat à trois
+  états, ou « signé        illisible » dans la ligne de commande.
+- [ ] **Un formulaire à droits d'usage Adobe est annoncé signé** (consigné le
+  27 décembre 2026, session v0.6.1-G, seconde partie, testeur). `/Perms /UR3`
+  est une signature au sens de la norme, et la réécriture l'invalide bien,
+  mais personne n'a signé le document (corpus : `160F-2019.pdf`,
+  `issue6127.pdf`, `prefilled_f1040.pdf`). Un texte à part dirait plus juste.
+- [ ] **`ops::pages` ne compte pas le texte qu'il parcourt** (consigné le
+  27 décembre 2026, session v0.6.1-G, seconde partie, testeur). Un fichier de
+  20 Ko à 1 000 pages compressées, chacune précédée de 8 Mo de blancs, occupe
+  `fyp pages extract` environ 8 s ; la fenêtre lit le même arbre. Lui
+  appliquer `Document::text_read`, comme la recherche d'une signature.

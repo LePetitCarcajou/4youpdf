@@ -42,6 +42,10 @@ coordonnée avec vous.
   imprimantes PDF le font) ; les préfixes de
   numérotation des pages et les noms des calques
   (`docs/backlog-technique.md`, `docs/backlog-ui.md`).
+- 4YouPDF dit qu'un PDF porte une signature électronique, et que ce qu'il
+  écrit n'est pas couvert par elle. Il ne vérifie aucune signature : il ne
+  dit pas qu'elle est bonne. Un fichier annoncé sans signature peut en
+  contenir une, rangée hors des endroits prévus par la norme.
 - Un module tiers s'exécute en WebAssembly sans accès au disque, au réseau
   ni aux autres modules, sauf permission déclarée dans son manifeste et
   accordée par l'utilisateur.

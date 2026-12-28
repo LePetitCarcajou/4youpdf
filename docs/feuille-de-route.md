@@ -308,7 +308,8 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
   Martin comprise. Reste à Martin, une fois fusionnée : signer le module de
   fusion sur son PC (`docs/reprise-pc.md`, « Ensuite »).
 - Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
-  signé invalide sa signature (`docs/sessions/v0.6.1-G.md`).
+  signé invalide sa signature (`docs/sessions/v0.6.1-G.md`). **Faite** le
+  27 décembre 2026 (`docs/sessions/v0.6.1-G2-rapport.md`).
 - Session `copie-partielle-ressources`, dans le cloud : une page extraite
   n'emporte pas les images ni les dessins des autres (brief :
   `docs/sessions/copie-partielle-ressources.md`).
