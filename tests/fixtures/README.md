@@ -75,6 +75,15 @@ Fichier hostile, trouvé par l'audit de sécurité du 23 décembre 2026 :
   par une erreur qui nomme la limite, et la page est retrouvée par le scan.
   Produit par `fixtures_gen.rs`.
 
+Chaînes de filtres hostiles (session chaine-de-filtres, 1er janvier 2027),
+produites par le test `#[ignore]` de `crates/fyp-core/tests/filter_chain.rs`.
+Le catalogue et la page sont dans l'object stream piégé ; le lire est une
+erreur qui nomme la limite :
+
+- `filters-many.pdf` — onze filtres `/Crypt`, un de trop.
+- `filters-empty-blocks.pdf` — 1,9 Ko, décompressé deux fois : la première
+  donne 1 Mo de blocs deflate vides, qui occupaient `fyp info` plusieurs secondes.
+
 Fichiers chiffrés par le handler de sécurité standard (ISO 32000-2, 7.6),
 mot de passe utilisateur vide, mot de passe propriétaire `owner`, produits
 par `fixtures_gen.rs` avec `fyp-crypto` (vecteurs d'initialisation et sels

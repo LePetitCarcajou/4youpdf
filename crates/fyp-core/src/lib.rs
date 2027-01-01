@@ -83,7 +83,8 @@ pub enum Error {
     /// Decoding would produce more than the configured amount of data.
     /// Protection against decompression bombs (ISO 32000-2, 7.4.4 note).
     LimitExceeded {
-        /// The limit that was hit, in bytes.
+        /// The limit that was hit, in bytes; 0 for what is refused
+        /// whatever its size.
         limit: usize,
         /// What was being produced when the limit was hit.
         what: &'static str,
@@ -162,6 +163,7 @@ impl fmt::Display for Error {
                 write!(f, "invalid document structure: {message}")
             }
             Error::Filter { filter, message } => write!(f, "{filter}: {message}"),
+            Error::LimitExceeded { limit: 0, what } => write!(f, "{what} is not read"),
             Error::LimitExceeded { limit, what } => {
                 write!(f, "{what} would exceed the limit of {limit} bytes")
             }
