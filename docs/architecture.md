@@ -102,6 +102,25 @@ se décompresse au-delà donne `Error::LimitExceeded`, jamais une allocation
 démesurée. `Document::open_with_limits` propage ce plafond aux flux xref,
 aux object streams et à `Document::decoded`.
 
+Le plafond par étage ne suffit pas quand les étages s'enchaînent : un flux
+de quelques centaines d'octets, décompressé deux fois puis recopié cent
+fois, ou décompressé en blocs deflate vides, occupait le lecteur de
+longues secondes sans rien donner. Deux plafonds bornent donc la chaîne,
+pour tous les appels : dix filtres au plus par flux (`MAX_FILTERS`), et ce
+que les filtres se passent de l'un à l'autre ne dépasse pas, en somme,
+64 Kio plus 16 fois les octets du flux dans le fichier. Seul le dernier
+étage va jusqu'à `max_output`. Dans le corpus, un vrai flux enchaîne deux
+filtres au plus, et le premier ne donne jamais plus de 8,6 fois les octets
+du flux. Au-delà, `Error::LimitExceeded` : une réécriture s'arrête et le
+dit. De `/DecodeParms`, seuls les paramètres des filtres présents sont lus.
+Exception : quand la table est reconstruite par scan, un object stream
+refusé est laissé de côté sans le dire, comme tout object stream illisible à
+cet endroit (`recover.rs`).
+
+Ces plafonds valent flux par flux. Un petit fichier fait de dizaines de flux
+piégés peut encore occuper le lecteur longtemps : un budget par document
+reste à faire (`docs/backlog-technique.md`).
+
 Les décodeurs ne dimensionnent rien d'après une valeur lue dans le fichier
 (`/N`, `/Size`, `/Index`, `/W`, `/Columns`) : les boucles s'arrêtent à la
 fin des données réellement présentes, et les largeurs absurdes sont refusées

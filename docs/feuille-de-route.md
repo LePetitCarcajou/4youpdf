@@ -300,7 +300,7 @@ faire attendre la session E. Sessions du 27 décembre 2026 :
 La lettre D a servi de nom provisoire et n'a pas de session. B et la fin de
 G passent en v0.6.2 ; leurs briefs gardent leur nom.
 
-### v0.6.2 — Palier « modules signés et suites de l'audit » (3 sessions)
+### v0.6.2 — Palier « modules signés et suites de l'audit » (4 sessions)
 Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session v0.6.1-B, dans le cloud : modules signés par la clé du projet,
   vérifiés sans réseau. Faite le 27 décembre 2026
@@ -313,6 +313,11 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session `copie-partielle-ressources`, dans le cloud : une page extraite
   n'emporte pas les images ni les dessins des autres (brief :
   `docs/sessions/copie-partielle-ressources.md`).
+- Session `chaine-de-filtres`, sur le PC, ajoutée le 1er janvier 2027 : un
+  flux piégé par ses filtres ne fige plus l'ouverture. Faite le même jour
+  (`docs/sessions/chaine-de-filtres-rapport.md`). Reste un petit fichier fait
+  de dizaines de tels flux : backlog technique, « Un petit PDF fait de
+  dizaines de flux piégés ».
 - Fin : grille de `docs/paliers.md`.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).

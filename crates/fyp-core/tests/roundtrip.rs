@@ -113,6 +113,13 @@ fn fixtures_round_trip() {
     assert!(!files.is_empty(), "no fixture found under tests/fixtures");
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        // Refused on purpose: `filter_chain.rs`.
+        if matches!(
+            name.as_str(),
+            "filters-many.pdf" | "filters-empty-blocks.pdf"
+        ) {
+            continue;
+        }
         let bytes = std::fs::read(&path).expect("read fixture");
         for style in [XrefStyle::Table, XrefStyle::Stream] {
             round_trip(&name, &bytes, style);
