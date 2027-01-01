@@ -11,7 +11,8 @@
 //! hostile stream cannot inflate into gigabytes ([`Error::LimitExceeded`]).
 //! A chain of filters is bounded too, in length ([`MAX_FILTERS`]) and in what
 //! its filters hand to one another: the work spent on a stream follows its
-//! size in the file, its last filter aside.
+//! size in the file, its last filter aside. The streams that hold the
+//! structure of a file are bounded together ([`DecodeBudget`]).
 //!
 //! Tolerance, in line with the rest of the reader: leading whitespace before
 //! zlib data, corrupt or truncated tails after some data was produced, and
@@ -54,7 +55,10 @@ const HANDED_FACTOR: usize = 16;
 /// Bounds applied while decoding (protection against hostile files).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DecodeLimits {
-    /// Maximum size, in bytes, of the output of any single filter stage.
+    /// Maximum size, in bytes, of the output of any single filter stage. Also
+    /// the fixed part of what the cross-reference and object streams of a
+    /// document may decode to, all together; the rest follows the size of
+    /// the file.
     pub max_output: usize,
     /// Maximum size, in bytes, of the decoded object streams (ISO 32000-2,
     /// 7.5.7) one [`crate::document::Document`] keeps at any time, their
@@ -96,27 +100,106 @@ pub fn decode_stream_with<R>(
 where
     R: Fn(&Object) -> Result<Object>,
 {
-    decode_stream_counting(dict, data, resolve, limits, &mut 0)
+    decode_stream_counting(dict, data, resolve, limits, &mut Spent::default())
 }
 
 /// Most bytes one byte of deflated data stands for (RFC 1951: 258 for two
 /// bits), rounded up.
 pub(crate) const MOST_INFLATION: usize = 1040;
 
-/// [`decode_stream_with`], adding to `handled` the bytes each filter took
-/// and gave, whether it succeeded or not: what decoding cost, which the size
-/// of the result does not tell.
+/// What decoding cost, in bytes, which the size of the result does not tell.
+/// Two counts, for neither bounds the other: a byte given costs about a
+/// nanosecond, but empty deflate blocks take microseconds per byte and give
+/// nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Spent {
+    /// Bytes the filters took in: those of the stream, then what each filter
+    /// handed to the next.
+    pub(crate) taken: usize,
+    /// Bytes the filters gave. One that failed counts for what it inflated,
+    /// or for its limit when it met it. Work slower than inflating, such as
+    /// that of a predictor, counts as the bytes inflated in the same time.
+    pub(crate) given: usize,
+}
+
+/// What undoing a predictor costs for each of its bytes, in bytes inflated:
+/// 16 to 19 ns were measured on 1 January 2027, for samples of one bit
+/// (TIFF) and rows of one byte (PNG).
+const PREDICTOR_COST: usize = 16;
+
+/// What decoding the streams that hold the structure of a file may still
+/// cost, all together: a fixed part, and a share for the size of the file.
+/// Each stream has its own limits, but a file of a few kilobytes may hold
+/// dozens, or make them overlap.
+#[derive(Debug, Clone)]
+pub(crate) struct DecodeBudget {
+    most: Spent,
+    left: Spent,
+}
+
+/// The fixed part and the share for the filters' input. Streams that do not
+/// overlap take in no more than the file, and what their filters hand to one
+/// another. Before any filter, those of a real file of the corpus hold 0.93
+/// times its size at most (1 January 2027).
+const MIN_TAKEN: usize = 64 << 10;
+const TAKEN_FACTOR: usize = 4;
+
+/// The share for the filters' output, next to
+/// [`DecodeLimits::max_output`]. A real file of the corpus gives 8.5 times
+/// its size at most.
+const GIVEN_FACTOR: usize = 128;
+
+impl DecodeBudget {
+    /// The budget of one reading of the structure of a file of `input_len`
+    /// bytes.
+    pub(crate) fn new(input_len: usize, limits: DecodeLimits) -> DecodeBudget {
+        DecodeBudget::of(Spent {
+            taken: input_len
+                .saturating_mul(TAKEN_FACTOR)
+                .saturating_add(MIN_TAKEN),
+            given: input_len
+                .saturating_mul(GIVEN_FACTOR)
+                .saturating_add(limits.max_output),
+        })
+    }
+
+    pub(crate) fn of(most: Spent) -> DecodeBudget {
+        DecodeBudget { most, left: most }
+    }
+
+    /// An error once the budget is used up, naming `what` it was for. To be
+    /// asked before the next stream is even parsed: parsing copies its data.
+    /// The budget may be exceeded by one stream, which has its own limits.
+    pub(crate) fn check(&self, what: &'static str) -> Result<()> {
+        let limit = if self.left.taken == 0 {
+            self.most.taken
+        } else if self.left.given == 0 {
+            self.most.given
+        } else {
+            return Ok(());
+        };
+        Err(Error::LimitExceeded { limit, what })
+    }
+
+    pub(crate) fn spend(&mut self, spent: Spent) {
+        self.left.taken = self.left.taken.saturating_sub(spent.taken);
+        self.left.given = self.left.given.saturating_sub(spent.given);
+    }
+}
+
+/// [`decode_stream_with`], adding to `spent` what each filter took and gave,
+/// whether it succeeded or not.
 pub(crate) fn decode_stream_counting<R>(
     dict: &Dict,
     data: &[u8],
     resolve: R,
     limits: DecodeLimits,
-    handled: &mut usize,
+    spent: &mut Spent,
 ) -> Result<Vec<u8>>
 where
     R: Fn(&Object) -> Result<Object>,
 {
-    decode_chain(dict, data, resolve, limits, handled, false)
+    decode_chain(dict, data, resolve, limits, spent, false)
 }
 
 /// The one loop over the filters of a stream, with its limits. `whole`: see
@@ -126,15 +209,16 @@ fn decode_chain<R>(
     data: &[u8],
     resolve: R,
     limits: DecodeLimits,
-    handled: &mut usize,
+    spent: &mut Spent,
     whole: bool,
 ) -> Result<Vec<u8>>
 where
     R: Fn(&Object) -> Result<Object>,
 {
+    // Whoever reads the stream has copied it, decoded or not.
+    spent.taken = spent.taken.saturating_add(data.len());
     let chain = filter_chain(dict, &resolve)?;
     let mut current = data.to_vec();
-    *handled = handled.saturating_add(current.len());
     let most_handed = data
         .len()
         .saturating_mul(HANDED_FACTOR)
@@ -153,18 +237,21 @@ where
                 message: "data without its end".into(),
             });
         }
-        let applied = apply_filter(name, parms.as_ref(), &current, &resolve, limits);
+        if i > 0 {
+            spent.taken = spent.taken.saturating_add(current.len());
+        }
+        let mut work = PredictorWork::default();
+        let applied = apply_filter(name, parms.as_ref(), &current, &resolve, limits, &mut work);
         let given = match &applied {
-            Ok(out) => out.len(),
+            // PNG rows lose a byte each, which was inflated too.
+            Ok(out) => out.len().max(work.inflated),
+            // The predictor is what failed, everything once inflated.
+            Err(_) if work.inflated > 0 => work.inflated,
             Err(Error::LimitExceeded { .. }) => limits.max_output,
-            // The predictor may be what fails, everything once inflated.
-            Err(_) if takes_predictor(name) => current
-                .len()
-                .saturating_mul(MOST_INFLATION)
-                .min(limits.max_output),
             Err(_) => 0,
         };
-        *handled = handled.saturating_add(given);
+        let undone = work.undone.saturating_mul(PREDICTOR_COST);
+        spent.given = spent.given.saturating_add(given).saturating_add(undone);
         current = match applied {
             Ok(out) if out.len() <= limits.max_output => out,
             Ok(_) | Err(Error::LimitExceeded { .. }) if !is_last => {
@@ -273,14 +360,16 @@ fn apply_filter<R>(
     data: &[u8],
     resolve: &R,
     limits: DecodeLimits,
+    work: &mut PredictorWork,
 ) -> Result<Vec<u8>>
 where
     R: Fn(&Object) -> Result<Object>,
 {
     match name.0.as_slice() {
         b"FlateDecode" | b"Fl" => {
-            let inflated = flate_decode(data, limits)?;
-            apply_predictor_parms(inflated, parms, resolve)
+            let out = flate_decode(data, limits)?;
+            work.inflated = out.len();
+            apply_predictor_parms(out, parms, resolve, &mut work.undone)
         }
         b"LZWDecode" | b"LZW" => Err(Error::Unsupported {
             feature: "LZWDecode filter (ISO 32000-2, 7.4.4)",
@@ -376,7 +465,21 @@ pub struct Predictor {
 /// but gives no maximum; this keeps row sizes sane on hostile input.
 const MAX_COLORS: usize = 256;
 
-fn apply_predictor_parms<R>(data: Vec<u8>, parms: Option<&Dict>, resolve: &R) -> Result<Vec<u8>>
+/// What a filter that takes a predictor went through, for [`Spent`].
+#[derive(Default)]
+struct PredictorWork {
+    /// Bytes inflated, before any predictor.
+    inflated: usize,
+    /// Those a predictor was then undone on.
+    undone: usize,
+}
+
+fn apply_predictor_parms<R>(
+    data: Vec<u8>,
+    parms: Option<&Dict>,
+    resolve: &R,
+    undone: &mut usize,
+) -> Result<Vec<u8>>
 where
     R: Fn(&Object) -> Result<Object>,
 {
@@ -413,6 +516,7 @@ where
         .ok()
         .filter(|&c| c >= 1)
         .ok_or_else(|| bad("/Columns must be at least 1"))?;
+    *undone = data.len();
     apply_predictor(
         &data,
         Predictor {
@@ -700,7 +804,7 @@ pub(crate) fn decode_stream_whole<R>(
 where
     R: Fn(&Object) -> Result<Object>,
 {
-    decode_chain(dict, data, resolve, limits, &mut 0, true)
+    decode_chain(dict, data, resolve, limits, &mut Spent::default(), true)
 }
 
 /// Whether `data` holds the end-of-data mark of filter `name`. A filter with
@@ -1348,11 +1452,11 @@ mod tests {
     #[test]
     fn filters_hand_little_to_one_another() {
         let decode = |filters: &str, data: &[u8]| {
-            let mut handled = 0;
+            let mut spent = Spent::default();
             let d = dict(&format!("<< /Filter [{filters}] >>"));
             let limits = DecodeLimits::default();
-            let out = decode_stream_counting(&d, data, direct, limits, &mut handled);
-            (out, handled)
+            let out = decode_stream_counting(&d, data, direct, limits, &mut spent);
+            (out, spent)
         };
         let most = |data: &[u8]| MAX_HANDED + HANDED_FACTOR * data.len();
         let big = vec![b' '; 8 << 20];
@@ -1361,25 +1465,97 @@ mod tests {
         // Compressed twice, as some programs do: what is handed is short.
         assert_eq!(decode("/Fl /Fl", &zlib(&bomb)).0.as_ref(), Ok(&big));
         for filters in ["/Fl /Crypt", "/Fl /AHx", "/Fl /Fl", "/Crypt /Fl /RL"] {
-            let (out, handled) = decode(filters, &bomb);
+            let (out, spent) = decode(filters, &bomb);
             assert!(
                 matches!(out, Err(Error::LimitExceeded { what, .. }) if what.contains("hand to one another")),
                 "{filters}"
             );
-            assert!(handled <= 2 * bomb.len() + most(&bomb), "{filters}");
+            // `/Crypt` first gives the stream as it is.
+            assert!(spent.taken <= 2 * bomb.len(), "{filters}");
+            assert!(spent.given <= bomb.len() + most(&bomb), "{filters}");
         }
         // Filters without a limit of their own: `z` stands for four bytes.
         let zeros = vec![b'z'; 40_000];
         assert!(decode("/A85 /Crypt", &zeros).0.is_ok());
         // Each hand-over is allowed, not all of them together.
         let part = zlib(&vec![b' '; 30_000]);
-        let (out, handled) = decode("/Fl /Crypt /Crypt", &part);
+        let (out, spent) = decode("/Fl /Crypt /Crypt", &part);
         assert!(out.is_ok());
-        assert_eq!(handled, part.len() + 3 * 30_000, "each filter counts");
-        let (out, handled) = decode("/Fl /Crypt /Crypt /Crypt", &part);
+        let each = Spent {
+            taken: part.len() + 2 * 30_000,
+            given: 3 * 30_000,
+        };
+        assert_eq!(spent, each, "each filter counts");
+        let (out, spent) = decode("/Fl /Crypt /Crypt /Crypt", &part);
         // The limit itself, not what was left of it.
         assert!(matches!(out, Err(Error::LimitExceeded { limit, .. }) if limit == most(&part)));
         // The copy that goes past the limit is made, and counted.
-        assert!(handled <= 2 * (part.len() + most(&part)));
+        assert!(spent.given <= 2 * most(&part));
+    }
+
+    /// A stream that fails costs what it gave until then, no more: a broken
+    /// one must not use up what a document may decode.
+    #[test]
+    fn a_failure_costs_what_was_decoded() {
+        let spent = |entries: &str, data: &[u8]| {
+            let mut spent = Spent::default();
+            let limits = DecodeLimits::default();
+            let d = dict(&format!("<< {entries} >>"));
+            assert!(decode_stream_counting(&d, data, direct, limits, &mut spent).is_err());
+            (spent.taken, spent.given)
+        };
+        let junk = [0xFF; 1000];
+        assert_eq!(spent("/Filter /FlateDecode", &junk), (1000, 0));
+        assert_eq!(spent("/Filter /LZWDecode", &junk), (1000, 0));
+        // The predictor fails, everything once inflated.
+        let data = zlib(&[0; 5000]);
+        let bad = "/Filter /FlateDecode /DecodeParms << /Predictor 99 >>";
+        assert_eq!(spent(bad, &data), (data.len(), 5000));
+        // Refused before any filter: the stream was read all the same.
+        assert_eq!(spent("/Filter 7", &junk), (1000, 0));
+    }
+
+    /// Undoing a predictor takes longer than inflating, and may give less
+    /// than what was inflated.
+    #[test]
+    fn a_predictor_costs_more_than_what_it_gives() {
+        let data = zlib(&[0; 6000]);
+        for (parms, given) in [
+            (
+                "/Predictor 2 /Colors 1 /BitsPerComponent 1 /Columns 80",
+                6000,
+            ),
+            ("/Predictor 12 /Columns 1", 3000),
+        ] {
+            let mut spent = Spent::default();
+            let limits = DecodeLimits::default();
+            let d = dict(&format!(
+                "<< /Filter /FlateDecode /DecodeParms << {parms} >> >>"
+            ));
+            let out = decode_stream_counting(&d, &data, direct, limits, &mut spent);
+            assert_eq!(out.map(|out| out.len()), Ok(given));
+            assert_eq!(spent.given, 6000 * (1 + PREDICTOR_COST), "{parms}");
+        }
+    }
+
+    #[test]
+    fn a_budget_lets_the_last_stream_past_its_end_and_no_other() {
+        let limits = DecodeLimits {
+            max_output: 1000,
+            ..DecodeLimits::default()
+        };
+        let mut budget = DecodeBudget::new(10, limits);
+        let (taken, given) = (MIN_TAKEN + 40, 1000 + 1280);
+        budget.spend(Spent {
+            taken: taken - 1,
+            given: given - 1,
+        });
+        assert_eq!(budget.check("x"), Ok(()));
+        let refused = |limit| Err(Error::LimitExceeded { limit, what: "x" });
+        let mut other = budget.clone();
+        other.spend(Spent { taken: 9, given: 0 });
+        assert_eq!(other.check("x"), refused(taken));
+        budget.spend(Spent { taken: 0, given: 9 });
+        assert_eq!(budget.check("x"), refused(given));
     }
 }

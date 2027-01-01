@@ -118,9 +118,32 @@ Exception : quand la table est reconstruite par scan, un object stream
 refusé est laissé de côté sans le dire, comme tout object stream illisible à
 cet endroit (`recover.rs`).
 
-Ces plafonds valent flux par flux. Un petit fichier fait de dizaines de flux
-piégés peut encore occuper le lecteur longtemps : un budget par document
-reste à faire (`docs/backlog-technique.md`).
+Ces plafonds valent flux par flux, et un petit fichier peut en contenir des
+dizaines, ou les faire se chevaucher. Les flux qui portent la structure du
+fichier (flux xref, object streams) partagent donc un budget
+(`filters::DecodeBudget`), fait de deux comptes, parce que l'un ne borne pas
+l'autre : les octets que les filtres lisent, 64 Kio plus 4 fois le fichier
+(un bloc deflate vide coûte des microsecondes par octet lu et ne rend rien),
+et ceux qu'ils rendent, `max_output` plus 128 fois le fichier. Dans le
+corpus, les flux de structure d'un vrai fichier font au plus 0,93 fois sa
+taille avant décodage, et 8,5 fois après. Ce qui coûte plus cher qu'une
+décompression compte davantage : 16 fois sa taille pour un prédicteur,
+12 fois pour l'en-tête d'un object stream. Le budget
+est vérifié avant même de parser le flux suivant, et seul le dernier flux
+peut le dépasser. Chaque lecture de la structure a le sien, pour qu'un
+fichier abîmé, lu trois fois, ne soit pas refusé à la troisième :
+
+- la chaîne `/Prev`, `/XRefStm` compris : au-delà, le scan prend le relais ;
+- le scan de reconstruction : au-delà, les object streams restants sont
+  laissés de côté, comme un flux illisible ;
+- le document ouvert : au-delà, un object stream pas encore lu donne
+  `Error::LimitExceeded` ; ce qui a été lu reste lisible. Seul le premier
+  décodage de chaque flux compte : rendre la mémoire (`release_decoded`) puis
+  relire n'use rien, et un document peut rester ouvert des heures, tant que
+  ses object streams tiennent ensemble dans le cache.
+
+Les contenus de pages (`Document::decoded`) restent hors budget : l'appelant
+les demande un à un.
 
 Les décodeurs ne dimensionnent rien d'après une valeur lue dans le fichier
 (`/N`, `/Size`, `/Index`, `/W`, `/Columns`) : les boucles s'arrêtent à la
@@ -152,7 +175,8 @@ anciennement utilisé en sort le premier, et un flux qui n'y tient pas seul
 donne `Error::LimitExceeded`. Un chargement qui échoue est retenu lui aussi,
 pour ne pas décoder le même flux à chaque objet demandé. Un document qui
 fait tourner des flux trop gros pour tenir ensemble les décode de nouveau,
-jusqu'à 16 fois `max_retained` au total, puis reçoit une erreur : sans cette
+jusqu'à 16 fois `max_retained` rendus et 16 fois le fichier lus au total,
+échecs compris, puis reçoit une erreur : sans cette
 borne, le plafond changerait une saturation de mémoire en attente sans fin.
 Un objet compressé s'étend sur 8 Mio au plus (2 Mo pour le plus gros du
 corpus), et une fois lu ne pèse pas plus que la moitié de `max_retained`
@@ -243,8 +267,8 @@ Règles du scan :
   chaque objet une seule fois, sur les données coupées à l'objet suivant,
   et ne relit sur toutes les données que le premier objet du flux qui ne
   se parse pas sur sa coupe.
-  Le décodage des object streams, lui, n'a pour borne que la limite de
-  décodage de chaque flux ; ils sont décodés l'un après l'autre et aucun
+  Le décodage des object streams a son propre budget (« Filtres et
+  limites ») ; ils sont décodés l'un après l'autre et aucun
   n'est gardé. Leurs en-têtes ne font pas dépasser à la table le plafond
   d'entrées d'une table déclarée : les objets en trop sont laissés de
   côté. Un fichier sans aucun objet valide donne

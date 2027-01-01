@@ -12,7 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::filters::{self, DecodeLimits};
+use crate::filters::{self, DecodeBudget, DecodeLimits, Spent};
 use crate::lexer::{Lexer, Token};
 use crate::object::{Dict, Name, Object};
 use crate::parser::Parser;
@@ -103,16 +103,19 @@ struct Budget {
     max_entries: usize,
     max_rows: usize,
     rows_left: usize,
+    /// For the sections that decode much and give few rows.
+    decoding: DecodeBudget,
 }
 
 impl Budget {
-    fn new(input_len: usize) -> Budget {
+    fn new(input_len: usize, limits: DecodeLimits) -> Budget {
         let max_entries = max_entries(input_len);
         let max_rows = max_entries.saturating_mul(ROWS_PER_ENTRY);
         Budget {
             max_entries,
             max_rows,
             rows_left: max_rows,
+            decoding: DecodeBudget::new(input_len, limits),
         }
     }
 
@@ -178,7 +181,7 @@ impl Xref {
     /// cross-reference streams.
     pub fn parse_with_limits(input: &[u8], startxref: usize, limits: DecodeLimits) -> Result<Xref> {
         let mut visited = BTreeSet::new();
-        let mut budget = Budget::new(input.len());
+        let mut budget = Budget::new(input.len(), limits);
         let (newest, kind) = load_section(input, startxref, limits, &mut visited, &mut budget)?;
         let mut next = prev_offset(&newest.trailer, startxref)?;
         let mut entries = newest.entries;
@@ -405,6 +408,9 @@ fn parse_stream_section(
     if offset >= input.len() {
         return Err(bad(offset, "offset beyond end of file"));
     }
+    budget
+        .decoding
+        .check("the cross-reference streams decoded for this document")?;
     let (_, obj) = Parser::at(input, offset)
         .parse_indirect()
         .map_err(|_| bad(offset, "expected `xref` or a cross-reference stream"))?;
@@ -416,7 +422,11 @@ fn parse_stream_section(
     }
     // Entries of a cross-reference stream dictionary are direct objects
     // (7.5.8.2): references are not followed, there is no table yet.
-    let decoded = filters::decode_stream_with(&dict, &data, |o| Ok(o.clone()), limits)?;
+    let direct = |o: &Object| Ok(o.clone());
+    let mut spent = Spent::default();
+    let decoded = filters::decode_stream_counting(&dict, &data, direct, limits, &mut spent);
+    budget.decoding.spend(spent);
+    let decoded = decoded?;
     let widths = field_widths(&dict, offset)?;
     let row_len: usize = widths.iter().sum();
     let mut rows = decoded.chunks_exact(row_len.max(1));
@@ -437,8 +447,7 @@ fn parse_stream_section(
             }
         }
     }
-    // Rows no subsection claims were decoded all the same. What the filters
-    // decoded on the way to them is not counted.
+    // Rows no subsection claims were decoded all the same.
     budget.spend(rows.len(), offset)?;
     Ok(Section {
         entries,

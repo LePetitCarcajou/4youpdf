@@ -11,6 +11,7 @@ use std::rc::Rc;
 use crate::document::Document;
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::ops::Budget;
+use crate::Error;
 
 /// Most `/Parent` links followed from a widget to its field: the same cap
 /// as the depth of the trees of `navigation.rs`.
@@ -34,7 +35,9 @@ impl Document<'_> {
     /// to be signed, is not one.
     ///
     /// Tolerant: what cannot be read is passed over, and never an error.
-    /// When a limit stops the search, the document's own word is taken
+    /// When a limit stops the search, or keeps one of the objects it needs
+    /// from being read, the document's own word is taken, unless the limit
+    /// hides the catalog or the form that gives it
     /// (`/SigFlags`, 12.7.3). The document keeps no more decoded than
     /// before. What other threads read from it meanwhile counts towards the
     /// limit.
@@ -50,6 +53,7 @@ impl Document<'_> {
                     .saturating_add(MAX_TEXT),
                 other_fields: HashSet::new(),
                 parents: HashMap::new(),
+                limited: false,
             };
             search.run(&catalog).unwrap_or_else(|_| {
                 search
@@ -78,6 +82,9 @@ struct Search<'d, 'a> {
     other_fields: HashSet<ObjRef>,
     /// See [`Search::parent`].
     parents: HashMap<ObjRef, Option<Rc<Links>>>,
+    /// An object was passed over because of a limit of the document, not
+    /// because it is broken: a signature may be there.
+    limited: bool,
 }
 
 /// What a widget has or hands down: whether its `/FT` is `/Sig`, its `/V`
@@ -98,7 +105,11 @@ struct Field {
 
 impl Search<'_, '_> {
     fn run(&mut self, catalog: &Dict) -> Found {
-        Ok(self.permissions(catalog)? || self.fields(catalog)? || self.widgets(catalog)?)
+        let found = self.permissions(catalog)? || self.fields(catalog)? || self.widgets(catalog)?;
+        if !found && self.limited {
+            return Err(Stopped);
+        }
+        Ok(found)
     }
 
     /// The signatures of `/Perms` (12.8.6): `/DocMDP`, `/UR3`, and
@@ -310,7 +321,9 @@ impl Search<'_, '_> {
     /// `obj`, references followed; `None` when it cannot be read.
     fn read(&mut self, obj: &Object) -> std::result::Result<Option<Object>, Stopped> {
         let before = self.doc.text_read();
-        let found = self.doc.resolve(obj).ok();
+        let found = self.doc.resolve(obj);
+        self.limited |= matches!(found, Err(Error::LimitExceeded { .. }));
+        let found = found.ok();
         let text = self.doc.text_read().wrapping_sub(before);
         self.text_left = self.text_left.checked_sub(text).ok_or(Stopped)?;
         if let Some(found) = &found {
