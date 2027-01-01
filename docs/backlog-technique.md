@@ -448,30 +448,15 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   ligne ou au premier `%`, mémoriser le début de la ligne courante d'un
   candidat au suivant, ou débiter ce parcours du budget ; puis ajouter ces
   écritures au test.
-- [ ] **Les object streams d'un fichier reconstruit sont tous décodés à
-  l'ouverture, sans débit du budget du scan** (consigné le 3 octobre 2026,
-  session v0.5.1-recover, testeur D2 ; réduit le 24 décembre 2026, session
-  securite-bombes : la mémoire est bornée, le temps reste). Ils sont décodés
-  l'un après l'autre sans être gardés, et leurs en-têtes ne dépassent plus
-  le plafond d'entrées de la table ; ce qui suit ne concerne que la durée.
-  `recover::Scan::load_object_stream`
-  décode chaque `/Type /ObjStm` sous la seule limite
-  `DecodeLimits::max_output` (256 Mio par étage) : un flux de 983 octets
-  compressé deux fois coûtait 0,33 s, un fichier de 43 Ko à 64 flux 22,6 s à
-  `fyp info` (mesures d'avant le 1er janvier 2027 : ce que le premier étage
-  passe au second est borné depuis ; 50 flux de blocs deflate vides,
-  17,5 Ko, y coûtent encore 9 s). Débiter les octets décodés du budget du
-  scan ferait perdre ses objets à un fichier sain dont les object streams
-  se compressent beaucoup (de l'ordre de sept fois, estimation non
-  mesurée) : le remède est à choisir. `DecodeLimits::max_retained` borne ce
-  que garde le chemin normal, pas la somme de ce qui est décodé : ce
-  chemin-là décode ses object streams à la demande et reste exposé, en durée
-  seulement, à une arborescence de pages répartie sur des milliers de flux
-  (`RELOAD_FACTOR` ne borne que les relectures). La
-  recherche du
-  catalogue lit en plus jusqu'à trois fois les données décodées d'un flux
-  (recherche de `/Catalog`, analyses sur les coupes, relecture entière) :
-  0,77 s au lieu de 0,49 s sur un flux décodé à 200 Mio.
+- [ ] **La recherche du catalogue relit jusqu'à trois fois les données
+  décodées d'un object stream** (consigné le 3 octobre 2026, session
+  v0.5.1-recover, testeur D2 ; réduit le 24 décembre 2026, session
+  securite-bombes, puis le 1er janvier 2027, session
+  budget-de-decodage : le
+  décodage des object streams d'un fichier reconstruit a maintenant un
+  budget). Recherche de `/Catalog`, analyses sur les coupes, relecture
+  entière : 0,77 s au lieu de 0,49 s sur un flux décodé à 200 Mio. Borné par
+  le même budget.
 - [ ] **La reconstruction ne reconnaît pas un catalogue rangé dans un
   object stream quand un autre objet y est déclaré dans ses octets et
   qu'un objet listé avant lui dans l'en-tête ne se parse pas non plus sur
@@ -1108,22 +1093,19 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   occupe une quinzaine de secondes avant l'erreur, contre 0,9 s et plus de
   mémoire avant la session. Borné par `RELOAD_FACTOR` ; l'allocation n'est
   jamais rendue à un `Document` gardé ouvert. Aucun fichier du corpus n'est
-  touché.
-- [ ] **Une chaîne `/Prev` dont les sections décodent beaucoup et ne rendent
+  touché. Le 1er janvier 2027, session budget-de-decodage : le travail d'un
+  prédicteur compte désormais 16 fois dans cette borne, et ce que les filtres
+  lisent a la sienne.
+- [x] **Une chaîne `/Prev` dont les sections décodent beaucoup et ne rendent
   aucune ligne n'a pas de borne de temps** (consigné le 24 décembre 2026,
-  session securite-bombes, testeur D4 et relecteur). `xref::Budget` compte
-  les lignes de la sortie finale, pas les octets des étages intermédiaires :
-  avec `[/FlateDecode /FlateDecode /ASCIIHexDecode]`, 60 sections (43 Ko)
-  coûtaient 7,7 s à `fyp info`. Réduit le 1er janvier 2027, session
-  chaine-de-filtres : ce fichier-là est refusé en 10 ms, mais 60 sections de
-  blocs deflate vides (16,6 Ko) coûtent encore 5,4 s. Remède : débiter les
-  octets décodés par étage.
-- [ ] **Le nouveau décodage d'un object stream en échec n'est débité que du
+  session securite-bombes ; fermé le 1er janvier 2027, session
+  budget-de-decodage).
+  `xref::Budget` débite aussi les octets décodés, étage par étage.
+- [x] **Le nouveau décodage d'un object stream en échec n'est débité que du
   poids de son erreur** (consigné le 24 décembre 2026, session
-  securite-bombes, relecteur). `StreamCache::insert` retire de
-  `reloads_left` une centaine d'octets pour un flux qui a pu en décoder
-  256 Mio avant d'échouer. Lu dans le code, effet non mesuré. Remède :
-  débiter les octets décodés.
+  securite-bombes ; fermé le 1er janvier 2027, session
+  budget-de-decodage).
+  Les octets lus et rendus sont débités, échec compris.
 - [ ] **Les plafonds de mémoire refusent quelques fichiers bizarres mais
   lisibles** (consigné le 24 décembre 2026, session securite-bombes,
   testeur D9 et D10). `fyp rewrite` refuse un object stream de plus de 8 Mio
@@ -1155,22 +1137,21 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   23 décembre 2026, audit de sécurité ; fermé le 1er janvier 2027, session
   chaine-de-filtres). Dix filtres au plus, et ce qu'ils se passent de l'un à
   l'autre est borné par la taille du flux dans le fichier.
-- [ ] **Un petit PDF fait de dizaines de flux piégés fige encore l'ouverture**
-  (consigné le 1er janvier 2027, session chaine-de-filtres, testeur D2 et
-  D3). Chaque flux reste sous ses plafonds, rien ne borne leur somme. Mesuré
-  avec `fyp info` : 50 object streams de blocs deflate vides, 17,5 Ko, 4,8 s
-  (9 s si la table est reconstruite) ; 60 flux qui se chevauchent, chacun
-  ayant un `/Length` qui va jusqu'au dernier `endstream`, 21,9 Ko, 19,7 s,
-  et le coût croît alors comme le carré de la taille. Même durée avant la
-  session. **Prioritaire.** Remède : un budget de décodage par document,
-  partagé par les object streams, la chaîne `/Prev` et le scan de
-  reconstruction, qui compte ce que chaque filtre lit et rend.
+- [x] **Un petit PDF fait de dizaines de flux piégés fige encore l'ouverture**
+  (consigné le 1er janvier 2027, session chaine-de-filtres ; fermé le
+  1er janvier 2027, session
+  budget-de-decodage). Les flux de structure partagent un budget qui
+  compte ce que leurs filtres lisent et rendent.
 - [ ] **Un object stream refusé pour une limite disparaît sans un mot quand la
   table est reconstruite** (consigné le 1er janvier 2027, session
   chaine-de-filtres, testeur D1). `recover::Scan::load_object_stream` jette
   l'erreur (`.ok()?`), comme pour un flux abîmé : `fyp info` annonce un objet
   de moins. Ancien, mais les nouveaux plafonds y mènent plus de fichiers
-  fabriqués. Aucun fichier du corpus n'est touché. Remède : garder la
+  fabriqués. Aucun fichier du corpus n'est touché. Depuis la session
+  budget-de-decodage, le même jour, c'est aussi le sort de tous les object
+  streams qui suivent l'épuisement du budget du scan : lus dans l'ordre du
+  fichier, ce sont les plus récents qui manquent, et une version plus ancienne
+  d'un objet peut alors servir sans avertissement. Remède : garder la
   première erreur de limite du scan et l'afficher à côté de « réparé ».
 - [ ] **Un flux sain mais très répétitif, encodé deux fois, est refusé**
   (consigné le 1er janvier 2027, session chaine-de-filtres, testeur D4).
@@ -1179,14 +1160,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   passe plus de 64 Kio plus 16 fois le flux. Aucun fichier du corpus n'est
   touché (8,6 fois au plus). À revoir si un vrai fichier est refusé : relever
   `MAX_HANDED` ou `HANDED_FACTOR`, ou compter selon le coût du filtre suivant.
-- [ ] **`is_signed` répond « non » quand la signature est dans un flux refusé
-  pour une limite** (consigné le 1er janvier 2027, session chaine-de-filtres,
-  testeur et relecteur). L'erreur de lecture est passée sous silence, et
-  `fyp info` affiche « signé non ». D'après le code, une réécriture s'arrête
-  ensuite sur la même limite, sauf si la table a été reconstruite : l'objet
-  disparaît alors, et la signature avec lui, sans avertissement. Non essayé
-  dans la fenêtre. Remède : traiter une `LimitExceeded` comme un arrêt de la
-  recherche et croire `/SigFlags`.
+- [ ] **`is_signed` répond « non » quand la signature est dans un flux laissé
+  de côté par la reconstruction** (consigné le 1er janvier 2027, session
+  chaine-de-filtres, testeur et relecteur ; réduit le 1er janvier 2027, session
+  budget-de-decodage). Quand la table est bonne, un objet refusé pour une
+  limite fait maintenant croire `/SigFlags`, sauf si c'est le catalogue ou
+  l'objet `/AcroForm`, qui le porte : la réponse reste « non ». Quand elle est
+  reconstruite, l'objet n'est pas dans la table : rien ne dit qu'il manque.
 - [ ] **`ci.yml` et `fuzz.yml` n'ont pas de bloc `permissions`** (consigné le 23
   décembre 2026, audit de sécurité). Leur jeton suit le réglage par défaut
   du dépôt. Fixer `contents: read`.
@@ -1470,6 +1450,11 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   20 Ko à 1 000 pages compressées, chacune précédée de 8 Mo de blancs, occupe
   `fyp pages extract` environ 8 s ; la fenêtre lit le même arbre. Lui
   appliquer `Document::text_read`, comme la recherche d'une signature.
+  **Prioritaire**, complété le 1er janvier 2027, session budget-de-decodage,
+  testeur D4 : `fyp links` est touché aussi, et plus court suffit. 50 pages
+  qui désignent un même objet compressé de 7 Mio, 8 Ko, l'occupent 7,9 s ;
+  200 pages, 11 Ko, plus de 25 s. Le flux n'est décodé qu'une fois, c'est
+  l'objet qui est relu à chaque page.
 - [ ] **Le noyau ne décode pas `LZWDecode`** (consigné le 28 décembre 2026,
   session copie-partielle-ressources). Une page dont le contenu est en LZW
   (ISO 32000-2, 7.4.4) garde toutes ses ressources dans une copie
@@ -1501,23 +1486,26 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   atteignent la limite, et toutes les pages gardent leurs ressources, avec
   l'avertissement. Donner un numéro à ces polices, comme `lift` le fait déjà
   pour celles qui ont `/Resources`.
-- [ ] **Un object stream abîmé peut faire arrêter trop tôt la recherche d'une
-  signature** (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie,
-  relecteur ; lu dans le code, non essayé). `decode_stream_counting` compte un
-  échec de Flate ou de LZW au pire cas, 1 040 fois l'entrée : deux flux
-  corrompus de 250 Ko épuisent la borne d'un petit fichier. La réponse vient
-  alors de `/SigFlags`.
+- [x] **Un object stream abîmé peut faire arrêter trop tôt la recherche d'une
+  signature** (consigné le 28 décembre 2026, session v0.6.1-G, seconde
+  partie ; fermé le 1er janvier 2027, session
+  budget-de-decodage).
+  Un échec ne coûte plus que ce qui a vraiment été décodé.
 - [ ] **Le déchiffrement n'est pas compté dans le texte parcouru** (consigné
   le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur). Un fichier
   RC4 de 2 Mo fait de chaînes vides occupe la recherche d'une signature 11 s,
   et cette durée croît avec la taille du fichier.
-- [ ] **Les prédicteurs et l'index d'un object stream coûtent plus que ce que
-  compte la recherche d'une signature** (consigné le 28 décembre 2026, session
-  v0.6.1-G, seconde partie, testeur). Un fichier de 16 Ko à prédicteur TIFF
-  d'un bit par composante l'occupe 13,6 s, un de 24 Ko à en-têtes de
-  9 millions de paires 3,2 s. Borné, et ancien dans son principe : un
-  catalogue dans un tel flux occupe déjà la v0.6.1 6,8 s. Compter au plein
-  tarif la sortie d'un prédicteur et l'en-tête (`/First`).
+- [ ] **Un seul flux à prédicteur occupe encore le lecteur plusieurs secondes**
+  (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur ;
+  réduit le 1er janvier 2027, session
+  budget-de-decodage). Le travail d'un prédicteur
+  compte maintenant 16 fois dans le budget des flux de structure et dans la
+  recherche d'une signature, donc leur nombre n'y change plus rien, mais un
+  flux seul peut rendre `max_output` : 250 Mio à prédicteur TIFF d'un bit
+  coûtent environ 4 s, deux fois si la table est reconstruite. Remède : rendre
+  `tiff_unpredict` et `png_unpredict` plus rapides (16 à 19 ns par octet,
+  une allocation par ligne). L'index d'un object stream (`/First`), lui, n'est
+  toujours pas compté dans la recherche d'une signature.
 - [ ] **Deux fautes dans la recherche d'une signature passent les tests**
   (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur) :
   `other_fields` jamais consulté, et la relecture après la coupe à 8 Mio non

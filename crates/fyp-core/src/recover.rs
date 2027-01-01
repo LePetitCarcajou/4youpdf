@@ -37,7 +37,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::document::ObjectStream;
-use crate::filters::{self, DecodeLimits};
+use crate::filters::{self, DecodeBudget, DecodeLimits, Spent};
 use crate::lexer::{is_delimiter, is_whitespace};
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::parser::{find, Parser};
@@ -301,12 +301,20 @@ impl Scan<'_> {
 
     /// Open every object stream found and index its objects, subject to the
     /// "last wins" rule. A stream that cannot be decoded or parsed is
-    /// skipped: its objects are simply not found.
+    /// skipped: its objects are simply not found. So are those left when
+    /// the streams before them have used up the [`DecodeBudget`].
     fn index_object_streams(&mut self, limits: DecodeLimits) {
         let max_entries = xref::max_entries(self.input.len());
         let streams = std::mem::take(&mut self.object_streams);
+        let mut decoding = DecodeBudget::new(self.input.len(), limits);
         for (num, at, end) in streams {
-            let Some(stream) = self.load_object_stream(num, at, end, limits) else {
+            if decoding.check("object streams").is_err() {
+                break;
+            }
+            let mut spent = Spent::default();
+            let stream = self.load_object_stream(num, at, end, limits, &mut spent);
+            decoding.spend(spent);
+            let Some(stream) = stream else {
                 continue;
             };
             let has_catalog = find_counted(&stream.data, b"/Catalog").is_some();
@@ -365,6 +373,7 @@ impl Scan<'_> {
         at: usize,
         end: usize,
         limits: DecodeLimits,
+        spent: &mut Spent,
     ) -> Option<ObjectStream> {
         let slice = self.input.get(..end).unwrap_or(self.input);
         examined(slice.len().saturating_sub(at));
@@ -382,7 +391,10 @@ impl Scan<'_> {
         };
         let count = int("N")?;
         let first = int("First")?;
-        let decoded = filters::decode_stream_with(&dict, &data, |o| Ok(o.clone()), limits).ok()?;
+        let direct = |o: &Object| Ok(o.clone());
+        let decoded = filters::decode_stream_counting(&dict, &data, direct, limits, spent).ok()?;
+        let header = ObjectStream::header_cost(&decoded, first);
+        spent.given = spent.given.saturating_add(header);
         ObjectStream::from_decoded(num, decoded, count, first, limits.max_retained).ok()
     }
 

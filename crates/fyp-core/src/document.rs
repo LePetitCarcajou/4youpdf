@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::encryption::{Crypt, Encryption};
-use crate::filters::{self, DecodeLimits};
+use crate::filters::{self, DecodeBudget, DecodeLimits, Spent};
 use crate::lexer::{is_delimiter, is_whitespace, Lexer, Token};
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::parser::find;
@@ -66,6 +66,10 @@ const DECODING_SPEED: usize = 8;
 /// and one that is read in full a dozen times stays under this; a page
 /// tree going round streams that do not fit together would decode hundreds
 /// of megabytes per page.
+///
+/// The same multiple of the file bounds what the filters take in meanwhile.
+/// Streams read again only because they do not fit in the cache meet the
+/// first bound first; those that are long to decode into nothing, this one.
 const RELOAD_FACTOR: usize = 16;
 
 /// Most bytes of an object stream one object may span: 4 times the largest
@@ -97,10 +101,17 @@ struct StreamCache {
     /// Sum of [`Slot::weight`], never above `max_retained`.
     retained: usize,
     max_retained: usize,
+    /// Streams decoded at least once, and what may still be spent on the
+    /// first decoding of the others. What a caller let go of is decoded
+    /// again for free ([`StreamCache::shrink`]): a document kept open for
+    /// hours does not wear out, as long as its object streams fit in the
+    /// cache together.
+    loaded: BTreeSet<u32>,
+    first_loads: DecodeBudget,
     /// Streams that left the cache, and what may still be spent on decoding
     /// such streams again.
     evicted: BTreeSet<u32>,
-    reloads_left: usize,
+    reloads: DecodeBudget,
 }
 
 #[derive(Debug, Clone)]
@@ -111,20 +122,26 @@ struct Slot {
 }
 
 impl StreamCache {
-    fn new(max_retained: usize) -> StreamCache {
+    fn new(input_len: usize, limits: DecodeLimits) -> StreamCache {
+        let max_retained = limits.max_retained;
         StreamCache {
             slots: BTreeMap::new(),
             order: BTreeMap::new(),
             clock: 0,
             retained: 0,
             max_retained,
+            loaded: BTreeSet::new(),
+            first_loads: DecodeBudget::new(input_len, limits),
             evicted: BTreeSet::new(),
-            reloads_left: max_retained.saturating_mul(RELOAD_FACTOR),
+            reloads: DecodeBudget::of(Spent {
+                taken: input_len.saturating_mul(RELOAD_FACTOR),
+                given: max_retained.saturating_mul(RELOAD_FACTOR),
+            }),
         }
     }
 
     /// The outcome of loading `num`, if it is still known. An error when it
-    /// is not and too much has been decoded again already.
+    /// is not and too much has been decoded already.
     fn get(&mut self, num: u32) -> Option<Result<Arc<ObjectStream>>> {
         if let Some(slot) = self.slots.get_mut(&num) {
             self.order.remove(&slot.used);
@@ -133,22 +150,33 @@ impl StreamCache {
             self.order.insert(self.clock, num);
             return Some(slot.stream.clone());
         }
-        (self.reloads_left == 0 && self.evicted.contains(&num)).then(|| {
-            Err(Error::LimitExceeded {
-                limit: self.max_retained.saturating_mul(RELOAD_FACTOR),
-                what: "object streams decoded again after leaving the cache",
-            })
-        })
+        let allowed = if self.evicted.contains(&num) {
+            self.reloads
+                .check("object streams decoded again after leaving the cache")
+        } else if self.loaded.contains(&num) {
+            Ok(())
+        } else {
+            self.first_loads
+                .check("the object streams decoded for this document")
+        };
+        allowed.err().map(Err)
     }
 
-    /// Remember the outcome of loading `num`, making room for it first.
-    fn insert(&mut self, num: u32, stream: Result<Arc<ObjectStream>>) {
+    /// Remember the outcome of loading `num`, which cost `spent`, making room
+    /// for it first.
+    fn insert(&mut self, num: u32, stream: Result<Arc<ObjectStream>>, spent: Spent) {
         let weight = match &stream {
             Ok(stream) => stream.weight(),
             Err(error) => error_weight(error),
         };
+        let spent = Spent {
+            given: spent.given.max(weight),
+            ..spent
+        };
         if self.evicted.contains(&num) {
-            self.reloads_left = self.reloads_left.saturating_sub(weight);
+            self.reloads.spend(spent);
+        } else if self.loaded.insert(num) {
+            self.first_loads.spend(spent);
         }
         // Two threads may have loaded the same stream.
         self.remove(num);
@@ -222,6 +250,16 @@ impl ObjectStream {
         self.data
             .len()
             .saturating_add(self.objects.len().saturating_mul(PAIR_WEIGHT))
+    }
+
+    /// What [`ObjectStream::from_decoded`] costs, counted as bytes decoded:
+    /// at least the memory of the index, [`PAIR_WEIGHT`] for the four bytes
+    /// a pair takes, kept or not. Reading pairs is slower than inflating them.
+    pub(crate) fn header_cost(decoded: &[u8], first: usize) -> usize {
+        if first > decoded.len() {
+            return 0;
+        }
+        first.saturating_mul(PAIR_WEIGHT / 4)
     }
 
     /// Read the header of decoded object-stream data: `count` pairs
@@ -379,7 +417,7 @@ impl<'a> Document<'a> {
             reconstructed,
             relocated_startxref,
             crypt: None,
-            object_streams: Mutex::new(StreamCache::new(limits.max_retained)),
+            object_streams: Mutex::new(StreamCache::new(input.len(), limits)),
             text_read: AtomicUsize::new(0),
         };
         // With `crypt` still unset, `resolve` returns the `/Encrypt`
@@ -693,8 +731,11 @@ impl<'a> Document<'a> {
             }
             return known;
         }
-        let stream = self.load_object_stream(stream_num).map(Arc::new);
-        self.cache().insert(stream_num, stream.clone());
+        let mut spent = Spent::default();
+        let stream = self
+            .load_object_stream(stream_num, &mut spent)
+            .map(Arc::new);
+        self.cache().insert(stream_num, stream.clone(), spent);
         stream
     }
 
@@ -707,8 +748,8 @@ impl<'a> Document<'a> {
 
     /// Read and decode object stream `stream_num` (7.5.7): a top-level
     /// stream whose data starts with `/N` pairs `objnum offset`, offsets
-    /// relative to `/First`.
-    fn load_object_stream(&self, stream_num: u32) -> Result<ObjectStream> {
+    /// relative to `/First`. `spent` gets what that cost, failure included.
+    fn load_object_stream(&self, stream_num: u32, spent: &mut Spent) -> Result<ObjectStream> {
         count_load();
         let bad = |message: &str| Error::BadObjectStream {
             stream_num,
@@ -741,18 +782,26 @@ impl<'a> Document<'a> {
                 ),
             })
         };
-        let count = int("N")?.ok_or_else(|| bad("no /N"))?;
-        let first = int("First")?.ok_or_else(|| bad("no /First"))?;
-        let mut handled = 0;
+        let numbers = || -> Result<(usize, usize)> {
+            let count = int("N")?.ok_or_else(|| bad("no /N"))?;
+            let first = int("First")?.ok_or_else(|| bad("no /First"))?;
+            Ok((count, first))
+        };
+        // Read for nothing, but read: streams may overlap.
+        let (count, first) = numbers().inspect_err(|_| {
+            spent.taken = spent.taken.saturating_add(data.len());
+        })?;
         let decoded = filters::decode_stream_counting(
             &dict,
             &data,
             |o| self.resolve_top_level(o),
             self.limits,
-            &mut handled,
+            spent,
         );
-        self.count_text(handled / DECODING_SPEED);
+        self.count_text(data.len().saturating_add(spent.given) / DECODING_SPEED);
         let decoded = decoded?;
+        let header = ObjectStream::header_cost(&decoded, first);
+        spent.given = spent.given.saturating_add(header);
         ObjectStream::from_decoded(stream_num, decoded, count, first, self.limits.max_retained)
     }
 }
@@ -2120,5 +2169,63 @@ mod tests {
         assert!(loads <= 2 + RELOAD_FACTOR * 3 / 2 + 1, "{loads}");
         // What is still in the cache stays readable.
         assert!([10, 11].iter().any(|&num| doc.get(page(num)).is_ok()));
+    }
+
+    /// Streams that inflate to much: the first loads share one budget, and a
+    /// caller that lets go of what was read does not use it up.
+    #[test]
+    fn what_object_streams_give_is_bounded_for_the_document() {
+        const PAGES_IN_FILE: u32 = 40;
+        let file = pages_in_padded_streams(PAGES_IN_FILE, 4);
+        let limits = DecodeLimits {
+            max_output: 8 * MIB,
+            ..DecodeLimits::default()
+        };
+        let most = (8 * MIB + 128 * file.len()).div_ceil(4 * MIB);
+        assert!(most < 20, "the premise: {most}");
+        let doc = Document::open_with_limits(&file, limits).expect("open");
+        let read = || {
+            let all = (10..10 + PAGES_IN_FILE).map(|num| doc.get(page(num)));
+            all.filter(Result::is_ok).count()
+        };
+        let (first, first_loads) = loads(read);
+        assert!(first >= 2 && first <= most, "{first}, {most}");
+        // A stream past the budget is refused without being looked at.
+        assert_eq!(first_loads, first);
+        for _ in 0..50 {
+            doc.release_decoded();
+            assert_eq!(read(), first);
+        }
+    }
+
+    /// A stream that leaves the cache and comes back costs what its filters
+    /// took and gave, even when what is kept of it is a short error.
+    #[test]
+    fn reading_a_failed_stream_again_costs_what_it_decoded() {
+        let limits = keeping(1000);
+        let failed = || Err(Error::UnexpectedEof);
+        for spent in [
+            Spent {
+                taken: 0,
+                given: 9000,
+            },
+            Spent {
+                taken: 900,
+                given: 0,
+            },
+        ] {
+            let mut cache = StreamCache::new(100, limits);
+            cache.insert(1, failed(), spent);
+            cache.evicted.insert(1);
+            cache.remove(1);
+            let mut reloads = 0;
+            while cache.get(1).is_none() {
+                cache.insert(1, failed(), spent);
+                cache.remove(1);
+                reloads += 1;
+            }
+            // 16 times what the cache keeps, and 16 times the file.
+            assert_eq!(reloads, 2, "{spent:?}");
+        }
     }
 }

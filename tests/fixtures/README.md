@@ -84,6 +84,15 @@ erreur qui nomme la limite :
 - `filters-empty-blocks.pdf` — 1,9 Ko, décompressé deux fois : la première
   donne 1 Mo de blocs deflate vides, qui occupaient `fyp info` plusieurs secondes.
 
+Flux piégés en nombre (session budget-de-decodage, 1er janvier 2027), produit
+par le test `#[ignore]` de `crates/fyp-core/tests/decode_budget.rs` :
+
+- `streams-long-to-decode.pdf` — 13 Ko, 40 pages, chacune seule dans un
+  object stream de 60 Ko de blocs deflate vides une fois décompressé. Chaque
+  flux est permis ; ensemble, ils occupaient `fyp info` plusieurs secondes.
+  Les deux premiers sont lus, les autres refusés par une erreur qui nomme la
+  limite.
+
 Fichiers chiffrés par le handler de sécurité standard (ISO 32000-2, 7.6),
 mot de passe utilisateur vide, mot de passe propriétaire `owner`, produits
 par `fixtures_gen.rs` avec `fyp-crypto` (vecteurs d'initialisation et sels
