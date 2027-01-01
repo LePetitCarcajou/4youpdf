@@ -41,14 +41,18 @@
 //!   that still leads somewhere, goes with its title (12.3.3); a
 //!   bookmark that stays keeps no script, nor an action after its own;
 //! - a named destination to a page left out goes, name included, from
-//!   the links and the bookmarks that named it too (12.3.2.4).
+//!   the links and the bookmarks that named it too (12.3.2.4);
+//! - a kept page keeps, of the images, fonts and other resources its
+//!   source lists for it, those its content uses: the content streams are
+//!   read for that ([`crate::content`]), never written again. A page whose
+//!   content cannot be read to its end keeps them all, and
+//!   [`Leftovers::unread`] says so.
 //!
 //! What stays: `/Metadata` and the information dictionary, which describe
 //! the file; a bookmark that never led anywhere, with its title; what is
 //! on a kept page, whatever it holds (an attachment
-//! annotation, a hidden layer); and what a kept page shares with a page
-//! left out, an image in a `/Resources` dictionary common to both
-//! included: the content streams are not read. `/PageLabels` and
+//! annotation, a hidden layer), an image or a font that a page left out
+//! uses too included. `/PageLabels` and
 //! `/OCProperties` are copied whole. The `_reporting` functions return
 //! what was left as a [`Leftovers`], for the caller to say so. A copy that
 //! keeps every page of every source carries everything, as before.
@@ -775,12 +779,21 @@ impl<'d, 'a> Builder<'d, 'a> {
             self.drain()?;
         }
         if partial {
+            let origins: Vec<Option<(usize, usize)>> = keep
+                .iter()
+                .map(|&(i, p)| {
+                    let all = !self.as_partial && kept[i].len() == self.sources[i].pages.len();
+                    (!all).then_some((i, p))
+                })
+                .collect();
             partial::prune(
                 &mut self.out,
                 &partial::Copied {
                     catalog: catalog_num,
                     page_tree: root_num,
                     pages: &page_numbers,
+                    origins: &origins,
+                    limits: self.sources[0].doc.limits(),
                 },
                 &mut self.budget,
                 &mut left,

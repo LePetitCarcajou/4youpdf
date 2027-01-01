@@ -562,6 +562,43 @@ fn say_leftovers(left: &ops::Leftovers) {
     for line in leftover_lines(left) {
         eprintln!("non repris   {line}");
     }
+    if let Some(line) = unread_line(&left.unread) {
+        eprintln!("attention    {line}");
+    }
+}
+
+/// The pages that kept every resource listed for them because their content
+/// could not be read (`ops::Leftovers::unread`): they may bring an image or
+/// a text of another page.
+fn unread_line(unread: &[(usize, usize)]) -> Option<String> {
+    let several_files = unread.iter().any(|(document, _)| *document > 0);
+    let named: Vec<String> = unread
+        .iter()
+        .take(8)
+        .map(|(document, page)| {
+            if several_files {
+                format!("{} (fichier {})", page + 1, document + 1)
+            } else {
+                format!("{}", page + 1)
+            }
+        })
+        .collect();
+    let more = match unread.len() - named.len() {
+        0 => String::new(),
+        more => format!(" et {more} de plus"),
+    };
+    let (pages, kept) = match unread.len() {
+        0 => return None,
+        1 => ("la page", "n'a pas pu être lue en entier : elle garde"),
+        _ => (
+            "les pages",
+            "n'ont pas pu être lues en entier : elles gardent",
+        ),
+    };
+    Some(format!(
+        "{pages} {}{more} {kept} toutes les ressources que le fichier d'origine leur associe, peut-être des images ou du texte d'autres pages",
+        named.join(", ")
+    ))
 }
 
 fn leftover_lines(left: &ops::Leftovers) -> Vec<String> {
@@ -588,6 +625,13 @@ fn leftover_lines(left: &ops::Leftovers) -> Vec<String> {
             left.bookmarks,
             "signet qui ne mène à aucune page gardée",
             "signets qui ne mènent à aucune page gardée",
+        ));
+    }
+    if left.resources > 0 {
+        lines.push(counted(
+            left.resources,
+            "ressource (image, police, dessin) qu'aucune page gardée n'emploie",
+            "ressources (images, polices, dessins) qu'aucune page gardée n'emploie",
         ));
     }
     if left.attachments {
@@ -1031,9 +1075,14 @@ fn main() -> anyhow::Result<()> {
             println!("{} fichier(s) dans {}", names.len(), output.display());
             match &parts.left {
                 Some(left) => say_leftovers(left),
-                None => eprintln!(
-                    "non repris   ce que les parties ne reprennent pas du document n'a pas pu être compté"
-                ),
+                None => {
+                    eprintln!(
+                        "non repris   ce que les parties ne reprennent pas du document n'a pas pu être compté"
+                    );
+                    eprintln!(
+                        "attention    des parties gardent peut-être des images ou du texte d'autres pages : cela n'a pas pu être vérifié"
+                    );
+                }
             }
         }
         Cmd::Outline { path, password } => {
@@ -1320,6 +1369,8 @@ mod tests {
             attachments: true,
             scripts: true,
             entries: vec!["/PieceInfo".into()],
+            resources: 4,
+            unread: Vec::new(),
         };
         assert_eq!(
             leftover_lines(&left),
@@ -1327,11 +1378,27 @@ mod tests {
                 "1 champ de formulaire sans case sur une page gardée",
                 "2 éléments de structure sans contenu sur une page gardée (texte pour lecteurs d'écran)",
                 "3 signets qui ne mènent à aucune page gardée",
+                "4 ressources (images, polices, dessins) qu'aucune page gardée n'emploie",
                 "les pièces jointes du document",
                 "les scripts et actions du document",
                 "des rubriques du document : /PieceInfo",
             ]
         );
+    }
+
+    #[test]
+    fn the_pages_that_could_not_be_read_are_named_as_the_sources_count_them() {
+        assert_eq!(unread_line(&[]), None);
+        let one = unread_line(&[(0, 4)]).unwrap();
+        assert!(one.starts_with("la page 5 n'a pas pu être lue"), "{one}");
+        let two = unread_line(&[(0, 4), (1, 0)]).unwrap();
+        assert!(
+            two.starts_with("les pages 5 (fichier 1), 1 (fichier 2) n'ont pas pu"),
+            "{two}"
+        );
+        let many: Vec<(usize, usize)> = (0..12).map(|page| (0, page)).collect();
+        let many = unread_line(&many).unwrap();
+        assert!(many.contains("7, 8 et 4 de plus n'ont"), "{many}");
     }
 
     /// The names of the entries come from the file: shown inert, cut, and

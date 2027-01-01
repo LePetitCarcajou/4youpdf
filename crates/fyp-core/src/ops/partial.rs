@@ -15,7 +15,9 @@
 //! - an outline item that led to a page left out, or whose items all went,
 //!   goes with its title (12.3.3); one that stays keeps no script;
 //! - a destination by name to a page left out goes, and what named it
-//!   (a link, a bookmark) names it no longer (12.3.2.4).
+//!   (a link, a bookmark) names it no longer (12.3.2.4);
+//! - a kept page keeps, of the resources its source lists for it, those it
+//!   uses ([`resources`]; ISO 32000-2, 7.8.3).
 //!
 //! Two things are done while the objects are copied (`Builder::build`): a
 //! reference to the catalog of a source, to one of its article threads or
@@ -39,10 +41,13 @@
 //! spared that way. An entry of the catalog that cannot be read is read as
 //! absent.
 
+mod resources;
+
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::document::Document;
+use crate::filters::DecodeLimits;
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::{Error, Result};
 
@@ -68,10 +73,18 @@ pub struct Leftovers {
     /// and `/StructTreeRoot`, that were not written, as `/Key` or
     /// `/Names/Key`.
     pub entries: Vec<String>,
+    /// Resources (images, fonts, forms, colour spaces) that the source
+    /// lists for the kept pages and that nothing on them uses.
+    pub resources: usize,
+    /// Kept pages whose resources stay as the source lists them, those of
+    /// other pages included when they share a list: something on the page
+    /// could not be read to its end. As `(document, page)`, both 0-based,
+    /// in the sources.
+    pub unread: Vec<(usize, usize)>,
 }
 
 impl Leftovers {
-    /// Whether everything was carried over.
+    /// Whether everything was carried over, and nothing left in doubt.
     pub fn is_empty(&self) -> bool {
         *self == Leftovers::default()
     }
@@ -222,6 +235,11 @@ pub(super) struct Copied<'a> {
     pub page_tree: u32,
     /// The kept pages.
     pub pages: &'a [u32],
+    /// Where each comes from, as [`Leftovers::unread`] says it, and `None`
+    /// for one whose source is kept whole.
+    pub origins: &'a [Option<(usize, usize)>],
+    /// For the contents to read.
+    pub limits: DecodeLimits,
 }
 
 /// Memory a node of a tree takes while the tree is read.
@@ -237,6 +255,14 @@ pub(super) fn prune(
     budget: &mut Budget,
     left: &mut Leftovers,
 ) -> Result<()> {
+    // First, so that what only a shared list of resources named is not
+    // taken for something a kept page draws with.
+    let reduced = resources::reduce(out, copied.catalog, copied.pages, copied.limits, budget)?;
+    left.resources = reduced.gone;
+    let origin = |page: &usize| copied.origins.get(*page).copied().flatten();
+    left.unread = reduced.whole.iter().filter_map(origin).collect();
+    left.unread.sort_unstable();
+    left.unread.dedup();
     let pages: HashSet<u32> = copied.pages.iter().copied().collect();
     let (annotations, anchors) = annotations(out, &pages);
     // What no tree may take for one of its nodes: the kept pages, what

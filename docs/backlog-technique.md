@@ -1255,21 +1255,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   l'hôte refuse, et perd l'ancienne (écrire à côté, puis `os.replace`). Et
   quelques erreurs restent des traces Python : `module.minisig` qui est un
   dossier, `--minisign` non exécutable.
-- [ ] **Une copie partielle garde ce qu'une page gardée partage avec une
+- [x] **Une copie partielle garde ce qu'une page gardée partage avec une
   page laissée** (consigné le 27 décembre 2026, session v0.6.1-E, testeur
-  D13). Quand deux pages ont le même dictionnaire `/Resources` (hérité du
-  nœud `/Pages`, ou partagé par référence : des scanners et des
-  imprimantes PDF écrivent ainsi), extraire la page 1 emporte l'image, la
-  police ou le formulaire XObject de la page 2 : l'objet est atteignable
-  depuis la page gardée, que son flux de contenu le dessine ou non. C'est
-  la limite la plus sérieuse de la copie partielle : « j'envoie la page
-  1 » n'est pas vrai pour ces fichiers. La fermer demande de lire les flux
-  de contenu (opérateurs `Do`, `Tf`, `gs`, `cs`, `sh`, `BDC`, et les
-  XObjects imbriqués) pour ne garder de `/Resources` que les noms dont la
-  page se sert : le noyau n'a pas encore de lecteur de flux de contenu.
-  Session à part : brief `docs/sessions/copie-partielle-ressources.md`
-  (27 décembre 2026, palier v0.6.2) ; en attendant,
-  `SECURITY.md` et `CHANGELOG.md` le disent.
+  D13 ; fermé le 28 décembre 2026, session copie-partielle-ressources).
+  Chaque page gardée ne garde que les ressources que son contenu emploie.
 - [ ] **Une copie partielle ne reprend pas les fils d'articles** (consigné
   le 27 décembre 2026, session v0.6.1-E). `/Threads` (ISO 32000-2, 12.4.3)
   n'est pas dans la liste des entrées qu'une copie partielle reprend du
@@ -1368,14 +1357,16 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   2026, session v0.6.1-E, seconde relecture). Structure publique à champs
   publics : lui ajouter une famille (fils d'articles, calques) cassera qui
   la construit ou la déstructure. À marquer avant la session `app/` qui
-  l'affichera.
-- [ ] **Aucun test de copie partielle sur un flux compressé** (consigné le
-  27 décembre 2026, session v0.6.1-E, seconde relecture). Les tests de
-  `crates/fyp-core/tests/partial.rs` cherchent leurs marqueurs dans les
-  octets bruts ; le brief disait « flux décodés compris ». Ni object stream
-  ni contenu `/FlateDecode` en copie partielle n'est couvert dans le dépôt
-  (les sondes du testeur passent). Même empêchement que « Un découpage
-  dont le compte dépasse le budget n'a pas de test ».
+  l'affichera. La session copie-partielle-ressources y a ajouté `resources`
+  et `unread` (28 décembre 2026) : changement cassant pour qui construit la
+  structure.
+- [ ] **Aucun test de copie partielle sur un object stream** (consigné le
+  27 décembre 2026, session v0.6.1-E, seconde relecture ; réduit le
+  28 décembre 2026 : un contenu `/FlateDecode`, entier ou coupé, est
+  couvert par `partial_resources.rs`). Les tests cherchent leurs marqueurs
+  dans les octets bruts ; aucun ne part d'un fichier dont les objets sont
+  dans un object stream (les sondes du testeur passent). `flate2`, déjà
+  dépendance du noyau, sert de compresseur aux tests.
 - [ ] **`ops` et `ops/partial.rs` citent la norme par numéro nu** (consigné
   le 27 décembre 2026, session v0.6.1-E, seconde relecture). « (12.3.3) »,
   « (table 357) » au lieu de « ISO 32000-2, 12.3.3 » que demande
@@ -1403,8 +1394,9 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   sonde jetable. À la prochaine session `app/` : dans `app/src/session.rs`,
   extraire, découper, enregistrer après suppression et fusionner une partie,
   puis chercher les marqueurs des pages laissées.
-- [ ] **`fyp` se tait quand des ressources partagées restent** (consigné le
-  27 décembre 2026, clôture du palier v0.6.1, testeur). Une page gardée qui
+- [x] **`fyp` se tait quand des ressources partagées restent** (consigné le
+  27 décembre 2026, clôture du palier v0.6.1, testeur ; fermé le 28 décembre
+  2026, session copie-partielle-ressources). Une page gardée qui
   partage son `/Resources` avec une page laissée emporte ses images et ses
   dessins, et aucune ligne ne le dit. À traiter avec « Une copie partielle
   garde ce qu'une page gardée partage avec une page laissée ».
@@ -1448,6 +1440,37 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   20 Ko à 1 000 pages compressées, chacune précédée de 8 Mo de blancs, occupe
   `fyp pages extract` environ 8 s ; la fenêtre lit le même arbre. Lui
   appliquer `Document::text_read`, comme la recherche d'une signature.
+- [ ] **Le noyau ne décode pas `LZWDecode`** (consigné le 28 décembre 2026,
+  session copie-partielle-ressources). Une page dont le contenu est en LZW
+  (ISO 32000-2, 7.4.4) garde toutes ses ressources dans une copie
+  partielle, et `fyp` le dit. Mesuré sur pdf.js, qpdf et veraPDF : aucun
+  des 355 fichiers à plusieurs pages lisibles n'en a dans ses contenus. À faire
+  si un fichier réel le demande, ou avec le texte (bloc A).
+- [ ] **Copie partielle : ce que la réduction des ressources ne suit pas**
+  (consigné le 28 décembre 2026, session copie-partielle-ressources,
+  testeur). Un formulaire qu'une page gardée nomme directement sans le
+  dessiner (`/StmOwn` et `/Stm` d'un contenu marqué, `/OBJR`,
+  `/Alternates` d'une image, `/PieceInfo`) reste, sans sa liste commune,
+  et rien ne le dit. Deux structures tordues que PDFium
+  lit perdent une police ou un dessin, sans avertissement : `/AcroForm` qui
+  mène à une référence de référence, et `/XObject` dont la valeur est un
+  flux. Aucun fichier du corpus n'est dans ce cas. Enfin, un nom qu'un
+  formulaire imbriqué ne trouve pas dans sa liste est gardé dans toutes les
+  listes au-dessus : un homonyme d'une page laissée peut rester, sans
+  avertissement (relecteur).
+- [ ] **`fyp` dit qu'une page « garde toutes les ressources » quand seul un
+  champ les garde** (consigné le 28 décembre 2026, session
+  copie-partielle-ressources, relecteur). Un `/DA` abîmé ou une apparence
+  illisible laisse entier le `/DR` du champ : la page est nommée alors que sa
+  propre liste a été réduite. Si c'est le `/DA` d'`/AcroForm` qui est abîmé,
+  toutes les pages sont nommées, même quand aucun champ n'est gardé.
+  L'avertissement est trop large, jamais trop étroit.
+- [ ] **Copie partielle : une police de type 3 écrite en place est relue
+  pour chaque page** (consigné le 28 décembre 2026, session
+  copie-partielle-ressources, testeur). 4 000 pages de 1 000 glyphes
+  atteignent la limite, et toutes les pages gardent leurs ressources, avec
+  l'avertissement. Donner un numéro à ces polices, comme `lift` le fait déjà
+  pour celles qui ont `/Resources`.
 - [ ] **Un object stream abîmé peut faire arrêter trop tôt la recherche d'une
   signature** (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie,
   relecteur ; lu dans le code, non essayé). `decode_stream_counting` compte un

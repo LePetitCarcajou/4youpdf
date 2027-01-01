@@ -311,8 +311,8 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
   signé invalide sa signature (`docs/sessions/v0.6.1-G.md`). **Faite** le
   27 décembre 2026 (`docs/sessions/v0.6.1-G2-rapport.md`).
 - Session `copie-partielle-ressources`, dans le cloud : une page extraite
-  n'emporte pas les images ni les dessins des autres (brief :
-  `docs/sessions/copie-partielle-ressources.md`).
+  n'emporte pas les images ni les dessins des autres. Faite le 28 décembre
+  2026 (`docs/sessions/copie-partielle-ressources-rapport.md`).
 - Fin : grille de `docs/paliers.md`.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).

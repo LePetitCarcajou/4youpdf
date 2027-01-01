@@ -32,6 +32,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: cargo +nightly fuzz run navigation fuzz/corpus/navigation tests/fixtures tests/corpus -- -max_total_time=600 -max_len=65536 -timeout=60 -rss_limit_mb=4096
         if: ${{ !cancelled() }}
+      - run: cargo +nightly fuzz run content -- -max_total_time=600 -max_len=65536 -timeout=60
+        if: ${{ !cancelled() }}
       - run: cargo +nightly fuzz run parse_object -- -max_total_time=1800
         if: ${{ !cancelled() }}
       - run: cargo +nightly fuzz run quick_info -- -max_total_time=600
