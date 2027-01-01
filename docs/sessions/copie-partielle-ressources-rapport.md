@@ -10,8 +10,9 @@ pull request #42 (avertissement PDF signé).
 **L'arrêt en phase 1 n'a pas eu lieu.** Le brief demandait à Martin de
 valider sept décisions après la mesure. La consigne transmise pour la nuit
 était de continuer si tout pouvait se changer ensuite : c'est le cas, rien
-n'est fusionné. Martin n'a donc pas encore validé ces décisions ; la pull
-request est le moment de le faire.
+n'était fusionné. Martin a validé la principale le 1er janvier 2027 : dans le
+doute, on garde tout et on prévient. La pull request est le moment de revenir
+sur les autres.
 
 **Mesure de phase 1**, sur les 4 504 fichiers publics de pdf.js, qpdf et
 veraPDF, dont 355 ont plusieurs pages et se lisent :
