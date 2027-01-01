@@ -53,8 +53,11 @@ pub struct Document<'a> {
     text_read: AtomicUsize,
 }
 
-/// How many bytes filters go through while the parser reads one, at least:
-/// decoding counts that much less in [`Document::text_read`].
+/// How many bytes filters go through while the parser reads one: decoding
+/// counts that much less in [`Document::text_read`]. Measured in release on
+/// 28 December 2026: some 30 MB/s for the parser, several hundred for
+/// `/FlateDecode`; 8 is on the safe side of that. Data made on purpose can be
+/// slower to inflate (empty deflate blocks), and is then under-counted.
 const DECODING_SPEED: usize = 8;
 
 /// Bytes of decoded object streams that may be decoded a second time after
@@ -468,11 +471,18 @@ impl<'a> Document<'a> {
         self.cache().retained
     }
 
-    /// Bytes parsed to read objects since the document opened, and a share
-    /// of those decoded, wrapping around. It grows whether an object could be read or not:
-    /// megabytes may be gone through for one that ends in an error, or for
-    /// a few bytes after white space, which the size of what was read does
-    /// not tell.
+    /// What reading objects has cost since the document opened, in bytes gone
+    /// through, wrapping around: those parsed, those looked at to tell where
+    /// an object ends, those of a remembered error handed out again, and a
+    /// share of those decoded ([`DECODING_SPEED`]).
+    ///
+    /// Only the difference between two readings means something: it is how a
+    /// caller that reads many objects bounds its time (`signature.rs`). The
+    /// size of what it gets does not tell: megabytes may be gone through for
+    /// an object that ends in an error, or for a few bytes after white space,
+    /// and only the document sees them go by. Counting never changes what is
+    /// read. One counter for the whole document: what another thread reads
+    /// meanwhile is in the difference too.
     pub(crate) fn text_read(&self) -> usize {
         self.text_read.load(Ordering::Relaxed)
     }
@@ -629,7 +639,11 @@ impl<'a> Document<'a> {
         let mut parser = Parser::at(cut.unwrap_or(&stream.data), offset);
         let mut parsed = parser.parse_object();
         self.count_text(parser.reached().saturating_sub(offset));
-        if cut.is_some_and(|cut| stopped_by_the_cut(&parsed, &parser, cut, offset)) {
+        let (stopped, looked_at) = cut.map_or((false, 0), |cut| {
+            stopped_by_the_cut(&parsed, &parser, cut, offset)
+        });
+        self.count_text(looked_at);
+        if stopped {
             // The parser looks past the object, and may have stopped in a
             // neighbour that is too long itself: an object ends where the
             // next one starts (7.5.7). Without a neighbour before the cut,
@@ -670,7 +684,13 @@ impl<'a> Document<'a> {
 
     /// Object stream `stream_num`, decoded and cached.
     fn object_stream(&self, stream_num: u32) -> Result<Arc<ObjectStream>> {
-        if let Some(known) = self.cache().get(stream_num) {
+        let known = self.cache().get(stream_num);
+        if let Some(known) = known {
+            // Its texts, copied for each object asked for, may quote
+            // megabytes of the file.
+            if let Err(error) = &known {
+                self.count_text(error_weight(error));
+            }
             return known;
         }
         let stream = self.load_object_stream(stream_num).map(Arc::new);
@@ -740,33 +760,39 @@ impl<'a> Document<'a> {
 /// Did parsing the object at `offset` of `cut` end because the data was cut
 /// there, not because the object did? The parser looks one token past an
 /// object, so reaching the cut proves nothing by itself: a short object may
-/// be followed by megabytes of white space.
+/// be followed by megabytes of white space. Also gives how many bytes were
+/// looked at to tell, whatever the answer ([`Document::text_read`]).
 fn stopped_by_the_cut(
     parsed: &Result<Object>,
     parser: &Parser<'_>,
     cut: &[u8],
     offset: usize,
-) -> bool {
+) -> (bool, usize) {
     match parsed {
         // These end with a delimiter of their own.
-        Ok(Object::Array(_) | Object::Dict(_) | Object::Stream { .. } | Object::String(_)) => false,
+        Ok(Object::Array(_) | Object::Dict(_) | Object::Stream { .. } | Object::String(_)) => {
+            (false, 0)
+        }
         // A number, a name or a keyword ends where the next token starts:
         // without anything after it, its end may lie beyond the cut.
         Ok(_) => is_within_last_token(cut, offset),
-        Err(Error::UnexpectedEof) => true,
+        Err(Error::UnexpectedEof) => (true, 0),
         // Half a token, such as one `>` of two, reads as a syntax error.
         Err(_) => is_within_last_token(cut, parser.pos()),
     }
 }
 
-/// Does `cut` hold no token boundary after the one that starts at `pos`?
-fn is_within_last_token(cut: &[u8], pos: usize) -> bool {
-    cut.get(pos..)
-        .unwrap_or_default()
-        .iter()
+/// Does `cut` hold no token boundary after the one that starts at `pos`? And
+/// how many bytes were looked at to tell.
+fn is_within_last_token(cut: &[u8], pos: usize) -> (bool, usize) {
+    let rest = cut.get(pos..).unwrap_or_default();
+    let mut left = rest.iter();
+    let within = left
+        .by_ref()
         .skip_while(|&&b| is_whitespace(b))
         .skip(1)
-        .all(|&b| !is_whitespace(b) && !is_delimiter(b))
+        .all(|&b| !is_whitespace(b) && !is_delimiter(b));
+    (within, rest.len().saturating_sub(left.len()))
 }
 
 /// Count the object streams loaded, for the tests of the cache.
