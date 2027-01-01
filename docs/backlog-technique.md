@@ -457,9 +457,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `recover::Scan::load_object_stream`
   décode chaque `/Type /ObjStm` sous la seule limite
   `DecodeLimits::max_output` (256 Mio par étage) : un flux de 983 octets
-  compressé deux fois coûte 0,33 s, un fichier de 43 Ko à 64 flux 22,6 s à
-  `fyp info`. Le coût reste linéaire en la taille du fichier, avec une
-  constante de 270 000 par octet. Débiter les octets décodés du budget du
+  compressé deux fois coûtait 0,33 s, un fichier de 43 Ko à 64 flux 22,6 s à
+  `fyp info` (mesures d'avant le 1er janvier 2027 : ce que le premier étage
+  passe au second est borné depuis ; 50 flux de blocs deflate vides,
+  17,5 Ko, y coûtent encore 9 s). Débiter les octets décodés du budget du
   scan ferait perdre ses objets à un fichier sain dont les object streams
   se compressent beaucoup (de l'ordre de sept fois, estimation non
   mesurée) : le remède est à choisir. `DecodeLimits::max_retained` borne ce
@@ -1113,7 +1114,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   session securite-bombes, testeur D4 et relecteur). `xref::Budget` compte
   les lignes de la sortie finale, pas les octets des étages intermédiaires :
   avec `[/FlateDecode /FlateDecode /ASCIIHexDecode]`, 60 sections (43 Ko)
-  coûtent 7,7 s à `fyp info`. Remède : débiter les octets décodés par étage.
+  coûtaient 7,7 s à `fyp info`. Réduit le 1er janvier 2027, session
+  chaine-de-filtres : ce fichier-là est refusé en 10 ms, mais 60 sections de
+  blocs deflate vides (16,6 Ko) coûtent encore 5,4 s. Remède : débiter les
+  octets décodés par étage.
 - [ ] **Le nouveau décodage d'un object stream en échec n'est débité que du
   poids de son erreur** (consigné le 24 décembre 2026, session
   securite-bombes, relecteur). `StreamCache::insert` retire de
@@ -1147,16 +1151,42 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   (consigné le 23 décembre 2026, audit de sécurité). Sommes SHA-256 et
   attestation de provenance existent, mais SmartScreen avertit et rien ne
   distingue l'installeur d'une copie modifiée sans `gh attestation verify`.
-- [ ] **La chaîne de filtres d'un flux n'a pas de longueur maximale** (consigné le
-  23 décembre 2026, audit de sécurité). `filter_chain` accepte un nombre
-  quelconque d'étages, chacun autorisé à 256 Mio ; un plafond d'une dizaine
-  d'étages suffit. Fichiers d'attaque construits le 28 décembre 2026 (session
-  v0.6.1-G, seconde partie, testeur et relecteur) : un fichier de 4 Ko dont
-  un object stream enchaîne 400 filtres `/Crypt` occupe `fyp info` 63 s, et
-  2 Ko suffisent à bloquer la v0.6.1 16 s. La recherche d'une signature
-  l'atteint aussi. Même effet par un étage Flate fait de blocs vides (34 s
-  pour 25 Ko) : plafonner aussi l'entrée d'un étage. **À faire tôt** :
-  d'après le code, l'ouverture dans la fenêtre est touchée aussi.
+- [x] **La chaîne de filtres d'un flux n'a pas de longueur maximale** (consigné le
+  23 décembre 2026, audit de sécurité ; fermé le 1er janvier 2027, session
+  chaine-de-filtres). Dix filtres au plus, et ce qu'ils se passent de l'un à
+  l'autre est borné par la taille du flux dans le fichier.
+- [ ] **Un petit PDF fait de dizaines de flux piégés fige encore l'ouverture**
+  (consigné le 1er janvier 2027, session chaine-de-filtres, testeur D2 et
+  D3). Chaque flux reste sous ses plafonds, rien ne borne leur somme. Mesuré
+  avec `fyp info` : 50 object streams de blocs deflate vides, 17,5 Ko, 4,8 s
+  (9 s si la table est reconstruite) ; 60 flux qui se chevauchent, chacun
+  ayant un `/Length` qui va jusqu'au dernier `endstream`, 21,9 Ko, 19,7 s,
+  et le coût croît alors comme le carré de la taille. Même durée avant la
+  session. **Prioritaire.** Remède : un budget de décodage par document,
+  partagé par les object streams, la chaîne `/Prev` et le scan de
+  reconstruction, qui compte ce que chaque filtre lit et rend.
+- [ ] **Un object stream refusé pour une limite disparaît sans un mot quand la
+  table est reconstruite** (consigné le 1er janvier 2027, session
+  chaine-de-filtres, testeur D1). `recover::Scan::load_object_stream` jette
+  l'erreur (`.ok()?`), comme pour un flux abîmé : `fyp info` annonce un objet
+  de moins. Ancien, mais les nouveaux plafonds y mènent plus de fichiers
+  fabriqués. Aucun fichier du corpus n'est touché. Remède : garder la
+  première erreur de limite du scan et l'afficher à côté de « réparé ».
+- [ ] **Un flux sain mais très répétitif, encodé deux fois, est refusé**
+  (consigné le 1er janvier 2027, session chaine-de-filtres, testeur D4).
+  `[/FlateDecode /ASCII85Decode]` sur 400 000 octets nuls (741 octets dans le
+  fichier) se lisait en 10 ms et donne `LimitExceeded` : le premier filtre
+  passe plus de 64 Kio plus 16 fois le flux. Aucun fichier du corpus n'est
+  touché (8,6 fois au plus). À revoir si un vrai fichier est refusé : relever
+  `MAX_HANDED` ou `HANDED_FACTOR`, ou compter selon le coût du filtre suivant.
+- [ ] **`is_signed` répond « non » quand la signature est dans un flux refusé
+  pour une limite** (consigné le 1er janvier 2027, session chaine-de-filtres,
+  testeur et relecteur). L'erreur de lecture est passée sous silence, et
+  `fyp info` affiche « signé non ». D'après le code, une réécriture s'arrête
+  ensuite sur la même limite, sauf si la table a été reconstruite : l'objet
+  disparaît alors, et la signature avec lui, sans avertissement. Non essayé
+  dans la fenêtre. Remède : traiter une `LimitExceeded` comme un arrêt de la
+  recherche et croire `/SigFlags`.
 - [ ] **`ci.yml` et `fuzz.yml` n'ont pas de bloc `permissions`** (consigné le 23
   décembre 2026, audit de sécurité). Leur jeton suit le réglage par défaut
   du dépôt. Fixer `contents: read`.

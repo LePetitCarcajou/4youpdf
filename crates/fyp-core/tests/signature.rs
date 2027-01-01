@@ -598,8 +598,9 @@ fn an_object_never_closed_does_not_make_the_search_last() {
 }
 
 /// Each field in an object stream of its own, long to decode and short once
-/// decoded: past the limit, refused by its predictor, or shrunk by its last
-/// filter.
+/// decoded: past the limit, or refused by its predictor. One that its last
+/// filter would shrink is refused before it costs much (`filters.rs`),
+/// and the search goes through them all.
 #[test]
 fn object_streams_long_to_decode_do_not_make_the_search_last() {
     let limits = DecodeLimits {
@@ -618,14 +619,13 @@ fn object_streams_long_to_decode_do_not_make_the_search_last() {
             format!("{flate} /FlateDecode /DecodeParms << /Predictor 12 /Columns 9 >>"),
             deflate(&b"x".repeat(3 << 20)),
         ),
-        (
-            format!("{flate} [/FlateDecode /ASCIIHexDecode]"),
-            deflate(&hex),
-        ),
     ] {
         let streams = vec![(dict, data, 1); 200];
         assert_stops(&compressed(LISTED, ONE_PAGE, &streams), limits);
     }
+    let dict = format!("{flate} [/FlateDecode /ASCIIHexDecode]");
+    let streams = vec![(dict, deflate(&hex), 1); 200];
+    assert!(!is_signed(&compressed(LISTED, ONE_PAGE, &streams)));
 }
 
 /// Fields nested deep, and many: the search ends, quickly, and finds the

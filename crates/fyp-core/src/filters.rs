@@ -9,6 +9,9 @@
 //! Every decoder is bounded: the amount of decoded data never exceeds
 //! [`DecodeLimits::max_output`], whatever the input claims, so a small
 //! hostile stream cannot inflate into gigabytes ([`Error::LimitExceeded`]).
+//! A chain of filters is bounded too, in length ([`MAX_FILTERS`]) and in what
+//! its filters hand to one another: the work spent on a stream follows its
+//! size in the file, its last filter aside.
 //!
 //! Tolerance, in line with the rest of the reader: leading whitespace before
 //! zlib data, corrupt or truncated tails after some data was produced, and
@@ -32,6 +35,21 @@ pub const DEFAULT_MAX_OUTPUT: usize = 256 * 1024 * 1024;
 /// the largest size allowed can be read in turn without being decoded again
 /// each time.
 pub const DEFAULT_MAX_RETAINED: usize = 512 * 1024 * 1024;
+
+/// Most filters one stream may name. Real files chain two at most (the whole
+/// corpus, 1 January 2027); the standard gives no maximum (ISO 32000-2,
+/// 7.4.1).
+pub const MAX_FILTERS: usize = 10;
+
+/// Most bytes the filters of a stream hand to one another, all together: a
+/// fixed part, and a share for the bytes of the stream in the file. Only the
+/// output of the last filter is useful and may be large; data made to be
+/// filtered again is encoded, and about as long as what it comes from. In the
+/// corpus it is at most 8.6 times as long, and 129 kB longer. Some data takes
+/// microseconds per byte to inflate into nothing (empty deflate blocks): more
+/// would let a file of a few hundred bytes hold the reader for minutes.
+const MAX_HANDED: usize = 64 << 10;
+const HANDED_FACTOR: usize = 16;
 
 /// Bounds applied while decoding (protection against hostile files).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,10 +116,43 @@ pub(crate) fn decode_stream_counting<R>(
 where
     R: Fn(&Object) -> Result<Object>,
 {
+    decode_chain(dict, data, resolve, limits, handled, false)
+}
+
+/// The one loop over the filters of a stream, with its limits. `whole`: see
+/// [`decode_stream_whole`].
+fn decode_chain<R>(
+    dict: &Dict,
+    data: &[u8],
+    resolve: R,
+    limits: DecodeLimits,
+    handled: &mut usize,
+    whole: bool,
+) -> Result<Vec<u8>>
+where
+    R: Fn(&Object) -> Result<Object>,
+{
     let chain = filter_chain(dict, &resolve)?;
     let mut current = data.to_vec();
     *handled = handled.saturating_add(current.len());
-    for (name, parms) in &chain {
+    let most_handed = data
+        .len()
+        .saturating_mul(HANDED_FACTOR)
+        .saturating_add(MAX_HANDED)
+        .min(limits.max_output);
+    let mut may_hand = most_handed;
+    for (i, (name, parms)) in chain.iter().enumerate() {
+        let is_last = i + 1 == chain.len();
+        let limits = DecodeLimits {
+            max_output: if is_last { limits.max_output } else { may_hand },
+            ..limits
+        };
+        if whole && !is_complete(name, &current, limits) {
+            return Err(Error::Filter {
+                filter: name.as_str_lossy(),
+                message: "data without its end".into(),
+            });
+        }
         let applied = apply_filter(name, parms.as_ref(), &current, &resolve, limits);
         let given = match &applied {
             Ok(out) => out.len(),
@@ -114,9 +165,19 @@ where
             Err(_) => 0,
         };
         *handled = handled.saturating_add(given);
-        current = applied?;
-        if current.len() > limits.max_output {
-            return Err(limit(limits, "decoded stream data"));
+        current = match applied {
+            Ok(out) if out.len() <= limits.max_output => out,
+            Ok(_) | Err(Error::LimitExceeded { .. }) if !is_last => {
+                return Err(Error::LimitExceeded {
+                    limit: most_handed,
+                    what: "data the filters of a stream hand to one another",
+                });
+            }
+            Ok(_) => return Err(limit(limits, "decoded stream data")),
+            Err(e) => return Err(e),
+        };
+        if !is_last {
+            may_hand = may_hand.saturating_sub(current.len());
         }
     }
     Ok(current)
@@ -132,6 +193,14 @@ where
     let filters = match dict.get(&Name::new("Filter")).map(resolve).transpose()? {
         None | Some(Object::Null) => return Ok(Vec::new()),
         Some(Object::Name(n)) => vec![n],
+        // A limit like the others, so that no caller takes the stream for a
+        // broken one and goes on without it: nothing of it is decoded.
+        Some(Object::Array(items)) if items.len() > MAX_FILTERS => {
+            return Err(Error::LimitExceeded {
+                limit: 0,
+                what: "data of a stream with more than 10 filters",
+            })
+        }
         Some(Object::Array(items)) => items
             .iter()
             .map(|item| match resolve(item)? {
@@ -155,8 +224,11 @@ where
         .or_else(|| dict.get(&Name::new("DP")));
     let mut parms: Vec<Option<Dict>> = match parms_entry.map(resolve).transpose()? {
         Some(Object::Dict(d)) => vec![Some(d)],
+        // Parameters past the last filter serve nothing, and each may be a
+        // reference to an object long to read.
         Some(Object::Array(items)) => items
             .iter()
+            .take(filters.len())
             .map(|item| match resolve(item)? {
                 Object::Dict(d) => Ok(Some(d)),
                 _ => Ok(None),
@@ -628,20 +700,7 @@ pub(crate) fn decode_stream_whole<R>(
 where
     R: Fn(&Object) -> Result<Object>,
 {
-    let mut current = data.to_vec();
-    for (name, parms) in &filter_chain(dict, &resolve)? {
-        if !is_complete(name, &current, limits) {
-            return Err(Error::Filter {
-                filter: name.as_str_lossy(),
-                message: "data without its end".into(),
-            });
-        }
-        current = apply_filter(name, parms.as_ref(), &current, &resolve, limits)?;
-        if current.len() > limits.max_output {
-            return Err(limit(limits, "decoded stream data"));
-        }
-    }
-    Ok(current)
+    decode_chain(dict, data, resolve, limits, &mut 0, true)
 }
 
 /// Whether `data` holds the end-of-data mark of filter `name`. A filter with
@@ -1222,5 +1281,105 @@ mod tests {
         };
         let found = decode_stream_whole(&dict("<< /Filter /Fl >>"), &packed, direct, tight);
         assert!(matches!(found, Err(Error::LimitExceeded { .. })));
+    }
+
+    /// The reading that admits no loss goes through the same limits.
+    #[test]
+    fn a_chain_read_whole_has_the_same_limits() {
+        let whole = |filters: &str, data: &[u8]| {
+            let d = dict(&format!("<< /Filter [{filters}] >>"));
+            decode_stream_whole(&d, data, direct, DecodeLimits::default())
+        };
+        let big = vec![b' '; 8 << 20];
+        let bomb = zlib(&big);
+        assert_eq!(whole("/Fl /Fl", &zlib(&bomb)).as_ref(), Ok(&big));
+        for (filters, why) in [
+            ("/Fl /Crypt".to_string(), "hand to one another"),
+            ("/Fl /Fl".to_string(), "hand to one another"),
+            ("/Crypt ".repeat(MAX_FILTERS + 1), "10 filters"),
+        ] {
+            assert!(
+                matches!(whole(&filters, &bomb), Err(Error::LimitExceeded { what, .. }) if what.contains(why)),
+                "{filters}"
+            );
+        }
+    }
+
+    /// Ten filters are applied, eleven are not even looked at.
+    #[test]
+    fn a_stream_names_ten_filters_at_most() {
+        let named = |count: usize| dict(&format!("<< /Filter [{}] >>", "/Crypt ".repeat(count)));
+        assert_eq!(
+            decode_stream(&named(MAX_FILTERS), b"x", direct),
+            Ok(b"x".to_vec())
+        );
+        let resolved = std::cell::Cell::new(0);
+        let counting = |o: &Object| {
+            resolved.set(resolved.get() + 1);
+            direct(o)
+        };
+        let refused = decode_stream(&named(MAX_FILTERS + 1), b"x", counting);
+        assert!(matches!(
+            refused,
+            Err(Error::LimitExceeded { what, .. }) if what.contains(&format!("{MAX_FILTERS} filters"))
+        ));
+        assert_eq!(resolved.get(), 1, "only the array itself");
+    }
+
+    /// Parameters without a filter are not read: a thousand references to one
+    /// long object would have it read a thousand times.
+    #[test]
+    fn parameters_past_the_last_filter_are_not_resolved() {
+        let resolved = std::cell::Cell::new(0);
+        let counting = |o: &Object| {
+            resolved.set(resolved.get() + 1);
+            direct(o)
+        };
+        let d = dict(&format!(
+            "<< /Filter [/Crypt] /DecodeParms [{}] >>",
+            "6 0 R ".repeat(1000)
+        ));
+        assert_eq!(decode_stream(&d, b"x", counting), Ok(b"x".to_vec()));
+        assert_eq!(resolved.get(), 4, "two arrays, a filter, its parameters");
+    }
+
+    /// What goes from one filter to the next is bounded by the size of the
+    /// stream, all filters together; what the last one gives is not.
+    #[test]
+    fn filters_hand_little_to_one_another() {
+        let decode = |filters: &str, data: &[u8]| {
+            let mut handled = 0;
+            let d = dict(&format!("<< /Filter [{filters}] >>"));
+            let limits = DecodeLimits::default();
+            let out = decode_stream_counting(&d, data, direct, limits, &mut handled);
+            (out, handled)
+        };
+        let most = |data: &[u8]| MAX_HANDED + HANDED_FACTOR * data.len();
+        let big = vec![b' '; 8 << 20];
+        let bomb = zlib(&big);
+        assert_eq!(decode("/Fl", &bomb).0.as_ref(), Ok(&big));
+        // Compressed twice, as some programs do: what is handed is short.
+        assert_eq!(decode("/Fl /Fl", &zlib(&bomb)).0.as_ref(), Ok(&big));
+        for filters in ["/Fl /Crypt", "/Fl /AHx", "/Fl /Fl", "/Crypt /Fl /RL"] {
+            let (out, handled) = decode(filters, &bomb);
+            assert!(
+                matches!(out, Err(Error::LimitExceeded { what, .. }) if what.contains("hand to one another")),
+                "{filters}"
+            );
+            assert!(handled <= 2 * bomb.len() + most(&bomb), "{filters}");
+        }
+        // Filters without a limit of their own: `z` stands for four bytes.
+        let zeros = vec![b'z'; 40_000];
+        assert!(decode("/A85 /Crypt", &zeros).0.is_ok());
+        // Each hand-over is allowed, not all of them together.
+        let part = zlib(&vec![b' '; 30_000]);
+        let (out, handled) = decode("/Fl /Crypt /Crypt", &part);
+        assert!(out.is_ok());
+        assert_eq!(handled, part.len() + 3 * 30_000, "each filter counts");
+        let (out, handled) = decode("/Fl /Crypt /Crypt /Crypt", &part);
+        // The limit itself, not what was left of it.
+        assert!(matches!(out, Err(Error::LimitExceeded { limit, .. }) if limit == most(&part)));
+        // The copy that goes past the limit is made, and counted.
+        assert!(handled <= 2 * (part.len() + most(&part)));
     }
 }
