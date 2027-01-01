@@ -1203,9 +1203,11 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
 - [ ] **Hors de Windows, un lien web ne s'ouvre pas** (consigné le
   27 décembre 2026, étude Linux et macOS). `open_in_browser`
   (`app/src/main.rs`) y refuse toujours. À décider avant de livrer Linux ou
-  macOS : `tauri-plugin-opener` amène sous Linux un client D-Bus visé par
-  RUSTSEC-2026-0724, ignoré dans `deny.toml` parce qu'aucun build ne le
-  compile ; l'employer rendrait cette raison fausse.
+  macOS : `tauri-plugin-opener` amène sous Linux un client D-Bus, `zbus`,
+  qu'aucun build ne compile aujourd'hui. Ses failles connues sont corrigées
+  (RUSTSEC-2026-0724, -0740, -0741, -0752, `zbus` 5.19.3, 1er janvier 2027),
+  mais trois de ses paquets restent ignorés dans `deny.toml` comme non
+  maintenus.
 - [ ] **Les scripts de `tools/ui_smoke/` ne pilotent que Windows** (consigné
   le 27 décembre 2026, étude Linux et macOS). Ils passent par le port de
   débogage de WebView2. À trouver avant de livrer Linux ou macOS : un autre
