@@ -1149,8 +1149,14 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   distingue l'installeur d'une copie modifiée sans `gh attestation verify`.
 - [ ] **La chaîne de filtres d'un flux n'a pas de longueur maximale** (consigné le
   23 décembre 2026, audit de sécurité). `filter_chain` accepte un nombre
-  quelconque d'étages, chacun autorisé à 256 Mio. Aucun fichier d'attaque
-  construit ; un plafond d'une dizaine d'étages suffit.
+  quelconque d'étages, chacun autorisé à 256 Mio ; un plafond d'une dizaine
+  d'étages suffit. Fichiers d'attaque construits le 28 décembre 2026 (session
+  v0.6.1-G, seconde partie, testeur et relecteur) : un fichier de 4 Ko dont
+  un object stream enchaîne 400 filtres `/Crypt` occupe `fyp info` 63 s, et
+  2 Ko suffisent à bloquer la v0.6.1 16 s. La recherche d'une signature
+  l'atteint aussi. Même effet par un étage Flate fait de blocs vides (34 s
+  pour 25 Ko) : plafonner aussi l'entrée d'un étage. **À faire tôt** :
+  d'après le code, l'ouverture dans la fenêtre est touchée aussi.
 - [ ] **`ci.yml` et `fuzz.yml` n'ont pas de bloc `permissions`** (consigné le 23
   décembre 2026, audit de sécurité). Leur jeton suit le réglage par défaut
   du dépôt. Fixer `contents: read`.
@@ -1440,3 +1446,25 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   20 Ko à 1 000 pages compressées, chacune précédée de 8 Mo de blancs, occupe
   `fyp pages extract` environ 8 s ; la fenêtre lit le même arbre. Lui
   appliquer `Document::text_read`, comme la recherche d'une signature.
+- [ ] **Un object stream abîmé peut faire arrêter trop tôt la recherche d'une
+  signature** (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie,
+  relecteur ; lu dans le code, non essayé). `decode_stream_counting` compte un
+  échec de Flate ou de LZW au pire cas, 1 040 fois l'entrée : deux flux
+  corrompus de 250 Ko épuisent la borne d'un petit fichier. La réponse vient
+  alors de `/SigFlags`.
+- [ ] **Le déchiffrement n'est pas compté dans le texte parcouru** (consigné
+  le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur). Un fichier
+  RC4 de 2 Mo fait de chaînes vides occupe la recherche d'une signature 11 s,
+  et cette durée croît avec la taille du fichier.
+- [ ] **Les prédicteurs et l'index d'un object stream coûtent plus que ce que
+  compte la recherche d'une signature** (consigné le 28 décembre 2026, session
+  v0.6.1-G, seconde partie, testeur). Un fichier de 16 Ko à prédicteur TIFF
+  d'un bit par composante l'occupe 13,6 s, un de 24 Ko à en-têtes de
+  9 millions de paires 3,2 s. Borné, et ancien dans son principe : un
+  catalogue dans un tel flux occupe déjà la v0.6.1 6,8 s. Compter au plein
+  tarif la sortie d'un prédicteur et l'en-tête (`/First`).
+- [ ] **Deux fautes dans la recherche d'une signature passent les tests**
+  (consigné le 28 décembre 2026, session v0.6.1-G, seconde partie, testeur) :
+  `other_fields` jamais consulté, et la relecture après la coupe à 8 Mio non
+  comptée. Pour la première, un test à 100 000 champs compressés, signature
+  vide et `/SigFlags 1`.

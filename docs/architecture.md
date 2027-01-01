@@ -640,15 +640,35 @@ endroits, dans l'ordre :
 
 Un champ de signature vide n'est pas une signature. Un `/V` présent mais
 illisible compte pour une : mieux vaut un avertissement de trop. Une entrée
-`null` vaut une entrée absente (7.3.9). Trois bornes : les nœuds déjà vus
-arrêtent les boucles ; un `Budget` borne la mémoire ; le texte parcouru
-(`Document::text_read`, au plus 32 Mio plus 16 fois la taille du fichier ;
-un octet décodé compte pour un huitième) borne le temps, même quand la
-lecture ou le décodage échoue, ou traverse des mégaoctets de blancs. La recherche interrompue s'en remet à `/SigFlags`. Elle ne laisse pas
-plus d'object streams décodés qu'elle n'en a trouvé, pour ne pas alourdir une
-fusion. Aucune structure illisible ne fait échouer l'ouverture. Limites : un fichier déjà réécrit par
-4YouPDF garde l'ancienne signature et reste annoncé signé (`/ByteRange`
-n'est pas contrôlé).
+`null` vaut une entrée absente (7.3.9). La recherche ne laisse pas plus
+d'object streams décodés qu'elle n'en a trouvé, pour ne pas alourdir une
+fusion. Aucune structure illisible ne fait échouer l'ouverture.
+
+Trois bornes, puisque chaque ouverture lance cette recherche :
+
+- les nœuds déjà vus arrêtent les boucles, et un parent commun à beaucoup
+  d'annotations n'est lu qu'une fois ;
+- un `Budget` borne la mémoire de ce qui est lu ;
+- un compteur du texte parcouru, `Document::text_read`, borne le temps.
+
+Le compteur existe parce que le `Budget` ne voit que les objets obtenus. Un
+objet illisible, ou minuscule après 8 Mo de blancs, coûte cher sans rien
+peser, et un fichier de 10 Ko peut le faire relire des milliers de fois. Seul
+`Document` voit passer ce texte : d'où quelques lignes dans `document.rs`,
+`parser.rs` et `filters.rs`, qui comptent sans rien changer à ce qui est lu.
+Sont comptés les octets analysés, ceux regardés pour savoir où finit un
+objet, le message d'une erreur gardée en cache et rendue de nouveau, et un
+huitième des octets décodés, le décodage étant plus rapide que l'analyse.
+
+La limite est de 32 Mio (une seconde environ) plus 16 fois la taille du
+fichier : un gros fichier piégé peut donc durer plus longtemps qu'un petit.
+Elle est contrôlée après chaque lecture : un seul décodage très long la
+dépasse, défaut ancien de toutes les lectures (`docs/backlog-technique.md`,
+« La chaîne de filtres d'un flux n'a pas de longueur maximale »). La
+recherche interrompue s'en remet à `/SigFlags`.
+
+Limite connue : un fichier déjà réécrit par 4YouPDF garde l'ancienne
+signature et reste annoncé signé (`/ByteRange` n'est pas contrôlé).
 
 `fyp info` affiche « signé », et chaque commande qui réécrit un PDF signé
 l'écrit sur la sortie d'erreur, sans changer son code de sortie. La fenêtre
