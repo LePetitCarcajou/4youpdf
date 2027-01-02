@@ -352,7 +352,8 @@ l'accepte avant que le suivant commence.
   changent (demandé par Martin le 1er janvier 2027 ;
   `docs/sessions/v0.7.0-C.md`).
 - Session D : bouton qui met 4YouPDF à jour, en ne prenant que les fichiers
-  changés ; seule connexion de l'application, sur un clic (demandé par
+  changés ; seule connexion de l'application, sur un clic ; « Quoi de
+  neuf », les changements en quelques puces sans mot technique (demandés par
   Martin le 2 janvier 2027 ; ADR 0010, `docs/sessions/v0.7.0-D.md`).
 - Clôture : `docs/sessions/v0.7.0-cloture.md`.
 - Aucune commande Tauri nouvelle, hors session D ; aucun état signalé par la couleur

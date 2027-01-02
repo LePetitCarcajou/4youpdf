@@ -38,7 +38,8 @@ l'archive, s'est décompressé à l'identique.
    page garde son réseau coupé (ADR 0007).
 4. **Seuls les fichiers changés sont pris.** Chaque version publie une
    liste : numéro de version, puis pour chaque fichier son chemin, sa
-   taille, son empreinte SHA-256 et sa place dans l'archive portable.
+   taille, son empreinte SHA-256 et sa place dans l'archive portable ; elle
+   porte aussi le résumé des nouveautés, signé avec le reste.
    L'application garde les fichiers dont l'empreinte est déjà bonne et ne
    demande que les morceaux des autres.
 5. **La signature fait foi, pas GitHub.** La liste est signée par la clé du
