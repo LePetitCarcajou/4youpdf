@@ -152,7 +152,9 @@ trois différences :
   (`%LOCALAPPDATA%\org.fouryoupdf.desktop`). Modules du dépôt et réglages
   prennent le préfixe `org.fouryoupdf.`.
 - **Aucun accès réseau** dans le cœur (noyau, hôte, CLI, application,
-  modules natifs), sans réglage pour l'activer (ADR 0006).
+  modules natifs), sans réglage pour l'activer (ADR 0006). Seule
+  exception : la mise à jour, sur un clic, par `curl.exe` de Windows
+  (ADR 0010, session v0.7.0-D).
 - **Permissions de l'application** : toute commande Tauri nouvelle apparaît
   à l'identique dans `COMMANDS` (`app/src/main.rs`),
   `app/permissions/commands.toml` (avec sa raison) et `generate_handler!`,

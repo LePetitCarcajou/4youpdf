@@ -128,7 +128,7 @@ robot, qui ne le reprend pas.
 
   La dernière commande doit dire « signé par le projet ».
 - La rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
-  puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
+  puis B, C, D et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.
 
 ## Si quelque chose bloque

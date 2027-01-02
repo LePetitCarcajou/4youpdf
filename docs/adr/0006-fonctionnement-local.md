@@ -1,7 +1,8 @@
 # ADR 0006 — Fonctionnement local : le cœur ne touche jamais au réseau
 
 **Statut** : accepté — 2026-09 ; précise l'ADR 0003 (permission `network`)
-et l'ADR 0004 (présentation des modules)
+et l'ADR 0004 (présentation des modules). Une exception depuis le 2 janvier
+2027 : la mise à jour au clic (ADR 0010)
 
 ## Contexte
 Le README promet un logiciel « sans envoi de fichiers sur Internet », mais
@@ -77,11 +78,10 @@ ADR fait de cet état une règle et en fixe la seule exception.
   met à jour en installant soi-même une version téléchargée, ou par le
   gestionnaire de paquets du système, qui répond de ses propres
   connexions ; le module de mise à jour de Tauri (`tauri-plugin-updater`)
-  n'entre pas dans le produit. Précisé le 2 janvier 2027, à la demande de
-  Martin : un bouton peut ouvrir la page de téléchargement dans le
-  navigateur du système, sur un clic explicite (rampe v0.7.0, session C).
-  C'est le navigateur qui se connecte ; l'application n'apprend rien de ce
-  qu'il y trouve.
+  n'entre pas dans le produit. **Modifié le 2 janvier 2027 par
+  l'ADR 0010**, sur décision de Martin : un bouton met le logiciel à jour,
+  et c'est la seule connexion de l'application, sur un clic, jamais
+  d'elle-même. Le reste de ce point tient, le module de Tauri compris.
 - **Aucune fonction en ligne native** : ni IA distante, ni signature ou
   horodatage en ligne, ni collaboration en temps réel, ni stockage, partage
   ou conversion sur un serveur, ni compte. Un tel service ne peut venir que
