@@ -93,6 +93,21 @@ par le test `#[ignore]` de `crates/fyp-core/tests/decode_budget.rs` :
   Les deux premiers sont lus, les autres refusés par une erreur qui nomme la
   limite.
 
+Lecture bornée de fichiers aux objets longs à parcourir, produits par le test
+`#[ignore]` de `crates/fyp-core/tests/pages_budget.rs` :
+
+- `pages-long-to-read.pdf` — 3 Ko, 200 pages qui suivent chacune 7 Mio de
+  blancs dans un même object stream. Le flux n'est décodé qu'une fois, mais
+  chaque page reparcourt les blancs : `fyp links` y passait deux minutes. Le
+  document s'ouvre, et la lecture de ses pages est refusée par une erreur qui
+  nomme la limite.
+- `boxes-long-to-read.pdf` — 2 Ko, 20 pages courtes dont la `/MediaBox` est
+  un même objet, précédé de 7 Mio de blancs. Le noyau lit les pages ;
+  l'application, qui lit aussi leurs dimensions, refuse le fichier.
+- `dests-long-to-copy.pdf` — une page de 200 liens vers une même destination
+  nommée, un tableau d'un million et demi de nombres. Recopiée pour chaque
+  lien, elle occupait `fyp links` neuf secondes ; les liens sont lus.
+
 Fichiers chiffrés par le handler de sécurité standard (ISO 32000-2, 7.6),
 mot de passe utilisateur vide, mot de passe propriétaire `owner`, produits
 par `fixtures_gen.rs` avec `fyp-crypto` (vecteurs d'initialisation et sels

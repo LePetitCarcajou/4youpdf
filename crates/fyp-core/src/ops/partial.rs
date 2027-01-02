@@ -46,7 +46,7 @@ mod resources;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use crate::document::Document;
+use crate::document::Reading;
 use crate::filters::DecodeLimits;
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::{Error, Result};
@@ -133,7 +133,7 @@ fn name(key: &str) -> Name {
 /// The catalog of `doc` as a partial copy takes it, still in the numbering
 /// of the source: the entries of [`KEPT`], `/Names` reduced to its
 /// destinations, `/OpenAction` only when it goes to a page.
-pub(super) fn catalog(doc: &Document<'_>, source: &Dict, left: &mut Leftovers) -> Result<Dict> {
+pub(super) fn catalog(doc: &Reading<'_, '_>, source: &Dict, left: &mut Leftovers) -> Result<Dict> {
     let mut out = Dict::new();
     for (key, value) in source {
         let text = key.as_str_lossy();
@@ -199,7 +199,7 @@ pub(super) fn catalog(doc: &Document<'_>, source: &Dict, left: &mut Leftovers) -
 }
 
 /// Whether the name tree `tree` of `doc` has a leaf or a node below it.
-fn holds_names(doc: &Document<'_>, tree: &Object) -> Result<bool> {
+fn holds_names(doc: &Reading<'_, '_>, tree: &Object) -> Result<bool> {
     let Some(Object::Dict(node)) = read(doc, tree)? else {
         return Ok(false);
     };
@@ -215,7 +215,7 @@ fn holds_names(doc: &Document<'_>, tree: &Object) -> Result<bool> {
 
 /// What `value` is in `doc`, read as the copy reads the objects: one that
 /// cannot be read is as good as absent, and only a limit stops the copy.
-fn read(doc: &Document<'_>, value: &Object) -> Result<Option<Object>> {
+fn read(doc: &Reading<'_, '_>, value: &Object) -> Result<Option<Object>> {
     match doc.resolve(value) {
         Err(e @ Error::LimitExceeded { .. }) => Err(e),
         found => Ok(found.ok()),

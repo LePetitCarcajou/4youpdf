@@ -29,10 +29,13 @@ coordonnée avec vous.
   pour ces deux derniers, dans la fenêtre comme dans la ligne de commande.
 - Le temps que prend un PDF piégé est moins bien tenu que sa mémoire. Ce
   que coûte la décompression d'un flux, puis de tous ceux qui portent la
-  structure du fichier, est borné depuis la 0.6.2. Un petit fichier fabriqué
-  exprès peut encore figer la fenêtre à l'ouverture, ou occuper la lecture
-  des liens, de quelques secondes à plusieurs minutes, parfois bien plus :
-  cette durée n'a pas de borne (`docs/backlog-technique.md`).
+  structure du fichier, est borné depuis la 0.6.2. Ce qu'une opération lit
+  (pages, liens, signets, extraction, fusion, réécriture) l'est depuis la
+  0.6.3 : un petit fichier fabriqué exprès est lu ou refusé en une ou deux
+  secondes, un gros peut durer plus longtemps, à proportion de sa taille.
+  Une fusion compte une limite par fichier, un découpage une par partie :
+  couper un tel fichier en milliers de parties peut encore occuper le
+  logiciel longtemps (`docs/backlog-technique.md`).
 - Un fichier fait de quelques pages d'un document (extraction, suppression,
   découpage, fusion d'une partie) ne garde pas ce qui ne tenait qu'aux
   pages laissées : valeurs de champs de formulaire, texte de la structure

@@ -60,6 +60,16 @@ pub struct Document<'a> {
 /// slower to inflate (empty deflate blocks), and is then under-counted.
 const DECODING_SPEED: usize = 8;
 
+/// Most bytes one operation goes through ([`Document::text_read`]): a fixed
+/// part, four times the longest object of an object stream, about a second
+/// of parsing, and a share for the size of the file. Without it, every page
+/// of a small file can name one object that takes megabytes to read.
+///
+/// Checked around each read: one read alone may go past it, by what decoding
+/// one object stream takes.
+const MAX_TEXT: usize = 32 << 20;
+const TEXT_FACTOR: usize = 16;
+
 /// Bytes of decoded object streams that may be decoded a second time after
 /// leaving the cache, as a multiple of [`DecodeLimits::max_retained`]. A
 /// document whose object streams fit in the cache never decodes one twice,
@@ -346,6 +356,62 @@ impl Clone for Document<'_> {
     }
 }
 
+/// A document read by one operation, whose time is bounded: past a limit that
+/// grows with the size of the file, every object asked for is an
+/// [`Error::LimitExceeded`]. Copies share the bound, which starts at
+/// [`Document::reading`]. What other threads read from the document meanwhile
+/// counts towards it.
+#[derive(Debug, Clone, Copy)]
+pub struct Reading<'d, 'a> {
+    doc: &'d Document<'a>,
+    /// [`Document::text_read`] when the operation started.
+    start: usize,
+    cap: usize,
+}
+
+impl<'d, 'a> Reading<'d, 'a> {
+    /// The document, to read without this bound.
+    pub fn document(&self) -> &'d Document<'a> {
+        self.doc
+    }
+
+    /// [`Document::get`], within the bound.
+    pub fn get(&self, r: ObjRef) -> Result<Option<Object>> {
+        // Before too: a caller may pass over the error and ask again.
+        self.check()?;
+        let found = self.doc.get(r);
+        // Whatever was found: a broken object takes as long to read.
+        self.check()?;
+        found
+    }
+
+    /// [`Document::resolve`], within the bound.
+    pub fn resolve(&self, obj: &Object) -> Result<Object> {
+        match obj {
+            Object::Reference(r) => Ok(self.get(*r)?.unwrap_or(Object::Null)),
+            other => Ok(other.clone()),
+        }
+    }
+
+    /// [`Document::catalog`], within the bound.
+    pub fn catalog(&self) -> Result<Dict> {
+        self.check()?;
+        let catalog = self.doc.catalog();
+        self.check()?;
+        catalog
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.doc.text_read().wrapping_sub(self.start) > self.cap {
+            return Err(Error::LimitExceeded {
+                limit: self.cap,
+                what: "the text this operation reads",
+            });
+        }
+        Ok(())
+    }
+}
+
 impl<'a> Document<'a> {
     /// Check the header, then load the cross-reference chain announced by
     /// the last `startxref`, under the default [`DecodeLimits`]. Falls back
@@ -486,9 +552,21 @@ impl<'a> Document<'a> {
         })
     }
 
-    /// Size of the file.
-    pub(crate) fn input_len(&self) -> usize {
-        self.input.len()
+    /// Most text one operation goes through, see [`MAX_TEXT`].
+    pub(crate) fn text_cap(&self) -> usize {
+        self.input
+            .len()
+            .saturating_mul(TEXT_FACTOR)
+            .saturating_add(MAX_TEXT)
+    }
+
+    /// Start an operation that reads many objects: see [`Reading`].
+    pub fn reading(&self) -> Reading<'_, 'a> {
+        Reading {
+            doc: self,
+            start: self.text_read(),
+            cap: self.text_cap(),
+        }
     }
 
     /// Let go of the decoded object streams this document keeps, to make
@@ -515,7 +593,7 @@ impl<'a> Document<'a> {
     /// share of those decoded ([`DECODING_SPEED`]).
     ///
     /// Only the difference between two readings means something: it is how a
-    /// caller that reads many objects bounds its time (`signature.rs`). The
+    /// caller that reads many objects bounds its time ([`Reading`]). The
     /// size of what it gets does not tell: megabytes may be gone through for
     /// an object that ends in an error, or for a few bytes after white space,
     /// and only the document sees them go by. Counting never changes what is
@@ -1531,18 +1609,18 @@ mod tests {
 
     #[test]
     fn decoded_object_streams_stay_under_the_retained_cap() {
-        let file = pages_in_padded_streams(8, 4);
+        let file = pages_in_padded_streams(8, 3);
         assert!(file.len() < 100_000, "{}", file.len());
-        // Without a tight cap everything is kept: 32 MiB for 8 pages.
+        // Without a tight cap everything is kept: 24 MiB for 8 pages.
         let doc = Document::open(&file).expect("open");
         assert_eq!(doc.reconstructed(), None);
         assert_eq!(crate::ops::pages(&doc).expect("pages").len(), 8);
-        assert!(retained(&doc) >= 32 * MIB);
+        assert!(retained(&doc) >= 24 * MIB);
         // With one, the pages are the same and the oldest streams leave.
-        let doc = Document::open_with_limits(&file, keeping(10 * MIB)).expect("open");
+        let doc = Document::open_with_limits(&file, keeping(8 * MIB)).expect("open");
         for i in 0..8 {
             assert!(matches!(doc.get(page(10 + i)), Ok(Some(Object::Dict(_)))));
-            assert!(retained(&doc) <= 10 * MIB);
+            assert!(retained(&doc) <= 8 * MIB);
         }
         let kept: Vec<u32> = doc.cache().slots.keys().copied().collect();
         assert_eq!(kept, [24, 25]);
@@ -1550,7 +1628,7 @@ mod tests {
             .write(&doc)
             .expect("write");
         assert_eq!(Document::open(&out).expect("reopen").page_count(), Ok(8));
-        assert!(retained(&doc) <= 10 * MIB);
+        assert!(retained(&doc) <= 8 * MIB);
     }
 
     #[test]

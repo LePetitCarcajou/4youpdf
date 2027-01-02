@@ -17,16 +17,6 @@ use crate::Error;
 /// as the depth of the trees of `navigation.rs`.
 const MAX_PARENTS: usize = 64;
 
-/// Most bytes the search goes through ([`Document::text_read`]): a fixed
-/// part, four times the longest object of an object stream, about a second
-/// of parsing, and a share for the size of the file. A sound form is read
-/// twice, compressed some 6 times.
-///
-/// Checked after each read: one read alone may go past it, by what decoding
-/// one object stream takes.
-const MAX_TEXT: usize = 32 << 20;
-const TEXT_FACTOR: usize = 16;
-
 impl Document<'_> {
     /// Whether the file carries at least one electronic signature: a
     /// signature field that has a value (ISO 32000-2, 12.7.5.5), listed by
@@ -47,10 +37,7 @@ impl Document<'_> {
             let mut search = Search {
                 doc: self,
                 budget: Budget::new(self.expansion_cap()),
-                text_left: self
-                    .input_len()
-                    .saturating_mul(TEXT_FACTOR)
-                    .saturating_add(MAX_TEXT),
+                text_left: self.text_cap(),
                 other_fields: HashSet::new(),
                 parents: HashMap::new(),
                 limited: false,
@@ -75,7 +62,9 @@ struct Search<'d, 'a> {
     doc: &'d Document<'a>,
     /// Bounds what is kept in memory.
     budget: Budget,
-    /// Bounds time: what may still be gone through ([`MAX_TEXT`]).
+    /// Bounds time: what may still be gone through
+    /// ([`Document::text_cap`]). A sound form is read twice, compressed some
+    /// 6 times.
     text_left: usize,
     /// Fields the form lists whose own `/FT` is not `/Sig`: whatever they
     /// inherit, there is no need to read them again as widgets.

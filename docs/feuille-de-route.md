@@ -5,9 +5,8 @@
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
 > Dernière mise à jour : 1er janvier 2027, palier v0.6.2 clos (version
-> 0.6.2) ; prochain jalon : la lecture des pages et des liens
-> d'un PDF piégé (§ 5),
-> puis la rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre
+> 0.6.2), lecture des pages et des liens d'un PDF piégé corrigée ; prochain
+> jalon : la clôture de la v0.6.3 (§ 5), puis la rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre
 > des versions revu le 27 décembre 2026 avec Martin (§ 5), puis au bilan du soir :
 > une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
 > chantiers repoussés après la 1.0. Ce que
@@ -324,15 +323,17 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
-### Juste après la v0.6.2 — la lecture des pages et des liens (1 session)
+### v0.6.3 — la lecture des pages et des liens (1 session et la clôture)
 Décidé par Martin le 1er janvier 2027 : la 0.6.2 sort d'abord. Un petit PDF
 fabriqué exprès fige la fenêtre à l'ouverture (60 Ko, 16 secondes ; 238 Ko,
 une minute) et occupe `fyp links` bien plus (moins de 3 Ko, deux minutes),
 sans que rien ne sorte du PC. Une même cause : `docs/backlog-technique.md`,
-« `ops::pages` ne compte pas le texte qu'il parcourt ». Brief à écrire ; il
-couvrira l'ouverture, l'extraction et les liens, et autorisera à toucher à
-`fyp-core`. À trancher par Martin : une version v0.6.3 à part (recommandé),
-ou la correction sortie avec la v0.7.0.
+« `ops::pages` ne compte pas le texte qu'il parcourt ». Martin a choisi le
+même jour une version à part, la v0.6.3, avant le nouveau visuel.
+- Session `lecture-des-pages`, sur le PC : l'ouverture, l'extraction, les
+  liens et la réécriture sont bornés. Faite le 1er janvier 2027
+  (`docs/sessions/lecture-des-pages-rapport.md`).
+- Clôture : version, CHANGELOG daté, tag.
 
 ### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
 Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins

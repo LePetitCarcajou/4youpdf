@@ -113,10 +113,14 @@ fn fixtures_round_trip() {
     assert!(!files.is_empty(), "no fixture found under tests/fixtures");
     for path in files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        // Refused on purpose: `filter_chain.rs`, `decode_budget.rs`.
+        // Refused on purpose: `filter_chain.rs`, `decode_budget.rs`,
+        // `pages_budget.rs`.
         if matches!(
             name.as_str(),
-            "filters-many.pdf" | "filters-empty-blocks.pdf" | "streams-long-to-decode.pdf"
+            "filters-many.pdf"
+                | "filters-empty-blocks.pdf"
+                | "streams-long-to-decode.pdf"
+                | "pages-long-to-read.pdf"
         ) {
             continue;
         }

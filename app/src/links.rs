@@ -8,10 +8,10 @@
 //! the system is asked to open them, and only `http`, `https` and `mailto`
 //! ever are (ISO 32000-2, 12.6.4.8; ADR 0006).
 
-use fyp_core::document::Document;
-use fyp_core::navigation::{self, Link, OutlineItem, Rect, Target};
+use fyp_core::document::{Document, Reading};
+use fyp_core::navigation::{self, Link, LinkReader, OutlineItem, Rect, Target};
 use fyp_core::object::{Dict, Name, Object};
-use fyp_core::ops;
+use fyp_core::Error;
 use serde::Serialize;
 
 use crate::AppError;
@@ -82,14 +82,16 @@ pub fn bookmarks(bytes: &[u8], password: &str) -> Result<Vec<Bookmark>, AppError
 /// entirely outside the page is left out: nobody can click it.
 pub fn page_links(bytes: &[u8], password: &str, page: usize) -> Result<Vec<PageLink>, AppError> {
     let doc = Document::open_with_password(bytes, password.as_bytes())?;
-    let pages = ops::pages(&doc)?;
-    let dict = pages
+    let mut reader = LinkReader::new(&doc)?;
+    let dict = reader
+        .pages()
         .get(page)
         .map(|p| &p.dict)
         .ok_or_else(|| AppError::other(format!("la page {} n'existe pas", page + 1)))?;
-    let shown = visible_box(&doc, dict);
-    let rotate = rotation(&doc, dict);
-    Ok(navigation::links(&doc, page)?
+    let shown = visible_box(&reader.reading(), dict)?;
+    let rotate = rotation(&reader.reading(), dict)?;
+    Ok(reader
+        .links(page)?
         .into_iter()
         .filter_map(|Link { rect, target }| {
             let area = on_page(&rect, &shown, rotate)?;
@@ -163,16 +165,16 @@ fn on_page(rect: &Rect, visible: &Rect, rotate: i32) -> Option<Area> {
 
 /// The box a page is shown with, as PDFium draws it: its `/CropBox` within
 /// its `/MediaBox`, or the `/MediaBox` (14.11.2); Letter when neither can
-/// be read.
-fn visible_box(doc: &Document<'_>, page: &Dict) -> Rect {
+/// be read. Past the bound of `doc`, an error, like everything below.
+fn visible_box(doc: &Reading<'_, '_>, page: &Dict) -> Result<Rect, Error> {
     let letter = Rect {
         left: 0.0,
         bottom: 0.0,
         right: 612.0,
         top: 792.0,
     };
-    let media = rectangle(doc, page, "MediaBox").unwrap_or(letter);
-    match rectangle(doc, page, "CropBox") {
+    let media = rectangle(doc, page, "MediaBox")?.unwrap_or(letter);
+    Ok(match rectangle(doc, page, "CropBox")? {
         Some(crop) => {
             let clipped = Rect {
                 left: crop.left.max(media.left),
@@ -187,26 +189,28 @@ fn visible_box(doc: &Document<'_>, page: &Dict) -> Rect {
             }
         }
         None => media,
-    }
+    })
 }
 
 /// The rectangle at `key` of `page`, normalised (7.9.5); `None` unless four
 /// finite numbers with an area.
-fn rectangle(doc: &Document<'_>, page: &Dict, key: &str) -> Option<Rect> {
-    let Ok(Object::Array(items)) = doc.resolve(page.get(&Name::new(key))?) else {
-        return None;
+fn rectangle(doc: &Reading<'_, '_>, page: &Dict, key: &str) -> Result<Option<Rect>, Error> {
+    let Some(Object::Array(items)) = entry(doc, page, key)? else {
+        return Ok(None);
     };
-    let numbers: Vec<f64> = items
-        .iter()
-        .filter_map(|item| match doc.resolve(item) {
-            Ok(Object::Integer(i)) => Some(i as f64),
-            Ok(Object::Real(f)) => Some(f),
-            _ => None,
-        })
-        .filter(|n| n.is_finite())
-        .collect();
+    let mut numbers = Vec::new();
+    for item in &items {
+        let number = match readable(doc, item)? {
+            Some(Object::Integer(i)) => i as f64,
+            Some(Object::Real(f)) => f,
+            _ => continue,
+        };
+        if number.is_finite() {
+            numbers.push(number);
+        }
+    }
     let [x0, y0, x1, y1] = numbers[..] else {
-        return None;
+        return Ok(None);
     };
     let rect = Rect {
         left: x0.min(x1),
@@ -214,7 +218,26 @@ fn rectangle(doc: &Document<'_>, page: &Dict, key: &str) -> Option<Rect> {
         right: x0.max(x1),
         top: y0.max(y1),
     };
-    (rect.right > rect.left && rect.top > rect.bottom).then_some(rect)
+    Ok((rect.right > rect.left && rect.top > rect.bottom).then_some(rect))
+}
+
+/// `obj`, references followed; `None` when it is broken, an error when a
+/// limit keeps it from being read.
+pub(crate) fn readable(doc: &Reading<'_, '_>, obj: &Object) -> Result<Option<Object>, Error> {
+    match doc.resolve(obj) {
+        Err(e @ Error::LimitExceeded { .. }) => Err(e),
+        found => Ok(found.ok()),
+    }
+}
+
+/// [`readable`], for the value of `key` in `page`.
+pub(crate) fn entry(
+    doc: &Reading<'_, '_>,
+    page: &Dict,
+    key: &str,
+) -> Result<Option<Object>, Error> {
+    page.get(&Name::new(key))
+        .map_or(Ok(None), |value| readable(doc, value))
 }
 
 /// `/Rotate` of `page`, a multiple of 90 in `0..360`, read as PDFium reads
@@ -222,14 +245,14 @@ fn rectangle(doc: &Document<'_>, page: &Dict, key: &str) -> Option<Rect> {
 /// then counted in whole quarter turns, so that `-45` is no turn and
 /// `-135` three (ISO 32000-2, 7.7.3.3, asks a multiple of 90 and says
 /// nothing of the others).
-fn rotation(doc: &Document<'_>, page: &Dict) -> i32 {
-    match page.get(&Name::new("Rotate")).map(|r| doc.resolve(r)) {
-        Some(Ok(Object::Integer(i))) => quarter_turns(i),
+fn rotation(doc: &Reading<'_, '_>, page: &Dict) -> Result<i32, Error> {
+    Ok(match entry(doc, page, "Rotate")? {
+        Some(Object::Integer(i)) => quarter_turns(i),
         // `as` truncates toward zero and saturates; NaN gives 0.
         #[allow(clippy::cast_possible_truncation)]
-        Some(Ok(Object::Real(r))) => quarter_turns(r as i64),
+        Some(Object::Real(r)) => quarter_turns(r as i64),
         _ => 0,
-    }
+    })
 }
 
 /// `degrees` as PDFium turns a page: whole quarters, toward zero, modulo
@@ -558,6 +581,30 @@ mod tests {
             assert_eq!(quarter_turns(degrees), turned, "{degrees}");
         }
         assert_eq!(quarter_turns(i64::MIN), 0);
+    }
+
+    /// A box may list any number of references to one object that is long
+    /// to go through: here 1 MiB of blanks, two hundred times.
+    #[test]
+    fn a_box_long_to_read_is_refused() {
+        let file = |count: usize| {
+            let numbers = "4 0 R ".repeat(count);
+            let blanks = " ".repeat(1 << 20);
+            format!(
+                "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n\
+                 2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n\
+                 3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [{numbers}] >>\nendobj\n\
+                 4 0 obj\n{blanks}9\nendobj\ntrailer\n<< /Root 1 0 R >>\n"
+            )
+        };
+        assert_eq!(page_links(file(4).as_bytes(), "", 0).unwrap(), []);
+        let Err(AppError::Other { message }) = page_links(file(200).as_bytes(), "", 0) else {
+            panic!("not refused");
+        };
+        assert!(
+            message.contains("the text this operation reads"),
+            "{message}"
+        );
     }
 
     /// `rotate-odd.pdf`: the same link on pages turned `90.0`, `-45` and

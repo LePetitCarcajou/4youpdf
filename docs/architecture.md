@@ -185,6 +185,20 @@ tient plusieurs copies de travail. Le writer, les opérations de pages et la
 lecture des signets et des liens rendent ces erreurs de limite au lieu de
 laisser l'objet de côté comme un objet cassé.
 
+Le temps d'une opération est borné aussi (session lecture-des-pages,
+v0.6.3). Un objet minuscule après 7 Mio de blancs coûte ces 7 Mio à chaque
+lecture, et un fichier de 3 Ko peut le faire relire à chacune de ses pages.
+Une opération lit donc à travers une `Reading` (`Document::reading`) : passé
+32 Mio plus 16 fois la taille du fichier de texte parcouru
+(`Document::text_read`, décrit sous « Présence d'une signature »), chaque
+objet demandé est une `Error::LimitExceeded`. Les fonctions internes de `ops`
+et de `navigation` reçoivent une `Reading`, pas un `Document` : en lire un
+sans borne demande de l'écrire. La borne repart à chaque opération, pour
+qu'un document gardé ouvert ne s'use pas ; `ops::split` en compte donc une
+par partie. Une fusion en a une par document. `ops::pages_within` rattache la
+lecture des pages à l'opération de l'appelant : la fenêtre s'en sert pour les
+pages et leurs dimensions.
+
 Une fois lus, les objets ont leur propre plafond : plusieurs numéros peuvent
 désigner le même objet compressé, et les pages partagent ce dont elles
 héritent. Ce qu'une opération garde ou écrit ne dépasse pas la moitié de
@@ -635,7 +649,8 @@ lisible sans créer de fichier.
 ### Navigation (`navigation`)
 
 Lecture seule : le module ne modifie ni les opérations de pages, ni
-l'écriture. Deux fonctions et les types qu'elles rendent :
+l'écriture. Deux fonctions, un lecteur pour plusieurs pages (`LinkReader`) et
+les types qu'ils rendent :
 
 - `outline(doc)` : les signets (12.3.3) dans l'ordre de lecture, en
   profondeur d'abord, **à plat** : chaque `OutlineItem` porte son titre,
@@ -647,7 +662,11 @@ l'écriture. Deux fonctions et les types qu'elles rendent :
   12.5.6.5), dans l'ordre de `/Annots`, chacun avec sa zone `/Rect`
   normalisée (gauche ≤ droite, bas ≤ haut, 7.9.5) et sa cible. Un lien sans
   `/Rect` utilisable (quatre nombres finis) ne peut pas être cliqué : il est
-  laissé de côté. Page inexistante : `Error::NoSuchPage`.
+  laissé de côté. Page inexistante : `Error::NoSuchPage`. Pour plusieurs
+  pages, `LinkReader` lit l'arbre des pages et les destinations nommées une
+  seule fois, sous une même borne : c'est ce que fait `fyp links`. La
+  fenêtre, qui rouvre le document à chaque page affichée, en crée un par
+  page.
 
 La cible commune, `Target`, vaut `Page { index, view }` (page 0-based, vue
 `/XYZ`, `/Fit`, `/FitH`… de 12.3.2.2, un zoom 0 valant `null`), `Uri` ou
@@ -667,9 +686,12 @@ imprimable : le nom de l'action (`/Launch`), le schéma de l'adresse
 
 Destinations nommées (12.3.2.3) : un nom ou une chaîne, cherché dans le
 `/Dests` du catalogue (PDF 1.1) puis dans l'arbre `/Names /Dests` (7.9.6).
-L'arbre est lu une fois par appel, chaque nœud visité une fois, `/Limits`
+L'arbre est lu une fois par `LinkReader`, chaque nœud visité une fois, `/Limits`
 ignoré : un arbre aux limites fausses ou cyclique donne encore ce qu'il
-contient. Une destination nommée ne renvoie jamais à un autre nom. Tolérance
+contient. La cible de
+chaque nom est retenue : des milliers de liens peuvent partager une
+destination de plusieurs mégaoctets, qu'il ne faut pas recopier pour chacun.
+Une destination nommée ne renvoie jamais à un autre nom. Tolérance
 des lecteurs majeurs : un numéro de page entier dans une destination locale
 (que la norme réserve aux destinations distantes) est lu comme un index
 0-based s'il tombe dans le document.
@@ -731,7 +753,8 @@ Sont comptés les octets analysés, ceux regardés pour savoir où finit un
 objet, le message d'une erreur gardée en cache et rendue de nouveau, et un
 huitième des octets décodés, le décodage étant plus rapide que l'analyse.
 
-La limite est de 32 Mio (une seconde environ) plus 16 fois la taille du
+La limite (`Document::text_cap`, commune à toutes les opérations) est de
+32 Mio (une seconde environ) plus 16 fois la taille du
 fichier : un gros fichier piégé peut donc durer plus longtemps qu'un petit.
 Elle est contrôlée après chaque lecture : un seul décodage très long la
 dépasse, défaut ancien de toutes les lectures (`docs/backlog-technique.md`,
@@ -779,9 +802,8 @@ d'aucun d'eux sans mot de passe. Relevé du 15 décembre 2026 (clôture du
 palier v0.5.1), avec la lecture des signets et des liens : 4471
 round-trips complets, 44 refus, 13 échecs, aucune panique, et un délai
 dépassé, `isartor-6-1-12-t01-fail-a.pdf` (10 000 pages), dont les liens
-lus page par page coûtent le carré du nombre de pages
-(`docs/backlog-technique.md`, « `navigation::links` relit l'arbre des
-pages et l'arbre de noms à chaque appel »).
+lus page par page coûtaient le carré du nombre de pages ; `LinkReader` les
+lit en moins d'une seconde depuis la session lecture-des-pages (v0.6.3).
 
 | Limite | Fichiers | Nature |
 |---|---:|---|

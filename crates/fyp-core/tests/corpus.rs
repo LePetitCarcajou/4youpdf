@@ -23,7 +23,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use fyp_core::document::Document;
-use fyp_core::navigation::{self, Target};
+use fyp_core::navigation::{self, LinkReader, Target};
 use fyp_core::writer::{Writer, XrefStyle};
 
 /// What the corpus files say about one file.
@@ -109,12 +109,14 @@ fn survey_navigation(doc: &Document<'_>) -> Navigation {
             note(&item.target, &mut nav);
         }
     }
-    let pages = fyp_core::ops::pages(doc).map_or(0, |p| p.len());
-    for index in 0..pages {
-        if let Ok(links) = navigation::links(doc, index) {
-            nav.links += links.len();
-            for link in &links {
-                note(&link.target, &mut nav);
+    // Every page under the bounds of one reading, as `fyp links` does.
+    if let Ok(mut reader) = LinkReader::new(doc) {
+        for index in 0..reader.pages().len() {
+            if let Ok(links) = reader.links(index) {
+                nav.links += links.len();
+                for link in &links {
+                    note(&link.target, &mut nav);
+                }
             }
         }
     }
