@@ -41,6 +41,7 @@ import time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hidden_desktop  # noqa: E402
 import merge_pages as base  # noqa: E402
 from connections import Watch, processes, sees_a_short_connection  # noqa: E402
 
@@ -80,7 +81,7 @@ def main():
     env["WEBVIEW2_USER_DATA_FOLDER"] = os.path.join(W, "profile")
     for launch in range(1, LAUNCHES + 1):
         seconds = LONG if launch == LAUNCHES else SHORT
-        proc = subprocess.Popen([base.EXE, pdf], env=env, cwd=W)
+        proc = hidden_desktop.start([base.EXE, pdf], env=env, cwd=W)
         watch = Watch(proc.pid)
         try:
             time.sleep(seconds)

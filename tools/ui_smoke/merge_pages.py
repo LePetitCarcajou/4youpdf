@@ -10,7 +10,8 @@ files written. What is stubbed: the native pickers of the other scenarios,
 answered by a wrapper of `window.__TAURI__.core.invoke`; the page count of
 each file then comes from this script (`candidate`), the Rust side counting
 them for real in the one scenario with the native picker. Synthetic input
-and DOM state only: nothing here looks at the screen.
+and DOM state only: nothing here looks at the screen, and the window opens on a
+desktop that is never shown (hidden_desktop.py).
 
 Needs a development build that embeds the current interface:
 
@@ -39,6 +40,10 @@ import tempfile
 import time
 import urllib.request
 import zlib
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hidden_desktop  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -282,17 +287,27 @@ def wait(page, what, predicate, timeout=20.0):
 
 
 def launch(pdf):
+    """Open `pdf` in the application, on a desktop that is never shown
+    (hidden_desktop.py)."""
     if port_open():
         raise RuntimeError(f"port {PORT} is open: another 4YouPDF runs")
     env = dict(os.environ, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f"--remote-debugging-port={PORT}")
-    proc = subprocess.Popen([EXE, pdf], env=env, cwd=ROOT)
-    page = Page()
-    page.js(
-        "new Promise((r) => { const t = () => location.href.startsWith('http://tauri.localhost') "
-        "&& window.__TAURI__ ? r(1) : setTimeout(t, 100); t(); })",
-        wait=True,
-    )
-    page.js(WRAP)
+    proc = hidden_desktop.start([EXE, pdf], env=env, cwd=ROOT)
+    try:
+        page = Page()
+        page.js(
+            "new Promise((r) => { const t = () => location.href.startsWith('http://tauri.localhost') "
+            "&& window.__TAURI__ ? r(1) : setTimeout(t, 100); t(); })",
+            wait=True,
+        )
+        page.js(WRAP)
+        shown = hidden_desktop.visible_windows(proc.pid)
+        if shown:
+            raise RuntimeError(f"a window shows on the desktop of the user: {shown}")
+    except BaseException:
+        # Nobody would see the window left behind, nor could close it.
+        stop(proc)
+        raise
     return proc, page
 
 
