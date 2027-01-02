@@ -17,13 +17,17 @@ celle du système de dessin, pas Segoe UI. Le document montré
 (`guide-du-randonneur.pdf`) est inventé.
 
 Martin a choisi les deux ambiances : la claire par défaut, la sombre au
-choix de l'utilisateur.
+choix de l'utilisateur. Il a précisé le 1er janvier 2027 que c'est une seule
+interface : les mêmes fonctions aux mêmes places, et seules les couleurs
+changent. Les trois images sombres ont donc été refaites le 2 janvier 2027
+sur la disposition de la claire : chaque élément y a la même place et la
+même taille. Les premières, aux boutons disposés autrement et aux titres en
+Georgia, ne valent plus (elles restent dans l'historique Git).
 
 ## Ce que les maquettes fixent
 
-- **Chaque bouton courant porte son nom**, avec son dessin. Dans la claire,
-  le dessin est à gauche du nom ; dans la sombre, au-dessus : la différence
-  tient en feuille de style seule, la page est la même.
+- **Chaque bouton courant porte son nom**, avec son dessin à gauche du nom,
+  dans les deux ambiances.
 - **Aucun état par la couleur seule.** Une page sélectionnée a un cadre
   épais, une coche et son numéro en gras ; le signet de la page affichée a
   une barre et le mot « ici » ; la vignette affichée a un cadre épais et son
@@ -34,7 +38,7 @@ choix de l'utilisateur.
 - **« Vos fichiers restent sur cet ordinateur »** est écrit en permanence
   dans la barre d'état.
 - **Aucune police ni image venue du réseau** : polices du système (Segoe UI
-  sous Windows ; Georgia pour les titres de la sombre), dessins en SVG dans
+  sous Windows), dessins en SVG dans
   la page, icône de l'application.
 - **Un logiciel de travail** : ni mascotte, ni dessin naïf.
 
@@ -44,6 +48,12 @@ choix de l'utilisateur.
   « Bientôt » : c'est une fonction nouvelle, qui retient ce qui a été lu.
   Elle est au backlog (`docs/backlog-ui.md`, « Documents récents à
   l'accueil »). La session B ne la dessine pas.
+
+## Ce que la rampe ajoute et que les maquettes ne montrent pas
+
+- Le pincement au pavé tactile, que la barre d'état de la lecture nomme à
+  côté de « Ctrl + molette » (session B).
+- Le choix du thème et le bouton « Chercher une mise à jour » (session C).
 
 ## Ce que les maquettes ne montrent pas et qui reste
 
@@ -77,11 +87,12 @@ porteur de sens) et ajustent une valeur qui n'y serait pas.
 | texte sur le bleu plein | `#ffffff` | `#0d1b2e` |
 | page d'un PDF | `#ffffff` | `#ffffff` |
 
-Coins arrondis : 12 px dans la claire (16 pour une carte), 8 px dans la
-sombre (12 pour une carte). Boutons de 44 px de haut.
+Dans les deux ambiances : coins arrondis de 12 px (16 pour une carte),
+boutons de 44 px de haut.
 
 ## Refaire les images
 
 Le générateur des maquettes (`gen.py`, un script Python jetable) est dans
-les fichiers du projet Claude, dossier `maquettes-fable/`. Il n'est pas dans
+les fichiers du projet Claude, dossier `maquettes-fable/` ; les images
+sombres viennent de `gen-sombre-meme-place.py`. Ils ne sont pas dans
 le dépôt : la référence, ce sont ces images et ce fichier.
