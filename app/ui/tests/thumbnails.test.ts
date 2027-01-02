@@ -1,7 +1,7 @@
 // How many thumbnails are drawn at once: the renderer serves one request at
 // a time, and the page view goes first.
 
-import { rendererLabel, thumbnailSlots } from "../src/thumbnails.js";
+import { TILE_ROOM, frameWidth, rendererLabel, thumbnailSlots } from "../src/thumbnails.js";
 import { equal, run, test } from "./check.js";
 
 test("three at once with the grid on screen, whatever the view was doing", () => {
@@ -22,6 +22,14 @@ test("the status bar names the renderer, or says why there is none", () => {
     "Aperçus indisponibles — le moteur de rendu s'est arrêté trop souvent",
     "turned off",
   );
+});
+
+test("the page of a tile fits the room every tile reserves", () => {
+  const a4 = Math.SQRT2;
+  equal(Math.round(frameWidth(a4) * a4), TILE_ROOM, "a sheet of A4 in portrait fills the height");
+  equal(frameWidth(1 / a4), 100, "in landscape, it fills the width");
+  equal(frameWidth(1), 100, "a square too");
+  equal(frameWidth(3), frameWidth(a4), "longer than A4: as wide as A4, the tile grows");
 });
 
 await run();

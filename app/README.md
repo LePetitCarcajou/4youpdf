@@ -272,10 +272,9 @@ les autres n'ouvrent pas, et l'ambre qui sort 4YouPDF d'une catégorie de
 logiciels tout en rouge ([docs/couleurs.md](../docs/couleurs.md)). Le dessin
 remplit le carré : le papier en `#bb5213` sur un fond aux angles arrondis en
 `#26211e`, et hors de ces angles un blanc cassé opaque, `#f7f8f8`, plutôt
-que de la transparence. Ces couleurs sont les siennes, proches des couleurs
-brutes de l'interface sans leur être égales (`--ambre-550` `#b6540b`,
-`--brun-850` `#2a2723` : ΔE00 2,2 et 2,5) ; un fichier d'icône n'est pas la
-feuille de style. Le papier et les griffes se touchent, et quelques pixels
+que de la transparence. Ces couleurs sont les siennes, celle du papier
+proche de l'accent de l'interface sans lui être égale (`--ambre-550`
+`#b6540b`, ΔE00 2,2) ; un fichier d'icône n'est pas la feuille de style. Le papier et les griffes se touchent, et quelques pixels
 de leur bord commun ne couvrent pas tout à fait (`docs/backlog-ui.md`).
 
 Pour les régénérer, depuis `app/` :
@@ -306,7 +305,8 @@ ici).
 | `ui/src/pagerange.ts` | les listes de pages tapées (`1,3,5-8`, `8-5`), sans DOM : lues comme la ligne de commande les lit, règle pour règle et message pour message, d'après la table de cas `tests/fixtures/page-ranges.tsv` que les deux parcourent ; champ vide pour toutes les pages, page tapée deux fois refusée |
 | `ui/src/notices.ts` | bandeaux au-dessus de la grille, sans DOM : seule une ouverture réussie les remplace ; la question avant de perdre des modifications et ses trois issues ; les bandeaux qui règlent un découpage ou une fusion, un seul à la fois |
 | `ui/src/extract.ts` | « Extraire la sélection… », sans DOM : quand l'action est disponible, quelles pages la sélection désigne dans l'ordre affiché, le nom proposé |
-| `ui/src/split.ts` | « Découper… », sans DOM : lecture du nombre de pages par fichier, coupures devant les pages sélectionnées, partage de l'ordre affiché en parties, ce que le bandeau en dit avant et après |
+| `ui/src/selection.ts` | la barre de sélection, sans DOM : combien de pages sont sélectionnées, et lesquelles |
+| `ui/src/split.ts` | « Découper », sans DOM : lecture du nombre de pages par fichier, coupures devant les pages sélectionnées, partage de l'ordre affiché en parties, ce que le bandeau en dit avant et après |
 | `ui/src/pagenumber.ts` | numéros de la vue d'une page, sans DOM : légende, lecture du numéro tapé pour aller à une page (une position dans l'ordre actuel), aide et refus |
 | `ui/src/shortcuts.ts` | raccourcis du navigateur neutralisés, sans DOM : la liste, chacun reconnu par son code de touche virtuelle et ses modificateurs exacts |
 | `ui/src/thumbnails.ts` | chargement progressif : une page visible est demandée avant les autres ; pendant la vue d'une page, aucune demande tant qu'elle dessine, puis une à la fois pour le panneau |
@@ -324,29 +324,43 @@ ici).
 
 ## Comportement
 
-- Glisser un PDF sur la fenêtre l'ouvre ; `Ouvrir…` et Ctrl+O aussi.
+- Glisser un PDF sur la fenêtre l'ouvre ; `Ouvrir` et Ctrl+O aussi.
+- Chaque bouton de la barre d'outils porte son dessin et son nom. Quand la
+  place manque, les noms se replient par étapes (sous 1180 px avec des
+  signets, 1060 px, puis 800 px) ; ceux de la barre de sélection aussi, quand
+  la grille a moins de 1040 px, ce qui arrive à la taille d'ouverture avec
+  les signets affichés. Un nom replié reste dans l'infobulle et pour les
+  lecteurs d'écran.
+- Au-dessus de la grille, la barre de sélection dit combien de pages sont
+  sélectionnées et lesquelles, et porte `Pivoter à gauche`, `Pivoter à
+  droite`, `Extraire…` et `Supprimer`. Elle reste là sans sélection, boutons
+  inactifs : la grille ne bouge donc pas entre les deux clics d'un
+  double-clic. La vue d'une page la cache.
+- Une page sélectionnée a un cadre épais, une coche et son numéro en gras :
+  aucun état ne se lit à la seule couleur (`docs/couleurs.md`).
+- La barre d'état rappelle que les fichiers restent sur cet ordinateur.
 - Les vignettes arrivent au fil du défilement, trois à la fois, les pages
   visibles d'abord ; une page qui sort de la vue avant son tour n'est pas
   dessinée.
-- Chaque vignette réserve la hauteur d'une page en portrait, quelle que soit
-  l'orientation de la sienne : une page en paysage, tournée ou non, y est
+- Chaque vignette réserve la même place, quelle que soit l'orientation de sa
+  page : une page en paysage, tournée ou non, y est
   centrée, et son numéro reste en bas, aligné sur ceux de sa ligne. Une page
   plus haute qu'une feuille A4 agrandit sa ligne.
 - Glisser une vignette (ou une sélection : Ctrl+clic, Maj+clic, Ctrl+A)
   la déplace ; le bouton `×`, la touche Suppr ou le clic droit la supprime.
   Ctrl+Z et Ctrl+Y annulent et refont. Un document garde au moins une page.
-- R et Maj+R, ou les boutons ↷ et ↶ de la barre d'outils, font pivoter les
+- R et Maj+R, ou les boutons de la barre de sélection, font pivoter les
   pages sélectionnées d'un quart de tour (voir « Rotation »).
-- `Fusionner…` (Ctrl+M) ajoute les pages d'un ou plusieurs fichiers à la
+- `Fusionner` (Ctrl+M) ajoute les pages d'un ou plusieurs fichiers à la
   suite de celles du document, et `Fusionner ici…`, dans le menu contextuel
   d'une vignette, devant la page visée, comme une modification que Ctrl+Z
   annule. Un bandeau demande d'abord quelles pages prendre de chaque
   fichier, toutes si l'on ne tape rien ; un fichier qui ne s'ouvre pas est
   ignoré et signalé, les autres sont fusionnés sans lui (voir « Fusion »).
-- `Extraire la sélection…`, dans le menu contextuel d'une vignette ou par
-  Ctrl+E, écrit les pages sélectionnées dans un nouveau fichier, et
-  `Découper…` (Ctrl+D) partage le document en plusieurs fichiers dans un
-  dossier choisi. Ni l'un ni l'autre ne touche au document affiché (voir
+- `Extraire…`, dans la barre de sélection, `Extraire la sélection…`, dans le
+  menu contextuel d'une vignette, ou Ctrl+E écrit les pages sélectionnées
+  dans un nouveau fichier, et `Découper` (Ctrl+D) partage le document en
+  plusieurs fichiers dans un dossier choisi. Ni l'un ni l'autre ne touche au document affiché (voir
   « Extraction et découpage »).
 - Double-cliquer sur une vignette, ou appuyer sur Entrée, montre la page en
   grand (voir « Vue d'une page ») ; Ctrl+molette l'agrandit sous le pointeur
@@ -369,7 +383,7 @@ ici).
   Windows a confirmé le remplacement est remplacé, et reste en lecture
   seule. Extraire et découper écrivent de la même façon.
 - Un document qui porte des modifications non enregistrées est marqué
-  « — modifié » après son nom dans la barre d'outils, et rien ne les perd
+  « modifié » sous son nom dans la barre d'outils, et rien ne les perd
   sans demander : fermer la fenêtre ou ouvrir un autre fichier pose la
   question en place (voir « Modifications non enregistrées »).
 - Un fichier réparé (table reconstruite, `startxref` corrigé) ou chiffré
@@ -430,7 +444,7 @@ même façon.
   une seule page. Quand la page agrandie dépasse la fenêtre, la molette, les
   flèches et Pg préc./suiv. la déplacent d'abord, et ne tournent la page
   qu'à son bord (voir « Zoom »).
-- Un clic à côté de la page, sur le fond sombre de la vue, ne fait rien,
+- Un clic à côté de la page, sur le fond de la vue, ne fait rien,
   panneau affiché ou non, pas plus qu'un double-clic sur la page : seuls
   Échap et le bouton `Grille` ramènent à la grille, et ouvrir un autre
   document ferme aussi la vue. Ce clic la fermait quand la vue recouvrait
@@ -443,12 +457,12 @@ même façon.
 - De retour dans la grille, la dernière page vue a le focus ; si ce n'est
   pas la page ouverte au départ, elle devient la sélection, sinon la
   sélection reste celle d'avant.
-- Annuler, Refaire, Supprimer et les boutons de rotation de la barre
-  d'outils sont inactifs tant que la vue est ouverte : on réordonne et on
+- Annuler, Refaire, Fusionner et Découper sont inactifs, et la barre de
+  sélection est cachée, tant que la vue est ouverte : on réordonne et on
   supprime dans la grille, pas dans le panneau. Seule la page affichée peut
   pivoter, par les boutons et les touches de la vue ; la rotation entre dans
   l'historique et s'annule dans la grille (Ctrl+Z), ou par la rotation
-  inverse. Ouvrir… (Ctrl+O) et Enregistrer sous… (Ctrl+S) restent
+  inverse. Ouvrir (Ctrl+O) et Enregistrer sous… (Ctrl+S) restent
   disponibles.
 - La page est rendue à la largeur qu'elle occupe à l'écran, densité de
   pixels et zoom compris, par paliers de 200 pixels (4096 au plus). La page
@@ -607,8 +621,8 @@ fichier qui en prendrait le contrôle (ADR 0008, « Limites connues »).
 ### Panneau de vignettes
 
 Le panneau est la grille elle-même, réduite à une colonne à gauche de la
-page affichée : les mêmes vignettes, avec les mêmes numéros (« 3 (était
-5) »). F4, ou le bouton `Vignettes` de la barre de la vue, l'affiche ou le
+page affichée : les mêmes vignettes, avec les mêmes numéros (« Page 3
+(était 5) »). F4, ou le bouton `Vignettes` de la barre de la vue, l'affiche ou le
 masque. Le bouton est à droite de la barre, à côté de `Grille`, parce que la
 gauche de la barre se décale avec la vue quand le panneau s'affiche ou se
 masque : un second clic au même endroit tomberait à côté du bouton.
@@ -716,7 +730,7 @@ changer la sélection, comme dans une liste.
 
 ### Fusion
 
-`Fusionner…` (Ctrl+M) ouvre le sélecteur de fichiers, plusieurs à la fois,
+`Fusionner` (Ctrl+M) ouvre le sélecteur de fichiers, plusieurs à la fois,
 puis un bandeau au-dessus de la grille, jamais une boîte modale (ADR 0004),
 qui demande quelles pages prendre de chaque fichier choisi ; les pages
 choisies viennent, dans l'ordre des fichiers, à la suite des pages du
@@ -813,8 +827,8 @@ le fichier écrit la contienne.
 
 | Action | Où | Clavier |
 |---|---|---|
-| `Extraire la sélection…` | menu contextuel d'une vignette | Ctrl+E |
-| `Découper…` | barre d'outils | Ctrl+D |
+| `Extraire la sélection…`, `Extraire…` | menu contextuel d'une vignette, barre de sélection | Ctrl+E |
+| `Découper` | barre d'outils | Ctrl+D |
 
 **Extraire la sélection…** écrit les pages sélectionnées, dans l'ordre de la
 grille quel que soit l'ordre dans lequel elles ont été sélectionnées, dans le
@@ -868,7 +882,7 @@ dernier fichier écrit par `Enregistrer sous…`.
   remplacer le fichier du document ouvert : c'est le document entier qu'il
   écrit, et le fichier écrit devient le point d'enregistrement.
 
-**Découper…** ouvre un bandeau au-dessus de la grille, jamais une boîte
+**Découper** ouvre un bandeau au-dessus de la grille, jamais une boîte
 modale (ADR 0004), qui règle le partage :
 
 | Réglage | Effet |
@@ -1044,7 +1058,7 @@ C'est le contenu qui compte, pas le chemin suivi (`history.ts`, `modified`) :
 - une rotation en cours, dont le résultat n'est pas encore connu, compte
   comme non enregistrée le temps qu'elle dure (`unsaved`).
 
-Le nom du document, dans la barre d'outils, est suivi de « — modifié » tant
+Le nom du document, dans la barre d'outils, porte en dessous « modifié » tant
 que c'est le cas, dans la couleur du texte (`--text`, aucun rôle ajouté). Le
 titre de la fenêtre ne le dit pas : il ne prend même pas le nom du document
 (`docs/backlog-ui.md`).
@@ -1065,7 +1079,7 @@ un mot ; les deux qui existent sont couverts, le troisième n'existe pas :
   compris quand l'interface ne répondrait plus ; si l'interface ne peut pas
   être prévenue, la fenêtre se ferme plutôt que de rester ouverte pour de
   bon ;
-- **ouvrir un autre fichier** : Ctrl+O, le bouton `Ouvrir…`, un dépôt de
+- **ouvrir un autre fichier** : Ctrl+O, le bouton `Ouvrir`, un dépôt de
   fichier. L'interface pose la question avant d'ouvrir. Le mot de passe
   tapé pour un fichier chiffré poursuit une ouverture déjà choisie : il ne
   redemande pas ;
@@ -1420,7 +1434,9 @@ pour aller à une page (position dans l'ordre actuel, y compris après
 déplacements et suppressions ; numéro hors de portée ou qui n'en est pas un ;
 légende, aide et refus), l'extraction de la sélection (disponible seulement
 avec un document, la grille en charge et des pages choisies ; les pages
-désignées dans l'ordre de la grille ; le nom proposé), le découpage (lecture
+désignées dans l'ordre de la grille ; le nom proposé), la barre de sélection
+(le compte, les pages qui se suivent en intervalle, une longue liste
+arrêtée), la place d'une page dans sa vignette, le découpage (lecture
 du nombre de pages par fichier et ses refus ; coupures tirées de la
 sélection, la première page exclue ; partage de l'ordre affiché toutes les N
 pages ou aux coupures ; ce que le bandeau annonce avant, et dit après), les
@@ -1455,7 +1471,17 @@ ici…` qui suit la page visée ; un seul bandeau de réglage à la fois ; le
 sélecteur natif, dont le côté Rust compte les pages ; l'extraction refusée
 sur le fichier du document ouvert. Il se relance après
 `python tools/build_ui.py` et `cargo build -p fyp-app`, aucune autre
-instance de 4YouPDF ouverte.
+instance de 4YouPDF ouverte. Comme tous les scripts de ce dossier, il ouvre
+la fenêtre sur un bureau Windows jamais affiché (`hidden_desktop.py`) : rien
+ne se montre, et le clavier reste à qui travaille sur la machine.
+
+`python tools/ui_smoke/pages_screen.py`, dans les mêmes conditions, vérifie
+l'écran des pages : double-clic sur une page non sélectionnée, grille qui ne
+bouge pas quand on sélectionne, chaque bouton des deux barres, sélection
+lisible sans la couleur, ordre de Tab et anneau du clavier ; rien de coupé ni
+de superposé à 1100 × 760, à 640 × 400 et aux échelles 125, 150 et 200 %,
+avec des signets, un nom de fichier très long, 1 010 pages et des bandeaux
+empilés. Il laisse ses captures dans `target/ui_smoke/visuel/`.
 
 `python tools/ui_smoke/signed.py`, dans les mêmes conditions, ouvre
 `signed.pdf` et lit le bandeau, puis le rappel après un enregistrement, une

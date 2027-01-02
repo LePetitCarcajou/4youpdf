@@ -8,8 +8,8 @@ changer l'emploi d'une couleur, une ligne du second.
 
 Le PDF est une catégorie rouge : Acrobat, iLovePDF, Smallpdf, Foxit. En
 rouge, 4YouPDF se perdrait parmi eux, jusque dans la barre des tâches. Il
-prend donc un accent ambre sur des surfaces aux neutres chauds, avec un brun
-très sombre autour de la page affichée : la livrée du carcajou, l'animal du
+prend donc un accent ambre sur des surfaces couleur sable : la livrée du
+carcajou, l'animal du
 pseudo du dépôt, qui ouvre ce que les autres ne peuvent pas ouvrir. C'est la
 promesse du noyau.
 
@@ -25,8 +25,33 @@ feuille de papier ambre déchirée par trois coups de griffe, le carcajou
 (`app/README.md`, « Version, signature, icônes »). Ses couleurs sont les
 siennes et ne sont pas des rôles : `#bb5213` pour le papier, `#26211e` pour
 le fond, à ΔE00 2,2 et 2,5 des couleurs brutes les plus proches
-(`--ambre-550` `#b6540b`, `--brun-850` `#2a2723`). La règle du bloc unique,
+(`--ambre-550` `#b6540b`, et `#2a2723`, le brun de la palette d'avant la
+v0.7.0). La règle du bloc unique,
 plus bas, ne porte que sur `app/ui/styles.css`.
+
+## Pourquoi un bleu à côté de l'ambre
+
+Depuis la v0.7.0 (maquettes de `docs/maquettes/v0.7.0/`), l'ambre dit « ce
+sur quoi vous agissez » : bouton principal, page sélectionnée, bouton
+enfoncé. Un bandeau d'information ambre se confondait avec eux, et avec
+l'ocre de l'avertissement, son voisin. Le bleu dit « à savoir » : adresse
+d'un lien, réglage d'un découpage ou d'une fusion, rappel. Il reste distinct
+de l'ambre pour qui distingue mal le rouge du vert.
+
+## Aucun état par la couleur seule
+
+Martin distingue mal l'ambre du vert : il n'y a pas de vert dans
+l'interface, et une forme, un mot ou une coche accompagne chaque couleur.
+
+| État | Ce qui le dit sans la couleur |
+|---|---|
+| page sélectionnée | coche dans un disque, cadre épais, numéro en gras ; la barre de sélection dit combien et lesquelles |
+| aucune sélection | cercle vide, « Aucune page sélectionnée », boutons inactifs |
+| vignette de la page lue | cadre épais, numéro dans une pastille pleine |
+| bouton enfoncé | contour épais |
+| bandeau | `i`, `!` ou `×` dans un disque : information, avertissement, erreur |
+| document modifié | le mot « modifié » sous son nom |
+| clavier | anneau de 3 px, détaché de l'élément |
 
 ## Deux niveaux
 
@@ -54,85 +79,76 @@ encore (`docs/backlog-technique.md`).
 
 | Rôle | Couleur brute | Valeur | Emploi |
 |---|---|---|---|
-| `--accent` | `--ambre-550` | `#b6540b` | fond du bouton principal ; lien ; bordure d'un bouton survolé ou enfoncé, de la vignette sélectionnée, du champ au focus ; vignette affichée du panneau ; marqueur d'insertion d'une vignette glissée ; cadre du dépôt de fichier |
-| `--accent-strong` | `--ambre-600` | `#92400e` | texte d'accent sur `--accent-soft` : bandeau d'information, bouton enfoncé, « Déposer pour ouvrir » |
-| `--accent-soft` | `--ambre-050` | `#fdf1e3` | fond du bandeau d'information, du bouton enfoncé et de l'élément survolé du menu ; anneau de la vignette sélectionnée et du champ au focus ; fond du dépôt de fichier, à 85 % |
-| `--accent-ink` | `--blanc` | `#ffffff` | texte sur un fond plein : l'accent, ou le danger du × survolé d'une vignette |
-| `--surface` | `--gris-050` | `#fafaf8` | fond de la fenêtre |
-| `--surface-raised` | `--blanc` | `#ffffff` | barres d'outils et d'état, boutons, vignettes, champs, menu contextuel ; fond d'une page, dans sa vignette et dans la vue |
-| `--surface-sunken` | `--brun-850` | `#2a2723` | fond de la vue d'une page, autour de la page |
-| `--sunken-ink` | `--blanc` | `#ffffff` | texte et flèches de la vue ; à 65 % l'indication des touches, à 8 et 20 % le fond des flèches |
-| `--sunken-danger` | `--rouge-150` | `#ffc9c9` | numéro de page refusé : l'explication et l'anneau du champ |
+| `--accent` | `--ambre-550` | `#b6540b` | fond du bouton principal, de la coche et de la pastille ; cadre d'une page sélectionnée ou lue ; bordure d'un bouton survolé ou enfoncé ; marqueur d'insertion ; cadre du dépôt de fichier |
+| `--accent-strong` | `--ambre-600` | `#92400e` | texte d'accent sur `--surface` : le lien de l'écran sans document |
+| `--accent-soft` | `--ambre-050` | `#fdf1e3` | fond de la barre de sélection et d'une page sélectionnée, du bouton enfoncé, de l'élément survolé du menu et des signets ; dépôt de fichier, à 85 % |
+| `--accent-soft-ink` | `--ambre-650` | `#8a3c0c` | texte sur `--accent-soft` |
+| `--accent-ink` | `--blanc` | `#ffffff` | texte sur un fond plein : accent, danger, avertissement |
+| `--surface` | `--sable-050` | `#f8f3ec` | fond de la fenêtre |
+| `--surface-raised` | `--blanc` | `#ffffff` | barres, boutons, vignettes, champs, menu contextuel |
+| `--surface-sunken` | `--sable-100` | `#ebe3d7` | fond de la vue d'une page, autour de la page |
+| `--sunken-ink` | `--gris-900` | `#1d1d1f` | texte et flèches de la vue ; à 75 % l'indication des touches, à 8 et 20 % le fond des flèches |
+| `--sunken-danger` | `--rouge-600` | `#b3261e` | explication d'un numéro de page refusé |
+| `--paper` | `--blanc` | `#ffffff` | une page de PDF avant son image, blanche dans tous les thèmes |
+| `--paper-muted` | `--gris-600` | `#5a5d64` | texte d'attente sur cette page |
 | `--text` | `--gris-900` | `#1d1d1f` | texte courant |
-| `--text-muted` | `--gris-600` | `#60646c` | texte discret : nom du document, numéros des vignettes, zone vide, état du rendu, texte d'attente de la page affichée, texte indicatif du champ de mot de passe |
-| `--border` | `--gris-100` | `#dcdcd7` | bordures des boutons et des vignettes, séparateurs ; texte d'attente des vignettes, discret exprès |
-| `--field-border` | `--gris-450` | `#82827e` | bord des champs de texte : mot de passe, numéro de page |
-| `--danger` | `--rouge-600` | `#b3261e` | texte du bandeau d'erreur, fond du × survolé d'une vignette, bord du champ refusé, page non rendue |
+| `--text-muted` | `--gris-600` | `#5a5d64` | texte discret |
+| `--border` | `--sable-150` | `#e0d7cb` | bordures des boutons, des barres et des vignettes, séparateurs |
+| `--border-strong` | `--gris-900` | `#1d1d1f` | bord du bouton Supprimer |
+| `--field-border` | `--gris-450` | `#82827e` | bord des champs de texte, cercle vide de la barre de sélection, cadre de l'écran sans document |
+| `--focus` | `--gris-900` | `#1d1d1f` | anneau de ce qui a le clavier |
+| `--info` | `--bleu-600` | `#1f5fa8` | texte et disque du bandeau d'information |
+| `--info-soft` | `--bleu-050` | `#e6f0fb` | fond du bandeau d'information |
+| `--info-ink` | `--blanc` | `#ffffff` | signe sur le disque bleu |
+| `--danger` | `--rouge-600` | `#b3261e` | texte et disque du bandeau d'erreur, × survolé d'une vignette, champ refusé, page non rendue |
 | `--danger-soft` | `--rouge-100` | `#f9dedc` | fond du bandeau d'erreur |
-| `--success` | `--vert-550` | `#1e7b34` | aucun emploi pour l'instant |
-| `--warning` | `--ocre-600` | `#8a5a00` | texte du bandeau d'avertissement : fichier réparé ou chiffré, mot de passe demandé ou refusé |
+| `--warning` | `--ocre-600` | `#8a5a00` | texte et disque du bandeau d'avertissement |
 | `--warning-soft` | `--ocre-050` | `#faebb5` | fond du bandeau d'avertissement |
-| `--shadow` | `--noir` | `#000000` | ombres, à 15, 25 et 50 % |
+| `--shadow` | `--noir` | `#000000` | ombres, à 15 et 25 % |
 
-Les treize rôles de départ ne couvraient ni le texte posé sur le fond sombre
-de la vue, ni les fonds des bandeaux d'avertissement et d'erreur, ni les
-ombres : `--sunken-ink`, `--sunken-danger`, `--warning-soft`,
-`--danger-soft` et `--shadow` s'y sont ajoutés, puis `--field-border` pour
-les contrastes (plus bas).
+`--success`, sans emploi, et son vert ont été retirés.
 
-L'accent proposé au départ, `#b45309`, est devenu `#b6540b` pour atteindre
-3 : 1 sur le fond de la vue, où il borde le bouton « Vignettes » enfoncé ;
-l'écart entre les deux, ΔE00 0,5, est sous le seuil de perception.
-`--warning` est resté `#8a5a00` bien qu'il soit voisin de l'accent (ΔE00
-13,8 ; 2,1 en protanopie simulée) : à l'écran, l'ocre est un texte sur fond
-jaune pâle et l'accent un fond plein, et un ocre plus éloigné en vision
-normale ne s'écarterait pas plus de l'accent en protanopie tout en se
-rapprochant du texte du bandeau d'information.
+## Anneau de focus
+
+Une règle générale, `:focus-visible` : 3 px de `--focus`, écartés de 2 px.
+Trois exceptions : 4 px d'écart autour d'une vignette, hors de son cadre
+épais ; l'anneau à l'intérieur de sa ligne dans la liste des signets, qui
+rognerait le reste ; aucun anneau autour de la vue d'une page entière.
+L'écart laisse voir le fond : l'anneau se
+lit autour d'un bouton plein comme d'un bouton blanc. Une vignette cliquée à
+la souris ne le montre pas ; la première touche le fait paraître.
 
 ## Thème sombre
 
-Il n'est pas écrit, mais la structure le permet. Ses couleurs brutes
-s'ajouteraient au premier bloc, et un seul bloc, placé après le second,
-réassignerait les rôles sans toucher à une règle de mise en forme :
+Il est prévu à la session v0.7.0-C, au choix de l'utilisateur : même
+disposition, autres couleurs. Ses couleurs brutes s'ajouteront au premier
+bloc, et un seul bloc réassignera les rôles et `color-scheme`, sans toucher à
+une règle de mise en forme. Restent au moteur web, hors des rôles : la
+sélection de texte dans les champs et les barres de défilement.
 
-    @media (prefers-color-scheme: dark) {
-      :root {
-        color-scheme: dark;
-        --surface: var(--…);
-        …
-      }
-    }
-
-Vérifié le 15 septembre 2026 dans l'application, build de développement,
-WebView2 152.0.4191.66, par DevTools. Dans 22 états de la fenêtre (grille,
-sélection, menu contextuel, vue d'une page avec et sans panneau, numéro
-refusé, bandeaux, mot de passe demandé puis refusé, dépôt de fichier), un
-tel bloc donnant à chaque rôle une couleur témoin, sous une préférence
-sombre simulée, n'a déplacé aucune boîte ni changé une propriété calculée
-autre qu'une couleur, et chaque couleur que la feuille dessine l'a suivi.
-
-Restent au moteur web, hors des rôles :
-
-- l'anneau de focus par défaut, mesuré sur le champ de mot de passe, et que
-  Chromium donne aussi à un bouton atteint au clavier, la feuille n'en
-  dessinant aucun : sa couleur calculée, `#101010`, ne suit ni les rôles ni
-  `color-scheme: dark`. Un thème sombre demandera d'abord un anneau dessiné
-  par la feuille (`docs/backlog-ui.md`) ;
-- la sélection de texte dans les champs et les barres de défilement, que
-  les styles calculés ne montrent pas.
-
-À trancher ce jour-là : `--surface-raised` est aussi le fond d'une page tant
-que son image n'est pas arrivée, et `--sunken-ink` doit rester clair tant que
-le fond de la vue reste sombre.
+À trancher alors : `--danger` sert aussi de texte sur `--paper`, qui reste
+blanc (page non rendue).
 
 ## Contrastes
 
-Calculés le 15 septembre 2026 selon WCAG 2.1 : 4,5 : 1 pour du texte, 3 : 1
-pour un contour ou une icône porteuse de sens. Le texte courant est à
-16,82 : 1 sur `--surface-raised`, le texte discret à 5,68 : 1 au plus bas, le
-texte sur l'accent à 4,92 : 1, le texte des bandeaux à 4,97 : 1 au plus bas
-(ocre sur jaune). Le bord d'un champ de texte est à 3,85 : 1 sur blanc et à
-3,23 : 1 dans le bandeau du mot de passe ; l'accent, à 3,01 : 1 sur le fond
-de la vue. Les paires encore sous le seuil, qui l'étaient toutes déjà avec
-l'ancienne palette, sont au backlog (`docs/backlog-ui.md`, « Contrastes sous
-les seuils de WCAG 2.1 »).
+Recalculés le 2 janvier 2027 selon WCAG 2.1 : 4,5 : 1 pour du texte, 3 : 1
+pour un contour ou un dessin porteur de sens.
+
+| Paire | Rapport |
+|---|---|
+| `--text` sur `--surface` | 15,25 |
+| `--text-muted` sur `--surface-raised`, `--surface`, `--surface-sunken` | 6,59 ; 5,97 ; 5,18 |
+| `--accent-ink` sur `--accent` | 4,93 |
+| `--accent-strong` sur `--surface` | 6,42 |
+| `--accent-soft-ink` sur `--accent-soft` | 6,91 |
+| `--info` sur `--info-soft` ; `--info-ink` sur `--info` | 5,59 ; 6,44 |
+| `--danger` sur `--danger-soft`, `--info-soft`, `--surface-sunken` | 5,14 ; 5,67 ; 5,14 |
+| `--warning` sur `--warning-soft` | 4,97 |
+| contour `--accent` sur `--surface`, `--accent-soft`, `--surface-sunken` | 4,46 ; 4,43 ; 3,87 |
+| contour `--field-border` sur `--info-soft`, `--warning-soft`, `--surface-sunken` | 3,35 ; 3,24 ; 3,03 |
+| anneau `--focus` sur `--surface-sunken` ; contre `--accent` | 13,22 ; 3,42 |
+
+`--accent` n'est donc pas un texte sur `--surface` ni sur `--accent-soft`
+(moins de 4,5) : `--accent-strong` et `--accent-soft-ink` sont là pour cela.
+Reste sous le seuil `--border` (1,42 sur blanc), bord d'un bouton que son
+dessin et son nom désignent déjà (`docs/backlog-ui.md`).

@@ -8,48 +8,63 @@
 :root {
   --blanc: #ffffff;
   --noir: #000000;
-  --gris-050: #fafaf8;
-  --gris-100: #dcdcd7;
   --gris-450: #82827e;
-  --gris-600: #60646c;
+  --gris-600: #5a5d64;
   --gris-900: #1d1d1f;
-  --brun-850: #2a2723;
+  --sable-050: #f8f3ec;
+  --sable-100: #ebe3d7;
+  --sable-150: #e0d7cb;
   --ambre-050: #fdf1e3;
   --ambre-550: #b6540b;
   --ambre-600: #92400e;
+  --ambre-650: #8a3c0c;
+  --bleu-050: #e6f0fb;
+  --bleu-600: #1f5fa8;
   --ocre-050: #faebb5;
   --ocre-600: #8a5a00;
   --rouge-100: #f9dedc;
-  --rouge-150: #ffc9c9;
   --rouge-600: #b3261e;
-  --vert-550: #1e7b34;
 }
 
 /* Roles: each names a raw colour, and the rules below use nothing else; a
-   translucent use mixes a role with transparent (color-mix). A dark theme
-   would be one block reassigning the roles and color-scheme. */
+   translucent use mixes a role with transparent (color-mix). The dark
+   theme will be one block reassigning the roles and color-scheme. No state
+   is told by its colour alone: a shape, a word or a tick goes with it. */
 :root {
   --accent: var(--ambre-550);
-  /* Accent text on --accent-soft. */
+  /* Accent text on --surface and --surface-raised. */
   --accent-strong: var(--ambre-600);
   --accent-soft: var(--ambre-050);
+  /* Text on --accent-soft. */
+  --accent-soft-ink: var(--ambre-650);
   /* Ink on a solid fill: the accent, or danger. */
   --accent-ink: var(--blanc);
-  --surface: var(--gris-050);
+  --surface: var(--sable-050);
   --surface-raised: var(--blanc);
   /* Around the page, in the page view. */
-  --surface-sunken: var(--brun-850);
+  --surface-sunken: var(--sable-100);
   /* Text, marks and refusals on --surface-sunken. */
-  --sunken-ink: var(--blanc);
-  --sunken-danger: var(--rouge-150);
+  --sunken-ink: var(--gris-900);
+  --sunken-danger: var(--rouge-600);
+  /* A page of a PDF before its image, and what is written on it meanwhile:
+     a page stays white in every theme. */
+  --paper: var(--blanc);
+  --paper-muted: var(--gris-600);
   --text: var(--gris-900);
   --text-muted: var(--gris-600);
-  --border: var(--gris-100);
+  --border: var(--sable-150);
+  /* The edge of the one button that takes something away. */
+  --border-strong: var(--gris-900);
   /* The edge of a text field, which nothing but its border delimits. */
   --field-border: var(--gris-450);
+  /* The ring around what has the keyboard, on every ground. */
+  --focus: var(--gris-900);
+  --info: var(--bleu-600);
+  --info-soft: var(--bleu-050);
+  /* Ink on a solid fill of --info. */
+  --info-ink: var(--blanc);
   --danger: var(--rouge-600);
   --danger-soft: var(--rouge-100);
-  --success: var(--vert-550);
   --warning: var(--ocre-600);
   --warning-soft: var(--ocre-050);
   --shadow: var(--noir);
@@ -57,10 +72,14 @@
 }
 
 :root {
-  --thumb-width: 160px;
-  /* One column of tiles: their padding and border, the padding of the grid,
-     a scrollbar and the border of the panel. */
-  --panel-width: calc(var(--thumb-width) + 68px);
+  --tile-width: 150px;
+  /* One column of tiles: the padding of the grid, a scrollbar and the
+     border of the panel. */
+  --panel-width: calc(var(--tile-width) + 62px);
+  /* The height of a button of the two bars. */
+  --bar-button: 44px;
+  /* The margin of the window, left and right of the bars and the grid. */
+  --margin: 32px;
 }
 
 * {
@@ -93,9 +112,49 @@ button {
   color: var(--text);
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 6px 12px;
   cursor: pointer;
+}
+
+/* One ring for everything the keyboard can reach. Its gap shows the ground,
+   so that it reads around a solid button as around a white one. */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A drawing of the sheet in index.html, in the colour of its text. */
+.ico {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sprite {
+  display: none;
+}
+
+/* The mark of what is selected: a tick in a full disc. */
+.tick {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.tick .ico {
+  stroke-width: 2.2;
 }
 
 button:hover:not(:disabled) {
@@ -121,21 +180,11 @@ button.icon {
   padding: 7px 9px;
 }
 
-button.icon svg {
-  width: 18px;
-  height: 18px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 button.link {
   border: none;
   background: none;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-strong);
   text-decoration: underline;
 }
 
@@ -143,7 +192,8 @@ button.link {
 button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--accent-soft-ink);
 }
 
 /* Read out, not shown. */
@@ -163,33 +213,143 @@ button[aria-pressed="true"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 12px 20px;
   background: var(--surface-raised);
   border-bottom: 1px solid var(--border);
+}
+
+/* The buttons of the two bars: a drawing and a name. */
+.toolbar button,
+.selection-bar button {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--bar-button);
+  min-width: var(--bar-button);
+  padding: 0 13px;
+  border-radius: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.brand {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.brand img {
+  display: block;
+  border-radius: 9px;
+}
+
+.rule {
+  flex-shrink: 0;
+  width: 1px;
+  height: 30px;
+  margin: 0 4px;
+  background: var(--border);
 }
 
 .spacer {
   flex: 1;
 }
 
+/* The name of the document, cut short rather than pushing a button out,
+   and « modifié » under it, which is never cut. */
 .doc-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: 4px;
+  line-height: 1.3;
   color: var(--text-muted);
+}
+
+.doc-name-text {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 50%;
 }
 
 .doc-name.modified::after {
-  content: " — modifié";
+  content: "modifié";
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text);
+}
+
+/* Above the grid, always there (index.html): one height whatever it says. */
+.selection-bar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px var(--margin) 0;
+  padding: 10px 14px 10px 18px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.selection-bar.some {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* Without a selection: an empty ring, to be filled. */
+.selection-bar:not(.some) .tick {
+  background: none;
+  border: 2px solid var(--field-border);
+}
+
+.selection-bar:not(.some) .tick .ico {
+  visibility: hidden;
+}
+
+.selection-count {
+  flex-shrink: 0;
+  font-size: 15px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.selection-bar.some .selection-count {
+  font-weight: 700;
+  color: var(--accent-soft-ink);
+}
+
+/* Which pages: cut short before any button gives way. */
+.selection-pages {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent-soft-ink);
+}
+
+/* Deleting stands apart from the three others by its edge. */
+button.strong:not(:disabled) {
+  border-color: var(--border-strong);
 }
 
 .notices {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0 12px;
+  /* Several banners scroll rather than push the grid out of the window. */
+  flex-shrink: 0;
+  max-height: 45vh;
+  overflow-y: auto;
+  padding: 6px var(--margin);
+  margin-bottom: -6px;
 }
 
 .notices:empty {
@@ -199,12 +359,58 @@ button[aria-pressed="true"] {
 .notice {
   margin: 6px 0 0;
   padding: 8px 12px;
-  border-radius: 6px;
-  background: var(--accent-soft);
-  color: var(--accent-strong);
+  border-radius: 12px;
+  background: var(--info-soft);
+  color: var(--info);
   display: flex;
-  gap: 12px;
+  /* What sets something up goes under its title when it lacks room. */
+  flex-wrap: wrap;
+  gap: 8px 12px;
   align-items: center;
+}
+
+/* A message and its cross stay side by side. */
+.notice:has(> .close) {
+  flex-wrap: nowrap;
+}
+
+/* The name of a file may be one long word. */
+.notice > span:first-child {
+  min-width: 0;
+  max-width: calc(100% - 34px);
+  overflow-wrap: anywhere;
+}
+
+.notice :is(.merge-note, .merge-preview, .merge-error, .split-note, .split-error) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* What kind of banner this is, without its colour: « i », « ! » or « × » in
+   a disc. Its text says it already to a screen reader. */
+.notice::before {
+  content: "i" / "";
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  color: var(--info-ink);
+  background: var(--info);
+}
+
+.notice.warn::before {
+  content: "!" / "";
+  color: var(--accent-ink);
+  background: var(--warning);
+}
+
+.notice.error::before {
+  content: "×" / "";
+  color: var(--accent-ink);
+  background: var(--danger);
 }
 
 .notice.warn {
@@ -218,6 +424,7 @@ button[aria-pressed="true"] {
 }
 
 .notice form {
+  min-width: 0;
   display: flex;
   gap: 8px;
   align-items: center;
@@ -254,7 +461,7 @@ button[aria-pressed="true"] {
    cutting on one line with the two buttons, what it would write on the
    next. */
 .notice form.split {
-  flex: 1;
+  flex: 1 1 560px;
   flex-wrap: wrap;
   row-gap: 4px;
 }
@@ -311,7 +518,7 @@ button[aria-pressed="true"] {
 }
 
 .notice form.merge {
-  flex: 1;
+  flex: 1 1 520px;
   flex-wrap: wrap;
   row-gap: 6px;
 }
@@ -319,7 +526,7 @@ button[aria-pressed="true"] {
 .notice form.merge .merge-rows {
   flex-basis: 100%;
   display: grid;
-  grid-template-columns: minmax(0, max-content) max-content minmax(8em, 14em) minmax(0, 1fr);
+  grid-template-columns: minmax(6em, max-content) max-content minmax(8em, 14em) minmax(6em, 1fr);
   gap: 4px 12px;
   align-items: center;
 }
@@ -372,13 +579,19 @@ button[aria-pressed="true"] {
   position: relative;
   display: flex;
   flex-direction: column;
+  container: workspace / inline-size;
 }
 
 .grid-root {
   flex: 1;
   overflow: auto;
   position: relative;
-  padding: 16px;
+  /* The scrollbar takes its room from the margin, and the last column ends
+     where the bar above does. */
+  scrollbar-gutter: stable;
+  /* A tile brought into sight comes with its tick and its ring. */
+  scroll-padding-block: 14px;
+  padding: 20px calc(var(--margin) - 15px) 20px var(--margin);
 }
 
 .empty {
@@ -389,8 +602,8 @@ button[aria-pressed="true"] {
   justify-content: center;
   color: var(--text-muted);
   text-align: center;
-  border: 2px dashed var(--border);
-  border-radius: 12px;
+  border: 2px dashed var(--field-border);
+  border-radius: 16px;
 }
 
 .empty .hint {
@@ -399,9 +612,22 @@ button[aria-pressed="true"] {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--thumb-width), 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile-width), 1fr));
+  gap: 22px;
   align-content: start;
+}
+
+.grid-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 0;
+  color: var(--text-muted);
+}
+
+.grid[hidden] ~ .grid-hint,
+.workspace.with-panel .grid-hint {
+  display: none;
 }
 
 /* A tile is two rows: the page, then its number. The first row reserves
@@ -415,31 +641,63 @@ button[aria-pressed="true"] {
   position: relative;
   background: var(--surface-raised);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: 12px;
+  padding: 10px;
   display: grid;
+  grid-template-columns: 100%;
   grid-template-rows: 1fr auto;
   justify-items: center;
-  gap: 6px;
+  gap: 8px;
   cursor: grab;
-  outline: none;
 }
 
-/* The room reserved for the page: an empty box under its frame, as high
-   for its width as a sheet of A4 in portrait (ISO 216, √2), the frame
-   itself keeping the proportions of the page (main.ts). A page taller than
-   that makes its tile taller, and its row with it. */
+/* The room reserved for the page: an empty box under its frame, which a
+   sheet of A4 fills in height in portrait, in width in landscape: the frame
+   keeps the proportions of the page, and its width follows from this room
+   (`frameWidth`, thumbnails.ts). A page longer than A4 makes its tile
+   taller, and its row with it. */
 .tile::before {
   content: "";
   grid-area: 1 / 1;
   width: 100%;
-  padding-top: 141.42%;
+  padding-top: 115%;
 }
 
-.tile:focus-visible,
+/* Selected: a thick frame, a tick, a number in bold. The frame grows by a
+   shadow, which moves nothing. */
 .tile.selected {
+  background: var(--accent-soft);
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.tile.selected .label {
+  color: var(--accent-soft-ink);
+  font-weight: 700;
+}
+
+/* Outside the thick frame. */
+.tile:focus-visible {
+  outline-offset: 4px;
+}
+
+/* A tile clicked takes the keyboard by a call, which the engine shows like a
+   Tab: the ring waits for a key (main.ts, « Keyboard »). */
+.pointing .tile:focus-visible {
+  outline: none;
+}
+
+/* Over the corner at the left, the × being at the right. */
+.tile .tick {
+  display: none;
+  position: absolute;
+  top: -9px;
+  left: -9px;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+.tile.selected .tick {
+  display: flex;
 }
 
 .tile.dragging {
@@ -449,8 +707,7 @@ button[aria-pressed="true"] {
 .tile .page {
   grid-area: 1 / 1;
   align-self: center;
-  width: 100%;
-  background: var(--surface-raised);
+  background: var(--paper);
   border: 1px solid var(--border);
   display: flex;
   align-items: center;
@@ -465,8 +722,9 @@ button[aria-pressed="true"] {
 }
 
 .tile .page .placeholder {
-  color: var(--border);
+  color: var(--paper-muted);
   font-size: 12px;
+  text-align: center;
 }
 
 .tile.loaded .page .placeholder {
@@ -485,8 +743,11 @@ button[aria-pressed="true"] {
   transition: opacity 0.2s ease 0.15s;
 }
 
+/* On one line, always: in bold, it would go to a second one and move the
+   rows below at the first click. */
 .tile .label {
-  font-size: 12px;
+  font-size: 13px;
+  white-space: nowrap;
   color: var(--text-muted);
 }
 
@@ -535,6 +796,7 @@ button[aria-pressed="true"] {
    tile of the page shown is marked instead of the selection. */
 .workspace.with-panel .grid-root {
   width: var(--panel-width);
+  padding: 16px 7px 16px 22px;
   border-right: 1px solid var(--border);
 }
 
@@ -548,8 +810,18 @@ button[aria-pressed="true"] {
 }
 
 .workspace.with-panel .tile.selected {
+  background: var(--surface-raised);
   border-color: var(--border);
   box-shadow: none;
+}
+
+.workspace.with-panel .tile.selected .tick {
+  display: none;
+}
+
+.workspace.with-panel .tile.selected:not(.current) .label {
+  color: var(--text-muted);
+  font-weight: inherit;
 }
 
 .workspace.with-panel .tile.current {
@@ -557,9 +829,13 @@ button[aria-pressed="true"] {
   box-shadow: 0 0 0 3px var(--accent);
 }
 
+/* Its number in a full pill. */
 .workspace.with-panel .tile.current .label {
-  color: var(--accent);
-  font-weight: 600;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  font-weight: 700;
 }
 
 /* Page view: over the grid or beside it only, so the toolbar, the notices
@@ -608,14 +884,9 @@ button[aria-pressed="true"] {
   user-select: text;
 }
 
-.viewer-number input:focus {
-  outline: 2px solid var(--accent-soft);
-  border-color: var(--accent);
-}
-
 .viewer-number input[aria-invalid="true"] {
   border-color: var(--danger);
-  outline-color: var(--sunken-danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 /* The zoom: out, the level (a click fits the page again), in. The level
@@ -651,7 +922,7 @@ button[aria-pressed="true"] {
 
 .viewer-hint {
   min-width: 0;
-  color: color-mix(in srgb, var(--sunken-ink) 65%, transparent);
+  color: color-mix(in srgb, var(--sunken-ink) 75%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -685,8 +956,8 @@ button[aria-pressed="true"] {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--surface-raised);
-  box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 50%, transparent);
+  background: var(--paper);
+  box-shadow: 0 8px 32px color-mix(in srgb, var(--shadow) 25%, transparent);
 }
 
 .viewer-page img {
@@ -698,7 +969,7 @@ button[aria-pressed="true"] {
 
 .viewer-page .placeholder {
   padding: 1em;
-  color: var(--text-muted);
+  color: var(--paper-muted);
   text-align: center;
 }
 
@@ -744,17 +1015,46 @@ button[aria-pressed="true"] {
 }
 
 .status {
+  flex-shrink: 0;
   display: flex;
-  gap: 12px;
-  padding: 6px 12px;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 20px;
   border-top: 1px solid var(--border);
   background: var(--surface-raised);
-  color: var(--text);
-  font-size: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.muted {
-  color: var(--text-muted);
+/* The message, then why there are no previews, give way in a narrow
+   window, whole in their tooltips; the promise never does. */
+.status-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+
+.renderer-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.private {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.private .ico {
+  width: 15px;
+  height: 15px;
 }
 
 .context-menu {
@@ -793,7 +1093,7 @@ button[aria-pressed="true"] {
   align-items: center;
   justify-content: center;
   font-size: 20px;
-  color: var(--accent-strong);
+  color: var(--accent-soft-ink);
   background: color-mix(in srgb, var(--accent-soft) 85%, transparent);
   border: 3px dashed var(--accent);
   border-radius: 12px;
@@ -856,7 +1156,12 @@ button[aria-pressed="true"] {
 .outline-list button:hover,
 .outline-list button:focus-visible {
   background: var(--accent-soft);
-  color: var(--accent-strong);
+  color: var(--accent-soft-ink);
+}
+
+/* Inside its line: the list clips what goes out of it. */
+.outline-list button:focus-visible {
+  outline-offset: -3px;
 }
 
 /* A bookmark that leads nowhere the window follows: greyed, its reason in
@@ -874,7 +1179,8 @@ button[aria-pressed="true"] {
 /* The banner of a link: where it leads, the site apart, and the button
    that alone opens it. */
 .link-bar {
-  padding: 0 12px;
+  flex-shrink: 0;
+  padding: 6px var(--margin) 0;
 }
 
 .link-bar[hidden] {
@@ -887,6 +1193,9 @@ button[aria-pressed="true"] {
 
 .link-bar .address {
   min-width: 0;
+  /* An address of thousands of characters scrolls, its buttons in sight. */
+  max-height: 6em;
+  overflow-y: auto;
   overflow-wrap: anywhere;
   user-select: text;
   font-family: ui-monospace, Consolas, monospace;
@@ -931,4 +1240,112 @@ button[aria-pressed="true"] {
 .viewer-links button.unsupported:hover {
   border-color: var(--text-muted);
   background: none;
+}
+
+/* Narrower, then lower windows. The names of the buttons fold away by steps,
+   never cut: a name folded is still read out, and stays in the tooltip of
+   its button. The bar above the grid follows the room the bookmarks leave
+   it, hence a container; the toolbar, the window. */
+@media (max-width: 1179px) {
+  .toolbar:has(#outline-toggle:not([hidden])) .foldable .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 1059px) {
+  .toolbar button:not(.primary) .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container workspace (max-width: 1039px) {
+  .selection-bar .name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* A narrow window with its bookmarks: the count alone, the tiles say which. */
+@container workspace (max-width: 579px) {
+  .selection-bar {
+    gap: 4px;
+    padding-inline: 10px 8px;
+  }
+
+  .selection-bar .tick {
+    width: 22px;
+    height: 22px;
+  }
+
+  .selection-count {
+    flex: 1;
+    font-size: 13px;
+  }
+
+  .selection-pages {
+    display: none;
+  }
+}
+
+@media (max-width: 799px) {
+  :root {
+    --margin: 16px;
+  }
+
+  .outline {
+    width: 200px;
+  }
+
+  .toolbar {
+    padding-inline: 12px;
+  }
+
+  .toolbar button .name,
+  .brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .status {
+    gap: 12px;
+    padding-inline: 12px;
+    font-size: 12px;
+  }
+}
+
+@media (max-height: 559px) {
+  :root {
+    --bar-button: 36px;
+  }
+
+  .toolbar {
+    padding-block: 6px;
+  }
+
+  .selection-bar {
+    margin-top: 10px;
+    padding-block: 5px;
+  }
+
+  .grid-root {
+    padding-block: 14px;
+  }
+
+  .status {
+    padding-block: 4px;
+  }
 }

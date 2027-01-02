@@ -73,10 +73,9 @@ la liste une fois fait.
 - [ ] **Aucun repère de position dans une page agrandie** (consigné le
   16 septembre 2026, en posant le zoom). La vue rogne la page au cadre et
   rien ne dit quelle part de la page est visible ni où l'on est : ni barre
-  de défilement, ni vignette de position. Une barre native serait claire sur
-  le fond sombre de la vue et resterait au moteur (voir « L'anneau de focus
-  reste celui du moteur web ») ; un repère dessiné par l'interface est à
-  concevoir.
+  de défilement, ni vignette de position. Une barre native resterait au moteur
+  web, hors des couleurs de l'application ; un repère dessiné par l'interface
+  est à concevoir.
 - [ ] **Le plafond du zoom vient vite sur un écran dense** (consigné le
   16 septembre 2026, en posant le zoom). Le plafond est l'image de 4096
   pixels d'appareil que le moteur dessine au plus (`app/README.md`,
@@ -217,37 +216,29 @@ la liste une fois fait.
   l'icône est peinte en `#f7f8f8` plutôt que laissée transparente : elle
   porte une plaque blanc cassé, qui se verra sur un fond sombre.
 - [ ] **Contrastes sous les seuils de WCAG 2.1** (consigné le 15 septembre
-  2026, en posant la palette ambre). Calculés, pas estimés, pour 4,5 : 1 sur
-  du texte et 3 : 1 sur un contour ; tous étaient déjà sous le seuil avec
-  l'ancienne palette, dont la valeur suit entre parenthèses. Deux paires ont
-  été corrigées le jour même, le bord des champs de texte (`--field-border`,
-  3,23 : 1 au plus bas) et l'accent sur le fond de la vue (3,01 : 1,
-  `docs/couleurs.md`). Restent, sans correction décidée :
-  - `--border`, bord des boutons et des vignettes : 1,37 : 1 sur
-    `--surface-raised`, 1,31 : 1 sur `--surface` (1,36 et 1,24). Dans la
-    barre d'outils, un bouton a le fond de la barre, et seul ce bord le
-    délimite ; son libellé le nomme ;
-  - le fond du champ de mot de passe contre son bandeau, 1,19 : 1 (1,09) :
-    le champ est délimité par son bord, à 3,23 : 1 ;
-  - l'anneau de la vignette sélectionnée, `--accent-soft` sur `--surface` :
-    1,06 : 1 (1,15). Il double la bordure `--accent`, à 4,92 : 1, qui porte
-    l'état seule : pas de correction proposée.
+  2026 ; réduit le 2 janvier 2027, session v0.7.0-A, valeurs recalculées
+  dans `docs/couleurs.md`). Restent, sans correction décidée :
+  - `--border`, bord des boutons et des vignettes : 1,42 : 1 sur
+    `--surface-raised`, 1,29 : 1 sur `--surface`. Le dessin et le nom d'un
+    bouton le désignent ;
+  - le fond du champ de mot de passe contre son bandeau, 1,19 : 1 : le champ
+    est délimité par son bord, à 3,24 : 1.
 
-  Choix, et non défaut : le texte d'attente des vignettes (« … », « aperçu
-  indisponible ») reste en `--border`, à 1,37 : 1 (1,36). C'est un signe
-  transitoire sur une vignette qui va se remplir, discret exprès ;
-  `--text-muted` le porterait à 5,93 : 1.
-- [ ] **L'anneau de focus reste celui du moteur web** (consigné le
-  15 septembre 2026, en posant la palette ambre). La feuille ne dessine
-  aucun style de focus pour les boutons ni pour le champ de mot de passe :
-  Chromium y met son anneau par défaut, dont la couleur calculée, `#101010`
-  sur le champ de mot de passe, ne suit ni les rôles ni `color-scheme: dark`
-  (mesuré par DevTools, `docs/couleurs.md`, « Thème sombre »). La sélection
-  de texte dans les champs et les barres de défilement de la grille restent
-  aussi au moteur. Un anneau aux couleurs de l'application, que demandera un
-  thème sombre, passe par une règle de focus qui changerait la forme de
-  l'anneau, pas seulement sa couleur : hors de la session des couleurs.
-   
+  Réglés : l'anneau pâle de la vignette sélectionnée, remplacé par un cadre
+  épais et une coche ; le texte d'attente des vignettes, passé de 1,37 à
+  6,59 : 1.
+- [x] **L'anneau de focus reste celui du moteur web** (consigné le
+  15 septembre 2026 ; fermé le 2 janvier 2027, session v0.7.0-A). La feuille
+  dessine un anneau unique, par le rôle `--focus` (`docs/couleurs.md`).
+- [ ] **Un signet qui ne mène nulle part ne se distingue que par son gris**
+  (consigné le 2 janvier 2027, session v0.7.0-A, testeur). Son infobulle dit
+  pourquoi, mais aucun signe ne le montre, contre la règle « aucun état par
+  la couleur seule » (`docs/couleurs.md`). À régler avec le dessin des
+  panneaux, session v0.7.0-B.
+- [ ] **Vue d'une page à 640 × 400, panneau affiché : la barre déborde**
+  (consigné le 2 janvier 2027, session v0.7.0-A). « Vignettes » est coupé et
+  « Grille » sort de la fenêtre ; Échap et F4 marchent. À régler avec le
+  dessin de cette vue, session v0.7.0-B.
 - [ ] **`Enregistrer sous…` ne fait pas du fichier écrit le document
   ouvert** (consigné le 15 septembre 2026, en posant la question avant de
   perdre des modifications). Après un enregistrement sous un autre nom, la
