@@ -6,6 +6,27 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
+## [0.6.3] — à venir
+
+### Sécurité
+
+- **core :** un petit PDF fabriqué exprès, dont chaque page est longue à
+  lire, ne fige plus la fenêtre à l'ouverture (238 Ko la bloquaient une
+  minute) et n'occupe plus la lecture des liens (moins de 3 Ko l'occupaient
+  deux minutes). L'extraction, la rotation, la fusion et la réécriture sont
+  bornées de même. Un tel fichier est refusé en une ou deux secondes, par une
+  erreur qui nomme la limite. Les 4 529 PDF de notre corpus public donnent le
+  même résultat qu'avant.
+- **Ce qui peut encore durer** : découper un tel fichier en milliers de
+  parties, chaque partie ayant sa propre limite. La fenêtre ne se fige pas
+  pendant ce temps.
+
+### Performances
+
+- **cli :** `fyp links` lit une fois les pages et les destinations d'un
+  document, et non une fois par page : un document de 10 000 pages passe de
+  plus de trois minutes à moins d'une seconde.
+
 ## [0.6.2] — 1er janvier 2027
 
 Un palier : modules signés et suites de l'audit (`docs/paliers.md`). La

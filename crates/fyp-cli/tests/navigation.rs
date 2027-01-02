@@ -140,3 +140,20 @@ fn both_commands_take_the_password_of_an_encrypted_file() {
         "aucun lien\n"
     );
 }
+
+/// 200 pages that take megabytes each to go through, in 3 kB: reading the
+/// links of all of them took two minutes.
+#[test]
+fn links_of_many_pages_long_to_read_end_in_bounds() {
+    let path = "tests/fixtures/pages-long-to-read.pdf";
+    for args in [&["links", path][..], &["links", path, "--page", "1"]] {
+        let out = fyp(args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty(), "{args:?}");
+        let message = String::from_utf8(out.stderr).unwrap();
+        assert!(
+            message.contains("the text this operation reads would exceed the limit"),
+            "{args:?}: {message}"
+        );
+    }
+}

@@ -126,8 +126,9 @@ ne le reprend pas.
 
   La dernière commande doit dire « signé par le projet ». Chaque nouvelle
   construction du module demande une nouvelle signature.
-- Corriger la lecture des pages et des liens d'un PDF piégé
-  (`docs/feuille-de-route.md`, § 5) : brief à écrire, puis la session.
+- Clore la v0.6.3, dont la seule session corrige la lecture des pages et des
+  liens d'un PDF piégé (`docs/sessions/lecture-des-pages-rapport.md`) :
+  version, CHANGELOG daté, essais, puis le tag, comme à l'étape 2.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.

@@ -191,10 +191,10 @@ fermée qui ne voit que ce que l'hôte lui donne.
   malformé géré a sa fixture dans `tests/fixtures/`.
 
 **Manque**
-- Un petit PDF fabriqué exprès peut encore figer la fenêtre à l'ouverture,
-  ou occuper la lecture des liens, de quelques secondes à plusieurs minutes,
-  parfois bien plus (`docs/backlog-technique.md`, « `ops::pages` ne compte
-  pas le texte qu'il parcourt ») : prochaine session après v0.6.2.
+- Découper un petit PDF fabriqué exprès en milliers de parties peut encore
+  occuper le logiciel longtemps (`docs/backlog-technique.md`, « Chaque
+  partie d'un découpage a sa propre borne de temps »). L'ouvrir ou lire ses
+  liens ne le fige plus depuis la v0.6.3.
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
   PDF/UA après la 1.0 (décidé par Martin le 27 décembre 2026).
 - Enregistrer un PDF signé électroniquement rend sa signature invalide. La

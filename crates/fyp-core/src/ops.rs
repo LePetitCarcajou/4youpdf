@@ -89,7 +89,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::document::Document;
+use crate::document::{Document, Reading};
 use crate::object::{dict_footprint, Dict, Name, ObjRef, Object};
 use crate::version::PdfVersion;
 use crate::writer::Writer;
@@ -113,14 +113,23 @@ pub struct Page {
 /// The pages of `doc` in reading order, inheritable attributes resolved
 /// (7.7.3.4). Tolerant: a node without `/Type` is a page unless it has
 /// `/Kids`, a kid that is not a dictionary is skipped, a node reached
-/// twice (loop, or a page listed twice) is taken once.
+/// twice (loop, or a page listed twice) is taken once. An
+/// [`Error::LimitExceeded`] when the tree takes too long to read for the size
+/// of the file ([`Reading`]).
 pub fn pages(doc: &Document<'_>) -> Result<Vec<Page>> {
-    Ok(walk(doc, &mut Budget::new(doc.expansion_cap()))?.0)
+    pages_within(&doc.reading())
+}
+
+/// [`pages`], as a part of the operation `doc` bounds: for a caller that goes
+/// on reading what the pages name.
+pub fn pages_within(doc: &Reading<'_, '_>) -> Result<Vec<Page>> {
+    let cap = doc.document().expansion_cap();
+    Ok(walk(doc, &mut Budget::new(cap))?.0)
 }
 
 /// The pages of `doc` and the references of the intermediate nodes of its
 /// page tree (which the output never copies).
-fn walk(doc: &Document<'_>, budget: &mut Budget) -> Result<(Vec<Page>, Vec<ObjRef>)> {
+fn walk(doc: &Reading<'_, '_>, budget: &mut Budget) -> Result<(Vec<Page>, Vec<ObjRef>)> {
     let catalog = doc.catalog()?;
     let root = catalog
         .get(&Name::new("Pages"))
@@ -490,7 +499,8 @@ fn check_selection(indices: &[usize], count: usize, allow_empty: bool) -> Result
 
 /// A source document with its page list.
 struct Source<'d, 'a> {
-    doc: &'d Document<'a>,
+    /// Bounds the time of the whole copy.
+    doc: Reading<'d, 'a>,
     pages: Vec<Page>,
 }
 
@@ -533,7 +543,8 @@ impl<'d, 'a> Builder<'d, 'a> {
         let cap = Document::expansion_cap_of(documents);
         let mut walked = Budget::new(cap);
         for (i, doc) in documents.iter().enumerate() {
-            let (pages, nodes) = walk(doc, &mut walked)?;
+            let reading = doc.reading();
+            let (pages, nodes) = walk(&reading, &mut walked)?;
             doc.shrink_decoded(idle_cache);
             for page in &pages {
                 if let Some(r) = page.reference {
@@ -545,7 +556,10 @@ impl<'d, 'a> Builder<'d, 'a> {
             for r in nodes {
                 dropped.insert((i, r));
             }
-            sources.push(Source { doc, pages });
+            sources.push(Source {
+                doc: reading,
+                pages,
+            });
         }
         Ok(Builder {
             sources,
@@ -562,10 +576,10 @@ impl<'d, 'a> Builder<'d, 'a> {
 
     /// Document `i`, about to be read: the decoded streams of the others can
     /// go.
-    fn source_alone(&self, i: usize) -> &'d Document<'a> {
+    fn source_alone(&self, i: usize) -> Reading<'d, 'a> {
         for (other, source) in self.sources.iter().enumerate() {
             if other != i {
-                source.doc.shrink_decoded(self.idle_cache);
+                source.doc.document().shrink_decoded(self.idle_cache);
             }
         }
         self.sources[i].doc
@@ -747,7 +761,7 @@ impl<'d, 'a> Builder<'d, 'a> {
         let mut source_catalog = self.sources[0].doc.catalog()?;
         self.budget.spend(dict_footprint(&source_catalog))?;
         if partial {
-            source_catalog = partial::catalog(self.sources[0].doc, &source_catalog, &mut left)?;
+            source_catalog = partial::catalog(&self.sources[0].doc, &source_catalog, &mut left)?;
         }
         let mut catalog = self.copy_dict(0, &source_catalog)?;
         catalog.insert(Name::new("Pages"), root_ref);
@@ -764,7 +778,7 @@ impl<'d, 'a> Builder<'d, 'a> {
                 gen: 0,
             }),
         );
-        let source_trailer = self.sources[0].doc.trailer();
+        let source_trailer = self.sources[0].doc.document().trailer();
         if let Some(Object::Reference(r)) = source_trailer.get(&Name::new("Info")) {
             if let Object::Reference(info) = self.map_ref(0, *r)? {
                 trailer.insert(Name::new("Info"), Object::Reference(info));
@@ -793,7 +807,7 @@ impl<'d, 'a> Builder<'d, 'a> {
                     page_tree: root_num,
                     pages: &page_numbers,
                     origins: &origins,
-                    limits: self.sources[0].doc.limits(),
+                    limits: self.sources[0].doc.document().limits(),
                 },
                 &mut self.budget,
                 &mut left,
@@ -819,7 +833,7 @@ impl<'d, 'a> Builder<'d, 'a> {
     fn drop_what_is_not_on_a_kept_page(&mut self, kept: &[HashSet<usize>]) -> Result<()> {
         for i in 0..self.sources.len() {
             let doc = self.source_alone(i);
-            if let Some(Object::Reference(r)) = doc.trailer().get(&Name::new("Root")) {
+            if let Some(Object::Reference(r)) = doc.document().trailer().get(&Name::new("Root")) {
                 self.dropped.insert((i, *r));
             }
             let tolerant = |found: Result<Object>| match found {
@@ -1060,7 +1074,7 @@ impl<'d, 'a> Builder<'d, 'a> {
             {
                 if let Some(tree) = names.get(&Name::new("Dests")) {
                     found = true;
-                    for (name, value) in name_tree_pairs(doc, tree, &mut self.budget)? {
+                    for (name, value) in name_tree_pairs(&doc, tree, &mut self.budget)? {
                         if let Entry::Vacant(slot) = merged.entry(name) {
                             slot.insert(self.copy(i, &value)?);
                         }
@@ -1106,7 +1120,7 @@ impl<'d, 'a> Builder<'d, 'a> {
 /// Tolerant: a node reached twice is skipped, a malformed node ignored.
 /// What is read is spent from `budget`.
 fn name_tree_pairs(
-    doc: &Document<'_>,
+    doc: &Reading<'_, '_>,
     root: &Object,
     budget: &mut Budget,
 ) -> Result<Vec<(Vec<u8>, Object)>> {

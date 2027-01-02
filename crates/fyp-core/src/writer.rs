@@ -108,7 +108,9 @@ impl Writer {
     /// Every object the document can read is written at top level. One that
     /// is broken is left out, but one that a limit of the document
     /// ([`crate::filters::DecodeLimits`]) keeps from being read is an
-    /// error: the file holds it, and it would be lost without a word.
+    /// error: the file holds it, and it would be lost without a word. So are
+    /// objects that take too long to read for the size of the file
+    /// ([`crate::document::Reading`]).
     pub fn write(&self, doc: &Document<'_>) -> Result<Vec<u8>> {
         let source_trailer = doc.trailer();
         // The security handler's dictionary describes the source file's
@@ -125,6 +127,7 @@ impl Writer {
                 _ => None,
             })
             .collect();
+        let reading = doc.reading();
         let objects = doc.xref().entries().filter_map(|(num, entry)| {
             let r = match entry {
                 XrefEntry::Free { .. } => return None,
@@ -132,7 +135,7 @@ impl Writer {
                 // Compressed objects always have generation 0 (7.5.8.3).
                 XrefEntry::InStream { .. } => ObjRef { num, gen: 0 },
             };
-            let obj = match doc.get(r) {
+            let obj = match reading.get(r) {
                 Ok(obj) => obj?,
                 Err(e @ Error::LimitExceeded { .. }) => return Some(Err(e)),
                 Err(_) => return None,

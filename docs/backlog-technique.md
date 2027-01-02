@@ -708,7 +708,7 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   tolérante de `lexer.rs` ne garde que chiffres, points et signes. Rare,
   mais silencieux : un `/Rect` ou une destination peut changer de valeur.
   Comparer avec ce que font les lecteurs majeurs avant de choisir.
-- [ ] **`navigation::links` relit l'arbre des pages et l'arbre de noms à
+- [x] **`navigation::links` relit l'arbre des pages et l'arbre de noms à
   chaque appel** (consigné le 6 décembre 2026, session v0.6.0-A, complété
   à la relecture). Il faut l'index de chaque page pour résoudre les
   destinations, et l'arbre `/Names /Dests` dès qu'un lien de la page est
@@ -730,6 +730,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   à chaque page affichée, prend 62 ms (ouverture 10 ms, liste des pages
   25 ms, liens 27 ms), sous la borne de 100 ms par page du brief ; la vue
   ne la demande qu'une fois par page. 360 ms dans le build de dev.
+  Fait le 1er janvier 2027, session lecture-des-pages (v0.6.3) :
+  `navigation::LinkReader` lit l'arbre des pages et les noms une fois pour
+  toutes les pages de `fyp links` ; la fenêtre les relit à chaque page. Les
+  liens de ce fichier se lisent en moins d'une seconde.
 - [ ] **Lire la compression Brotli** (consigné le 27 décembre 2026, en
   comparant la norme au projet ; palier v0.7.1). La PDF Association a publié
   en août 2026 une extension de PDF 2.0 qui ajoute le filtre `BrotliDecode`
@@ -1444,7 +1448,7 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   est une signature au sens de la norme, et la réécriture l'invalide bien,
   mais personne n'a signé le document (corpus : `160F-2019.pdf`,
   `issue6127.pdf`, `prefilled_f1040.pdf`). Un texte à part dirait plus juste.
-- [ ] **`ops::pages` ne compte pas le texte qu'il parcourt** (consigné le
+- [x] **`ops::pages` ne compte pas le texte qu'il parcourt** (consigné le
   27 décembre 2026, session v0.6.1-G, seconde partie, testeur). Un fichier de
   20 Ko à 1 000 pages compressées, chacune précédée de 8 Mo de blancs, occupe
   `fyp pages extract` environ 8 s ; la fenêtre lit le même arbre. Lui
@@ -1460,6 +1464,8 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   20 000 pages, 62 s). `fyp links` relit toutes les pages pour chaque page :
   2,8 Ko et 200 pages, 125 s, et le temps croît comme le carré du nombre de
   pages. Tests à ajouter : `docs/sessions/v0.6.2-cloture-tests.md`, D1 et D2.
+  Fait le même jour, session lecture-des-pages (v0.6.3) : chaque opération
+  lit à travers une `Reading`, bornée comme la recherche d'une signature.
 - [ ] **Le noyau ne décode pas `LZWDecode`** (consigné le 28 décembre 2026,
   session copie-partielle-ressources). Une page dont le contenu est en LZW
   (ISO 32000-2, 7.4.4) garde toutes ses ressources dans une copie
@@ -1522,8 +1528,23 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   lecture des signets et des liens, la fusion et le découpage passent par
   `spawn_blocking`. Un fichier long à lire fige toute la fenêtre, sans moyen
   d'annuler. La passer hors du fil principal, avec un état « ouverture en
-  cours ».
+  cours ». Complété le même jour, session lecture-des-pages : la lecture est
+  désormais bornée, et les fichiers mesurés à la clôture figent la fenêtre
+  moins d'une demi-seconde ; reste un gros fichier, piégé ou non.
 - [ ] **`tools/release_smoke.ps1` perd son message quand `check_version.py`
   échoue** (consigné le 1er janvier 2027, clôture du palier v0.6.2, testeur
   D4). Il sort bien en erreur, mais `.Trim()` échoue sur une sortie vide avant
   la ligne qui devait l'expliquer. Tester `$LASTEXITCODE` d'abord.
+- [ ] **Chaque partie d'un découpage a sa propre borne de temps** (consigné
+  le 1er janvier 2027, session lecture-des-pages). `ops::split` lit l'arbre
+  des pages une fois par partie, chacune sous sa borne : 243 Ko et 3 003
+  pages, dont trois longues à lire, prennent environ 30 ms par partie, soit
+  une minute et demie pour `fyp split --every 1`. Un document sain de
+  milliers de pages y perd aussi, le temps croissant comme le carré du nombre
+  de pages. Lire l'arbre une fois pour toutes les parties.
+- [ ] **La même lecture tolérante est écrite trois fois** (consigné le
+  1er janvier 2027, session lecture-des-pages, relecteur). Un objet cassé
+  vaut absent, une limite est une erreur : `readable` et `entry` dans
+  `app/src/links.rs` et dans `navigation.rs`, `read` dans `ops/partial.rs`.
+  En faire des méthodes de `Reading`. Au passage, renommer le `Reading` privé
+  de `ops/partial/resources.rs`, homonyme du type public.

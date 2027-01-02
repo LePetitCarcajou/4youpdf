@@ -6,14 +6,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use fyp_core::document::Document;
+use fyp_core::document::{Document, Reading};
 use fyp_core::encryption::{Cipher, Encryption};
-use fyp_core::object::{Name, Object};
+use fyp_core::object::Object;
 use fyp_core::ops;
 use serde::Serialize;
 
 use crate::output::{self, WriteFailure};
-use crate::AppError;
+use crate::{links, AppError};
 
 /// What the interface shows about the open document.
 #[derive(Debug, Clone, Serialize)]
@@ -982,23 +982,31 @@ fn file_name(path: &Path) -> String {
 
 /// Width, height and rotation of every page of `doc`, in reading order.
 fn page_infos(doc: &Document<'_>) -> Result<Vec<PageInfo>, AppError> {
-    Ok(ops::pages(doc)?
+    // One bound for the tree and the boxes: the window waits meanwhile.
+    let doc = doc.reading();
+    ops::pages_within(&doc)?
         .iter()
-        .map(|page| page_info(doc, &page.dict))
-        .collect())
+        .map(|page| page_info(&doc, &page.dict))
+        .collect()
 }
 
 /// Width, height and rotation of a page whose inheritable attributes are
-/// already resolved. A missing or malformed `/MediaBox` gives Letter.
-fn page_info(doc: &Document<'_>, page: &fyp_core::object::Dict) -> PageInfo {
-    let number = |o: &Object| match doc.resolve(o) {
-        Ok(Object::Integer(i)) => Some(i as f64),
-        Ok(Object::Real(f)) => Some(f),
-        _ => None,
+/// already resolved. A missing or malformed `/MediaBox` gives Letter; one
+/// that a limit keeps from being read is an error.
+fn page_info(doc: &Reading<'_, '_>, page: &fyp_core::object::Dict) -> Result<PageInfo, AppError> {
+    let number = |o: &Object| {
+        Ok(match links::readable(doc, o)? {
+            Some(Object::Integer(i)) => Some(i as f64),
+            Some(Object::Real(f)) => Some(f),
+            _ => None,
+        })
     };
-    let (width, height) = match page.get(&Name::new("MediaBox")).map(|m| doc.resolve(m)) {
-        Some(Ok(Object::Array(items))) if items.len() == 4 => {
-            let v: Vec<Option<f64>> = items.iter().map(number).collect();
+    let (width, height) = match links::entry(doc, page, "MediaBox")? {
+        Some(Object::Array(items)) if items.len() == 4 => {
+            let v = items
+                .iter()
+                .map(number)
+                .collect::<Result<Vec<Option<f64>>, fyp_core::Error>>()?;
             match (v[0], v[1], v[2], v[3]) {
                 (Some(x0), Some(y0), Some(x1), Some(y1)) => ((x1 - x0).abs(), (y1 - y0).abs()),
                 _ => (612.0, 792.0),
@@ -1006,8 +1014,8 @@ fn page_info(doc: &Document<'_>, page: &fyp_core::object::Dict) -> PageInfo {
         }
         _ => (612.0, 792.0),
     };
-    let rotate = match page.get(&Name::new("Rotate")).map(|r| doc.resolve(r)) {
-        Some(Ok(Object::Integer(i))) => i32::try_from(i).unwrap_or(0).rem_euclid(360) / 90 * 90,
+    let rotate = match links::entry(doc, page, "Rotate")? {
+        Some(Object::Integer(i)) => i32::try_from(i).unwrap_or(0).rem_euclid(360) / 90 * 90,
         _ => 0,
     };
     let (width, height) = if width > 0.0 && height > 0.0 {
@@ -1015,11 +1023,11 @@ fn page_info(doc: &Document<'_>, page: &fyp_core::object::Dict) -> PageInfo {
     } else {
         (612.0, 792.0)
     };
-    PageInfo {
+    Ok(PageInfo {
         width,
         height,
         rotate,
-    }
+    })
 }
 
 /// One line about how a file is protected, the same words as `fyp info`.
@@ -1053,6 +1061,7 @@ pub fn describe_encryption(e: &Encryption) -> String {
 #[allow(clippy::panic, clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use fyp_core::object::Name;
     use std::path::PathBuf;
 
     fn fixture(name: &str) -> PathBuf {
@@ -1078,6 +1087,21 @@ mod tests {
         );
         assert_eq!(info.reconstructed, None);
         assert_eq!(info.encryption, None);
+    }
+
+    /// Small files whose pages, or the boxes of whose pages, take megabytes
+    /// each to go through: opening one froze the window up to a minute.
+    #[test]
+    fn pages_long_to_read_are_refused_not_waited_for() {
+        for name in ["pages-long-to-read.pdf", "boxes-long-to-read.pdf"] {
+            let Err(AppError::Other { message }) = Session::open(1, &fixture(name), "") else {
+                panic!("{name}: not refused");
+            };
+            assert!(
+                message.contains("the text this operation reads"),
+                "{name}: {message}"
+            );
+        }
     }
 
     #[test]

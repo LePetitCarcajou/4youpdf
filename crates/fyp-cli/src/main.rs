@@ -16,7 +16,7 @@ use anyhow::Context;
 use clap::{Parser, Subcommand};
 use fyp_core::document::Document;
 use fyp_core::encryption::{Cipher, Encryption};
-use fyp_core::navigation::{self, Rect, Target};
+use fyp_core::navigation::{self, LinkReader, Rect, Target};
 use fyp_core::ops;
 use fyp_core::writer::{Writer, XrefStyle};
 use fyp_core::xref::SectionKind;
@@ -1109,7 +1109,9 @@ fn main() -> anyhow::Result<()> {
         } => {
             let bytes = read_input(&path)?;
             let doc = open_for_reading(&path, &bytes, &password)?;
-            let count = page_count(&path, &doc)?;
+            let failed = |e| anyhow::anyhow!("{}: {e}", path.display());
+            let mut reader = LinkReader::new(&doc).map_err(failed)?;
+            let count = reader.pages().len();
             let indices: Vec<usize> = match page {
                 Some(n) if n >= 1 && n <= count => vec![n - 1],
                 Some(n) => anyhow::bail!(
@@ -1120,8 +1122,7 @@ fn main() -> anyhow::Result<()> {
             };
             let mut any = false;
             for index in indices {
-                let links = navigation::links(&doc, index)
-                    .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+                let links = reader.links(index).map_err(failed)?;
                 if links.is_empty() {
                     // Asked for one page: say it has none. Over the
                     // whole document, a page without links is left out.

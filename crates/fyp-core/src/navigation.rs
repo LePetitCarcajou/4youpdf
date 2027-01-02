@@ -26,7 +26,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::document::Document;
+use crate::document::{Document, Reading};
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::ops::Budget;
 use crate::{ops, Error, Result};
@@ -182,9 +182,10 @@ pub enum View {
 /// The outline of `doc` in reading order (depth first), each item with
 /// its level (ISO 32000-2, 12.3.3). Empty when the catalog has no
 /// `/Outlines`. Fails when the catalog cannot be read, or when the outline
-/// would take more memory than the file can account for
-/// ([`Error::LimitExceeded`]).
+/// would take more memory, or more time to read, than the file can account
+/// for ([`Error::LimitExceeded`]).
 pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
+    let doc = &doc.reading();
     let catalog = doc.catalog()?;
     let Some(root) = catalog.get(&Name::new("Outlines")) else {
         return Ok(Vec::new());
@@ -199,8 +200,8 @@ pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
     };
     // A broken page tree leaves the bookmarks readable, their pages
     // unsupported.
-    let pages = unless_limit(ops::pages(doc))?.unwrap_or_default();
-    let mut targets = Targets::new(doc, &catalog, &pages)?;
+    let pages = unless_limit(ops::pages_within(doc))?.unwrap_or_default();
+    let mut targets = Targets::new(*doc, &catalog, &pages)?;
     let mut items = Vec::new();
     // Explicit stack: a deep outline must not overflow ours. `/Next` is
     // pushed before `/First`, so that children come before siblings.
@@ -247,36 +248,80 @@ pub fn outline(doc: &Document<'_>) -> Result<Vec<OutlineItem>> {
 /// `/Annots` (ISO 32000-2, 12.5.6.5). A link without a usable `/Rect`
 /// cannot be clicked and is left out; an annotation listed twice is taken
 /// once. [`Error::NoSuchPage`] when the page does not exist,
-/// [`Error::LimitExceeded`] when its links would take more memory than the
-/// file can account for.
+/// [`Error::LimitExceeded`] when its links would take more memory, or more
+/// time to read, than the file can account for. For the links of several
+/// pages, a [`LinkReader`] reads the page tree once.
 pub fn links(doc: &Document<'_>, page_index: usize) -> Result<Vec<Link>> {
-    let pages = ops::pages(doc)?;
-    let page = pages.get(page_index).ok_or(Error::NoSuchPage {
-        index: page_index,
-        count: pages.len(),
-    })?;
-    let Some(Object::Array(annots)) = entry(doc, &page.dict, "Annots")? else {
-        return Ok(Vec::new());
-    };
-    let catalog = doc.catalog()?;
-    let mut targets = Targets::new(doc, &catalog, &pages)?;
-    let mut seen = HashSet::new();
-    let mut links = Vec::new();
-    for annot in annots {
-        let Some(annot) = node_dict(doc, annot, &mut seen)? else {
-            continue;
-        };
-        if !is_name(annot.get(&Name::new("Subtype")), b"Link") {
-            continue;
-        }
-        let Some(rect) = rect(doc, &annot)? else {
-            continue;
-        };
-        targets.budget.spend(size_of::<Link>())?;
-        let target = targets.of(&annot)?;
-        links.push(Link { rect, target });
+    LinkReader::new(doc)?.links(page_index)
+}
+
+/// Reads the links of the pages of one document. The page tree and the named
+/// destinations are read once, and the limits hold for all the pages
+/// together: reading every page costs what the file can account for, not that
+/// many times the page tree.
+#[derive(Debug)]
+pub struct LinkReader<'d, 'a> {
+    doc: Reading<'d, 'a>,
+    pages: Vec<ops::Page>,
+    /// Made for the first page that has annotations.
+    targets: Option<Targets<'d, 'a>>,
+}
+
+impl<'d, 'a> LinkReader<'d, 'a> {
+    /// Read the page tree of `doc`. Fails as [`ops::pages`] does.
+    pub fn new(doc: &'d Document<'a>) -> Result<Self> {
+        let doc = doc.reading();
+        Ok(LinkReader {
+            doc,
+            pages: ops::pages_within(&doc)?,
+            targets: None,
+        })
     }
-    Ok(links)
+
+    /// The pages of the document, as [`ops::pages`] gives them.
+    pub fn pages(&self) -> &[ops::Page] {
+        &self.pages
+    }
+
+    /// What bounds this reader, for a caller that reads more of the pages.
+    pub fn reading(&self) -> Reading<'d, 'a> {
+        self.doc
+    }
+
+    /// The links of page `page_index`, as [`links`] gives them. After an
+    /// [`Error::LimitExceeded`], the other pages may give the same.
+    pub fn links(&mut self, page_index: usize) -> Result<Vec<Link>> {
+        let doc = &self.doc;
+        let page = self.pages.get(page_index).ok_or(Error::NoSuchPage {
+            index: page_index,
+            count: self.pages.len(),
+        })?;
+        let Some(Object::Array(annots)) = entry(doc, &page.dict, "Annots")? else {
+            return Ok(Vec::new());
+        };
+        let targets = match self.targets.take() {
+            Some(targets) => targets,
+            None => Targets::new(*doc, &doc.catalog()?, &self.pages)?,
+        };
+        let targets = self.targets.insert(targets);
+        let mut seen = HashSet::new();
+        let mut links = Vec::new();
+        for annot in annots {
+            let Some(annot) = node_dict(doc, annot, &mut seen)? else {
+                continue;
+            };
+            if !is_name(annot.get(&Name::new("Subtype")), b"Link") {
+                continue;
+            }
+            let Some(rect) = rect(doc, &annot)? else {
+                continue;
+            };
+            targets.budget.spend(size_of::<Link>())?;
+            let target = targets.of(&annot)?;
+            links.push(Link { rect, target });
+        }
+        Ok(links)
+    }
 }
 
 /// Decode a text string (ISO 32000-2, 7.9.2.2): UTF-16BE after the
@@ -354,12 +399,12 @@ fn unless_limit<T>(read: Result<T>) -> Result<Option<T>> {
 }
 
 /// `obj`, references followed (see [`unless_limit`]).
-fn readable(doc: &Document<'_>, obj: &Object) -> Result<Option<Object>> {
+fn readable(doc: &Reading<'_, '_>, obj: &Object) -> Result<Option<Object>> {
     unless_limit(doc.resolve(obj))
 }
 
 /// The value of `key` in `dict`, references followed.
-fn entry(doc: &Document<'_>, dict: &Dict, key: &str) -> Result<Option<Object>> {
+fn entry(doc: &Reading<'_, '_>, dict: &Dict, key: &str) -> Result<Option<Object>> {
     match dict.get(&Name::new(key)) {
         Some(value) => readable(doc, value),
         None => Ok(None),
@@ -370,7 +415,7 @@ fn entry(doc: &Document<'_>, dict: &Dict, key: &str) -> Result<Option<Object>> {
 /// reached already (by reference) or is not a dictionary. An object that
 /// is broken is skipped like a missing one.
 fn node_dict(
-    doc: &Document<'_>,
+    doc: &Reading<'_, '_>,
     node: Object,
     visited: &mut HashSet<ObjRef>,
 ) -> Result<Option<Dict>> {
@@ -394,7 +439,7 @@ fn is_name(obj: Option<&Object>, name: &[u8]) -> bool {
 }
 
 /// A finite number, references followed.
-fn number(doc: &Document<'_>, obj: &Object) -> Result<Option<f64>> {
+fn number(doc: &Reading<'_, '_>, obj: &Object) -> Result<Option<f64>> {
     Ok(match readable(doc, obj)? {
         Some(Object::Integer(i)) => Some(i as f64),
         Some(Object::Real(r)) if r.is_finite() => Some(r),
@@ -403,14 +448,14 @@ fn number(doc: &Document<'_>, obj: &Object) -> Result<Option<f64>> {
 }
 
 /// The `/Rect` of an annotation (7.9.5), an array of four finite numbers.
-fn rect(doc: &Document<'_>, annot: &Dict) -> Result<Option<Rect>> {
+fn rect(doc: &Reading<'_, '_>, annot: &Dict) -> Result<Option<Rect>> {
     match entry(doc, annot, "Rect")? {
         Some(Object::Array(items)) => rect_of(doc, &items),
         _ => Ok(None),
     }
 }
 
-fn rect_of(doc: &Document<'_>, items: &[Object]) -> Result<Option<Rect>> {
+fn rect_of(doc: &Reading<'_, '_>, items: &[Object]) -> Result<Option<Rect>> {
     let [a, b, c, d] = items else {
         return Ok(None);
     };
@@ -432,8 +477,9 @@ fn rect_of(doc: &Document<'_>, items: &[Object]) -> Result<Option<Rect>> {
 
 /// Resolves the targets of the bookmarks and links of one document: the
 /// page of a destination, named destinations, actions.
+#[derive(Debug)]
 struct Targets<'d, 'a> {
-    doc: &'d Document<'a>,
+    doc: Reading<'d, 'a>,
     /// Page objects, to their index.
     pages: HashMap<ObjRef, usize>,
     page_count: usize,
@@ -442,19 +488,22 @@ struct Targets<'d, 'a> {
     /// The `/Dests` entry of the catalog's `/Names` (7.9.6), read on
     /// first use.
     name_tree: Option<Object>,
-    names: Option<BTreeMap<Vec<u8>, Object>>,
+    names: Option<Result<BTreeMap<Vec<u8>, Object>>>,
+    /// The targets of the names already followed. The value of a name may
+    /// take megabytes, and any number of links may share it.
+    followed: HashMap<Vec<u8>, Target>,
     /// For the name tree and for what the caller keeps: addresses here,
     /// titles in [`outline`].
     budget: Budget,
 }
 
 impl<'d, 'a> Targets<'d, 'a> {
-    fn new(doc: &'d Document<'a>, catalog: &Dict, pages: &[ops::Page]) -> Result<Self> {
-        let old_dests = match entry(doc, catalog, "Dests")? {
+    fn new(doc: Reading<'d, 'a>, catalog: &Dict, pages: &[ops::Page]) -> Result<Self> {
+        let old_dests = match entry(&doc, catalog, "Dests")? {
             Some(Object::Dict(dict)) => Some(dict),
             _ => None,
         };
-        let name_tree = match entry(doc, catalog, "Names")? {
+        let name_tree = match entry(&doc, catalog, "Names")? {
             Some(Object::Dict(mut names)) => names.remove(&Name::new("Dests")),
             _ => None,
         };
@@ -469,7 +518,8 @@ impl<'d, 'a> Targets<'d, 'a> {
             old_dests,
             name_tree,
             names: None,
-            budget: Budget::new(doc.expansion_cap()),
+            followed: HashMap::new(),
+            budget: Budget::new(doc.document().expansion_cap()),
         })
     }
 
@@ -489,7 +539,7 @@ impl<'d, 'a> Targets<'d, 'a> {
     /// An action dictionary (12.6.4): `/GoTo` (12.6.4.2) and `/URI`
     /// (12.6.4.8) are followed, any other is named. `/Next` is ignored.
     fn action(&mut self, obj: &Object) -> Result<Target> {
-        let Some(Object::Dict(action)) = readable(self.doc, obj)? else {
+        let Some(Object::Dict(action)) = readable(&self.doc, obj)? else {
             return Ok(unsupported(MALFORMED));
         };
         let Some(Object::Name(kind)) = action.get(&Name::new("S")) else {
@@ -500,7 +550,7 @@ impl<'d, 'a> Targets<'d, 'a> {
                 Some(dest) => self.destination(dest)?,
                 None => unsupported(MALFORMED),
             },
-            b"URI" => match entry(self.doc, &action, "URI")? {
+            b"URI" => match entry(&self.doc, &action, "URI")? {
                 Some(Object::String(bytes)) => self.kept(uri(&bytes))?,
                 _ => unsupported(MALFORMED),
             },
@@ -524,7 +574,7 @@ impl<'d, 'a> Targets<'d, 'a> {
     /// naming one (12.3.2.3). A dictionary holding the array in `/D` is
     /// accepted too.
     fn destination(&mut self, obj: &Object) -> Result<Target> {
-        match readable(self.doc, obj)? {
+        match readable(&self.doc, obj)? {
             Some(Object::Name(name)) => self.named(&name.0),
             Some(Object::String(bytes)) => self.named(&bytes),
             Some(value) => self.explicit_or_d(value),
@@ -537,7 +587,7 @@ impl<'d, 'a> Targets<'d, 'a> {
     fn explicit_or_d(&self, value: Object) -> Result<Target> {
         let array = match value {
             Object::Array(items) => items,
-            Object::Dict(dict) => match entry(self.doc, &dict, "D")? {
+            Object::Dict(dict) => match entry(&self.doc, &dict, "D")? {
                 Some(Object::Array(items)) => items,
                 _ => return Ok(unsupported(MALFORMED)),
             },
@@ -577,7 +627,7 @@ impl<'d, 'a> Targets<'d, 'a> {
             return Ok(keep);
         };
         let arg = |i: usize| match args.get(i) {
-            Some(arg) => number(self.doc, arg),
+            Some(arg) => number(&self.doc, arg),
             None => Ok(None),
         };
         Ok(match kind.0.as_slice() {
@@ -590,7 +640,7 @@ impl<'d, 'a> Targets<'d, 'a> {
             b"Fit" => View::Fit,
             b"FitH" => View::FitH { top: arg(0)? },
             b"FitV" => View::FitV { left: arg(0)? },
-            b"FitR" => match rect_of(self.doc, args.get(..4).unwrap_or_default())? {
+            b"FitR" => match rect_of(&self.doc, args.get(..4).unwrap_or_default())? {
                 Some(rect) => View::FitR { rect },
                 None => keep,
             },
@@ -605,6 +655,9 @@ impl<'d, 'a> Targets<'d, 'a> {
     /// (PDF 1.1), then the `/Dests` name tree, keyed by string (7.9.6).
     /// Either spelling of the name is looked up in both.
     fn named(&mut self, key: &[u8]) -> Result<Target> {
+        if let Some(target) = self.followed.get(key) {
+            return Ok(target.clone());
+        }
         let old = self
             .old_dests
             .as_ref()
@@ -617,26 +670,31 @@ impl<'d, 'a> Targets<'d, 'a> {
         let Some(value) = value else {
             return Ok(unsupported(UNKNOWN_NAME));
         };
-        match readable(self.doc, &value)? {
-            Some(value) => self.explicit_or_d(value),
-            None => Ok(unsupported(MALFORMED)),
-        }
+        let target = match readable(&self.doc, &value)? {
+            Some(value) => self.explicit_or_d(value)?,
+            None => unsupported(MALFORMED),
+        };
+        self.budget
+            .spend(size_of::<(Vec<u8>, Target)>().saturating_add(key.len()))?;
+        self.followed.insert(key.to_vec(), target.clone());
+        Ok(target)
     }
 
     /// The entries of the `/Dests` name tree, read once (7.9.6). Every
     /// node is visited once and `/Limits` is ignored, so a tree with
     /// wrong limits or a cycle still gives what it holds; depth and
-    /// entries are capped. The first value of a key wins.
+    /// entries are capped. The first value of a key wins. A limit met once is
+    /// met by every name after it: half a tree would pass names for unknown.
     fn name_tree(&mut self) -> Result<&BTreeMap<Vec<u8>, Object>> {
         let names = match self.names.take() {
             Some(names) => names,
-            None => self.read_name_tree()?,
+            None => self.read_name_tree(),
         };
-        Ok(self.names.insert(names))
+        self.names.insert(names).as_ref().map_err(Clone::clone)
     }
 
     fn read_name_tree(&mut self) -> Result<BTreeMap<Vec<u8>, Object>> {
-        let doc = self.doc;
+        let doc = &self.doc;
         let mut names = BTreeMap::new();
         let mut visited = HashSet::new();
         let mut stack: Vec<(Object, usize)> =
