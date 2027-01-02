@@ -4,11 +4,10 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 1er janvier 2027, palier v0.6.2 clos (version
-> 0.6.2), lecture des pages et des liens d'un PDF piégé corrigée ; prochain
-> jalon : la clôture de la v0.6.3 (§ 5), puis la rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre
-> des versions revu le 27 décembre 2026 avec Martin (§ 5), puis au bilan du soir :
-> une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
+> Dernière mise à jour : 2 janvier 2027, palier v0.6.3 clos (version
+> 0.6.3) ; prochain jalon : la rampe v0.7.0 « nouveau visuel » (§ 5), dont
+> les briefs sont écrits. Ordre des versions revu le 27 décembre 2026 avec
+> Martin (§ 5), puis au bilan du soir : une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
 > chantiers repoussés après la 1.0. Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
 > `docs/charte.md`. L'ordre des prochaines sessions sur le PC, avec les
@@ -101,7 +100,8 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.5.1 | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
 | v0.6.0 | rampe | Navigation dans la fenêtre : panneau des signets (F6), liens internes cliquables, lien web montré dans un bandeau, son site à part, puis ouvert par le navigateur ou la messagerie du système sur un bouton seulement ; la fenêtre ne navigue jamais. Plafonds mémoire contre les fichiers piégés pour signets, liens, fusion et découpage, dans le noyau, la CLI et la fenêtre. La lecture par le noyau et `fyp outline`, `fyp links` étaient sortis en v0.5.1 |
 | v0.6.1 | palier | Protection de l'utilisateur : un fichier fait de quelques pages ne garde plus ce qui ne tenait qu'aux autres, aux limites près que donne `SECURITY.md` (ressources partagées : v0.6.2) ; liens `mailto:` piégés refusés ; ni téléchargement, ni sélecteurs du navigateur, ni réseau pour la page ; WebView2 ne signale plus ses plantages à Microsoft et ne s'y connecte plus de lui-même ; modules trop complexes refusés avant compilation (`fyp-host` 0.4.0) |
-| **v0.6.2** | palier | Modules signés et suites de l'audit : un module que le projet n'a pas signé est refusé, sans réseau (`fyp-host` 0.5.0) ; la fenêtre et `fyp` préviennent qu'enregistrer un PDF signé invalide sa signature ; une page extraite n'emporte plus les images, polices et dessins des autres, aux limites près que donne `SECURITY.md` ; les flux piégés qui figeaient l'ouverture sont bornés |
+| v0.6.2 | palier | Modules signés et suites de l'audit : un module que le projet n'a pas signé est refusé, sans réseau (`fyp-host` 0.5.0) ; la fenêtre et `fyp` préviennent qu'enregistrer un PDF signé invalide sa signature ; une page extraite n'emporte plus les images, polices et dessins des autres, aux limites près que donne `SECURITY.md` ; les flux piégés qui figeaient l'ouverture sont bornés |
+| **v0.6.3** | palier | Lecture des pages et des liens : ce qu'une opération lit est borné, un petit PDF piégé ne fige plus la fenêtre à l'ouverture et n'occupe plus la lecture des liens ; reste le découpage d'un tel fichier en milliers de parties |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -323,17 +323,18 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
 
-### v0.6.3 — la lecture des pages et des liens (1 session et la clôture)
+### v0.6.3 — Palier « lecture des pages et des liens » : clos
 Décidé par Martin le 1er janvier 2027 : la 0.6.2 sort d'abord. Un petit PDF
-fabriqué exprès fige la fenêtre à l'ouverture (60 Ko, 16 secondes ; 238 Ko,
-une minute) et occupe `fyp links` bien plus (moins de 3 Ko, deux minutes),
-sans que rien ne sorte du PC. Une même cause : `docs/backlog-technique.md`,
-« `ops::pages` ne compte pas le texte qu'il parcourt ». Martin a choisi le
-même jour une version à part, la v0.6.3, avant le nouveau visuel.
+fabriqué exprès y figeait la fenêtre à l'ouverture (60 Ko, 16 secondes ;
+238 Ko, une minute) et occupait `fyp links` bien plus (moins de 3 Ko, deux minutes),
+sans que rien ne sorte du PC. Une même cause, corrigée :
+`docs/backlog-technique.md`, « `ops::pages` ne compte pas le texte qu'il
+parcourt ». Martin a choisi le même jour une version à part, la v0.6.3,
+avant le nouveau visuel.
 - Session `lecture-des-pages`, sur le PC : l'ouverture, l'extraction, les
   liens et la réécriture sont bornés. Faite le 1er janvier 2027
   (`docs/sessions/lecture-des-pages-rapport.md`).
-- Clôture : version, CHANGELOG daté, tag.
+- Clôture : `docs/sessions/v0.6.3-cloture-rapport.md`.
 
 ### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
 Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins

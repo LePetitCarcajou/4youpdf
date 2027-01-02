@@ -31,8 +31,9 @@ coordonnée avec vous.
   que coûte la décompression d'un flux, puis de tous ceux qui portent la
   structure du fichier, est borné depuis la 0.6.2. Ce qu'une opération lit
   (pages, liens, signets, extraction, fusion, réécriture) l'est depuis la
-  0.6.3 : un petit fichier fabriqué exprès est lu ou refusé en une ou deux
-  secondes, un gros peut durer plus longtemps, à proportion de sa taille.
+  0.6.3 : un petit fichier fabriqué exprès est lu ou refusé en quelques
+  secondes au plus, un gros peut durer plus longtemps, à proportion de sa
+  taille.
   Une fusion compte une limite par fichier, un découpage une par partie :
   couper un tel fichier en milliers de parties peut encore occuper le
   logiciel longtemps (`docs/backlog-technique.md`).

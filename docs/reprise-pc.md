@@ -1,10 +1,10 @@
 # Reprendre sur le PC : ordre de passage et commandes prêtes à coller
 
-Écrit le 10 décembre 2026, mis à jour le 1er janvier 2027 à la clôture du
-palier v0.6.2. Les versions 0.5.1 à 0.6.1 sont publiées : leurs étapes
+Écrit le 10 décembre 2026, mis à jour le 2 janvier 2027 à la clôture du
+palier v0.6.3. Les versions 0.5.1 à 0.6.2 sont publiées : leurs étapes
 sont retirées de cette page.
 
-Le principe : **publier la 0.6.2 avant d'ouvrir quoi que ce soit de
+Le principe : **publier la 0.6.3 avant d'ouvrir quoi que ce soit de
 nouveau**. On ne passe à une étape que quand la précédente est finie et
 que le robot de la CI (le programme qui revérifie tout sur GitHub) est
 vert.
@@ -78,34 +78,34 @@ cargo deny check
 
 Ces quatre commandes doivent finir sans `FAILED` ni `error`.
 
-## Étape 2 — Publier la 0.6.2
+## Étape 2 — Publier la 0.6.3
 
 Avant de fusionner la pull request de clôture : si la publication ne se fait
-pas le 1er janvier 2027, demander à Claude d'y corriger la date du CHANGELOG.
+pas le 2 janvier 2027, demander à Claude d'y corriger la date du CHANGELOG.
 
 Quand elle est fusionnée, que la CI de `main` est verte et que le fuzz l'est
-aussi (<https://github.com/LePetitCarcajou/4youpdf/actions/runs/53216808160> ;
+aussi (<https://github.com/LePetitCarcajou/4youpdf/actions/runs/53244612948> ;
 les vérifications du PC sont déjà faites :
-`docs/sessions/v0.6.2-cloture-rapport.md`, § 7) :
+`docs/sessions/v0.6.3-cloture-rapport.md`, § 7) :
 
 ```powershell
 git switch main
 git pull --ff-only origin main
-python tools\check_version.py --tag v0.6.2
+python tools\check_version.py --tag v0.6.3
 ```
 
-La dernière commande doit répondre `0.6.2`. Alors seulement, le tag, qui
+La dernière commande doit répondre `0.6.3`. Alors seulement, le tag, qui
 déclenche la publication :
 
 ```powershell
-git tag -a v0.6.2 -m "v0.6.2: signed modules and audit follow-ups"
-git push origin v0.6.2
+git tag -a v0.6.3 -m "v0.6.3: bound the text one operation reads"
+git push origin v0.6.3
 ```
 
 Vérifier sur la page Releases de GitHub que les fichiers s'appellent
-`4YouPDF_0.6.2_…`, puis mettre en tête de ses notes le conseil du CHANGELOG
-(« Si vous avez extrait des pages… ») : elles sont écrites par un robot, qui
-ne le reprend pas.
+`4YouPDF_0.6.3_…`, puis mettre en tête de ses notes le conseil du CHANGELOG
+(« Si vous venez d'une version antérieure… ») : elles sont écrites par un
+robot, qui ne le reprend pas.
 
 ## Ensuite
 
@@ -127,9 +127,7 @@ ne le reprend pas.
   ```
 
   La dernière commande doit dire « signé par le projet ».
-- Corriger la lecture des pages et des liens d'un PDF piégé
-  (`docs/feuille-de-route.md`, § 5) : brief à écrire, puis la session.
-- Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
+- La rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.
 

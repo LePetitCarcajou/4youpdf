@@ -6,7 +6,16 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
-## [0.6.3] — à venir
+## [0.6.3] — 2 janvier 2027
+
+Une petite version corrective : des PDF piégés qui occupaient encore le
+logiciel dans la 0.6.2 sont refusés ou lus vite. Aucune fonction nouvelle.
+
+**Si vous avez extrait, supprimé ou découpé des pages, ou fusionné une
+partie d'un fichier, avec une version antérieure à la 0.6.2** : le fichier
+obtenu peut contenir des données des pages laissées de côté. Avant de le
+partager, refaites l'opération **depuis le document d'origine**. Ce qui peut
+encore rester est dans la section 0.6.2.
 
 ### Sécurité
 
@@ -14,18 +23,26 @@ leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
   lire, ne fige plus la fenêtre à l'ouverture (238 Ko la bloquaient une
   minute) et n'occupe plus la lecture des liens (moins de 3 Ko l'occupaient
   deux minutes). L'extraction, la rotation, la fusion et la réécriture sont
-  bornées de même. Un tel fichier est refusé en une ou deux secondes, par une
-  erreur qui nomme la limite. Les 4 529 PDF de notre corpus public donnent le
-  même résultat qu'avant.
-- **Ce qui peut encore durer** : découper un tel fichier en milliers de
-  parties, chaque partie ayant sa propre limite. La fenêtre ne se fige pas
-  pendant ce temps.
+  bornées de même. Un tel fichier est refusé en quelques secondes au plus,
+  par une erreur qui nomme la limite. Un petit fichier sain qui aurait la
+  même forme, plus de 32 Mio de texte à parcourir pour lire ses pages, le
+  serait aussi : aucun des 4 529 PDF de notre corpus public n'est dans ce
+  cas. Ils donnent le même résultat qu'avant, sauf un, trop long à lire
+  jusqu'ici, qui passe.
+- **Ce qui peut encore durer** : découper en milliers de parties un fichier
+  du même genre, mais assez léger pour être ouvert, chaque partie ayant sa
+  propre limite. N'ouvrez pas d'autre fichier avant la fin : la fenêtre se
+  figerait jusque-là.
 
 ### Performances
 
 - **cli :** `fyp links` lit une fois les pages et les destinations d'un
   document, et non une fois par page : un document de 10 000 pages passe de
   plus de trois minutes à moins d'une seconde.
+
+### Documentation
+
+- Le plan et les maquettes du nouveau visuel (v0.7.0) sont ajustés.
 
 ## [0.6.2] — 1er janvier 2027
 
