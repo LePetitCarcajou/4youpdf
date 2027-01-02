@@ -115,8 +115,10 @@ ne le reprend pas.
   l'un ou l'autre perdu, la clé ne sert plus à rien. Sa moitié publique est
   dans `crates/fyp-host/src/signature.rs`. Ne jamais mettre `4youpdf.key`
   dans le dépôt ni l'envoyer à qui que ce soit, à Claude non plus.
-- Signer le module de fusion. La publication n'en dépend pas : la fenêtre ne
-  lance pas de modules. `minisign` demande le mot de passe de la clé :
+- Le module de fusion est signé depuis le 28 décembre 2026 : rien à faire
+  tant qu'il n'est pas reconstruit. Après une nouvelle construction
+  seulement, le signer de nouveau ; `minisign` demande le mot de passe de la
+  clé :
 
   ```powershell
   python tools\build_modules.py
@@ -124,8 +126,7 @@ ne le reprend pas.
   cargo run -p fyp-cli -- modules plugins
   ```
 
-  La dernière commande doit dire « signé par le projet ». Chaque nouvelle
-  construction du module demande une nouvelle signature.
+  La dernière commande doit dire « signé par le projet ».
 - Corriger la lecture des pages et des liens d'un PDF piégé
   (`docs/feuille-de-route.md`, § 5) : brief à écrire, puis la session.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
