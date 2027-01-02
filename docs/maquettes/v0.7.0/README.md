@@ -53,7 +53,8 @@ Georgia, ne valent plus (elles restent dans l'historique Git).
 
 - Le pincement au pavé tactile, que la barre d'état de la lecture nomme à
   côté de « Ctrl + molette » (session B).
-- Le choix du thème et le bouton « Chercher une mise à jour » (session C).
+- Le choix du thème (session C) et le bouton « Chercher une mise à jour »
+  (session D).
 
 ## Ce que les maquettes ne montrent pas et qui reste
 

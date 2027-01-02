@@ -336,7 +336,7 @@ avant le nouveau visuel.
   (`docs/sessions/lecture-des-pages-rapport.md`).
 - Clôture : `docs/sessions/v0.6.3-cloture-rapport.md`.
 
-### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
+### v0.7.0 — Rampe « nouveau visuel » (4 sessions et la clôture)
 Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
 austère et plus accueillante, qui reste un logiciel de travail. Il a
 approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
@@ -349,11 +349,13 @@ l'accepte avant que le suivant commence.
   pavé tactile (demandé par Martin le 2 janvier 2027), écran d'accueil
   (`docs/sessions/v0.7.0-B.md`).
 - Session C : thème sombre, au choix de l'utilisateur, où seules les couleurs
-  changent ; bouton « Chercher une mise à jour », qui ouvre la page de
-  téléchargement dans le navigateur (demandés par Martin les 1er et
-  2 janvier 2027 ; `docs/sessions/v0.7.0-C.md`).
+  changent (demandé par Martin le 1er janvier 2027 ;
+  `docs/sessions/v0.7.0-C.md`).
+- Session D : bouton qui met 4YouPDF à jour, en ne prenant que les fichiers
+  changés ; seule connexion de l'application, sur un clic (demandé par
+  Martin le 2 janvier 2027 ; ADR 0010, `docs/sessions/v0.7.0-D.md`).
 - Clôture : `docs/sessions/v0.7.0-cloture.md`.
-- Aucune commande Tauri nouvelle ; aucun état signalé par la couleur
+- Aucune commande Tauri nouvelle, hors session D ; aucun état signalé par la couleur
   seule ; seule chose retenue par la fenêtre, le thème choisi.
 - Fin : scripts de `tools/ui_smoke/` sur un bureau Windows invisible, rien
   de coupé à la taille d'ouverture ni à la taille minimale, captures du

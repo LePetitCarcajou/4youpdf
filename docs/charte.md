@@ -37,7 +37,9 @@ v0.6.3).
 - Décision écrite : le cœur (noyau, hôte des modules, ligne de commande,
   application) n'ouvre jamais de connexion, sans réglage pour le permettre
   (ADR 0006). Ni télémétrie, ni mise à jour automatique : les mises à jour
-  passeront par un gestionnaire de paquets (bloc E).
+  passeront par un gestionnaire de paquets (bloc E). Décidé par Martin le
+  2 janvier 2027, pas encore écrit : un bouton de mise à jour, seule
+  connexion de l'application, sur un clic (ADR 0010, session v0.7.0-D).
 - Le noyau (`fyp-core`) compile pour `wasm32-wasip1`, une cible qui n'a
   pas de réseau.
 - Un script de la page ne peut charger aucune ressource ni ouvrir aucune
