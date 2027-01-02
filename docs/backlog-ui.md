@@ -62,7 +62,13 @@ la liste une fois fait.
   qu'une image rendue par PDFium : il faudra la position de chaque
   caractère, donc l'extraction du point « Recherche de texte dans le
   document », et des annotations de balisage de texte écrites par le noyau
-  (ISO 32000-2, 12.5.6.10).
+  (ISO 32000-2, 12.5.6.10). Planifiée le 2 janvier 2027, avec les trois
+  onglets de la barre et le dessin à main levée, juste après la v0.11.0
+  (`docs/feuille-de-route.md`, § 5 ; `docs/etude-annotation.md`).
+- [ ] **Gras et italique sur un texte déjà dans le PDF** (demandé par Martin
+  le 2 janvier 2027), après la 1.0. Jamais par une police de remplacement :
+  les lettres du document sont gardées, épaissies ou penchées. Essai, limites
+  et cas à refuser : `docs/etude-annotation.md`.
 - [ ] **Ajustement automatique à la largeur ou à la hauteur de la page**,
   comme dans un navigateur, et zoom sans pourcentage affiché. La vue
   n'ajuste aujourd'hui que la page entière à la fenêtre ; depuis le

@@ -5,7 +5,7 @@
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
 > Dernière mise à jour : 2 janvier 2027, palier v0.6.3 clos (version
-> 0.6.3) ; prochain jalon : la rampe v0.7.0 « nouveau visuel » (§ 5), dont
+> 0.6.3), annotation et dessin ajoutés au plan (§ 5) ; prochain jalon : la rampe v0.7.0 « nouveau visuel » (§ 5), dont
 > les briefs sont écrits. Ordre des versions revu le 27 décembre 2026 avec
 > Martin (§ 5), puis au bilan du soir : une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
 > chantiers repoussés après la 1.0. Ce que
@@ -171,6 +171,8 @@ sans les attendre.
       extraction, découpage, rotation, réordonnancement, suppression
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
 - [ ] Surligner, souligner, barrer, ajouter une note.
+- [ ] Dessiner à main levée, avec une palette de couleurs (ajouté par Martin
+      le 2 janvier 2027).
 - [ ] Protéger un document par mot de passe (chiffrement à l'écriture).
 - [x] Un enregistrement ne peut jamais laisser un fichier à moitié écrit :
       fait au palier v0.5.1 (sessions v0.5.1-C1 pour la ligne de commande,
@@ -213,7 +215,8 @@ et catalogue signé de modules (décidé par Martin le 27 décembre 2026 ; la
 signature des modules et leur installation depuis un fichier restent des
 critères de la 1.0), conformité PDF/X, PDF/E, PDF/VT et
 correction assistée, signature PAdES (signer, pas seulement valider), OCR,
-rédaction irréversible, filigrane et numérotation des pages, macOS (décidé
+gras et italique sur un texte déjà dans le PDF (Martin, 2 janvier 2027 ;
+`docs/etude-annotation.md`), rédaction irréversible, filigrane et numérotation des pages, macOS (décidé
 par Martin le 27 décembre 2026, `docs/etude-linux-macos.md`), téléphone
 (écarté le même jour), bascule éventuelle vers hayro.
 
@@ -448,9 +451,64 @@ besoin : les étapes 1 à 4 de l'ADR sont finies avant la v0.11.0.
 signature manuscrite (bloc B, point 3, § 6). Avec elle, la **version à
 montrer** du § 4 est atteinte.
 Elle s'appuie sur le modèle d'édition (ci-dessus, ADR 0009).
+- **La signature est enregistrée pour resservir, sur la machine et sans
+  compte** (Martin, 2 janvier 2027). On la dessine ou on choisit une image
+  une fois, puis on la pose d'un clic. C'est une image, pas une signature
+  électronique, et l'interface le dit.
+- Elle reste dans le dossier de données de 4YouPDF, jamais envoyée ni
+  accessible à un module. Rien n'est retenu sans l'accord de l'utilisateur,
+  qui peut l'effacer à tout moment.
+- Proposé, à trancher dans le brief : la chiffrer avec la session Windows
+  (DPAPI, portée de l'utilisateur), pour qu'une copie du fichier ne serve
+  pas ailleurs. Cela ne protège pas d'un programme lancé dans cette même
+  session. Le projet interdisant `unsafe`, il faut une dépendance, à
+  autoriser dans le brief : `windows-dpapi` ou `keyring`, non essayées. Si
+  la signature ne se déchiffre plus, l'interface propose de la refaire.
+- **Windows demande son code avant de poser la signature enregistrée**
+  (Martin, 2 janvier 2027) : code PIN, empreinte ou visage, par Windows
+  Hello (`UserConsentVerifier`). 4YouPDF ne voit jamais le code, seulement
+  la réponse. Vérifié dans la documentation de Microsoft, pas essayé :
+  l'appel prévu pour une application de bureau
+  (`RequestVerificationForWindowAsync`) demande la build 22000, donc
+  Windows 11, et il est `unsafe` en Rust : même question de dépendance que
+  ci-dessus.
+- Proposé, à trancher dans le brief : le code est demandé une fois par
+  document ouvert ; sans Windows Hello (non configuré, interdit par
+  l'entreprise, Windows 10), la signature n'est pas enregistrée, et on la
+  dessine ou on choisit son image à chaque fois.
+- Limite à dire à l'utilisateur : ce code protège la signature gardée par
+  4YouPDF. Il ne prouve rien à celui qui reçoit le PDF, et n'empêche pas
+  quelqu'un de poser une autre image ; seule une signature électronique le
+  ferait (1.x).
 
 Un palier suit chacune de ces rampes si la dette le demande, et au plus
 tard la v0.11.0.
+
+### Rampe « annoter le texte » (3 sessions), juste après la v0.11.0
+Demandée par Martin le 2 janvier 2027, avec le dessin (rampe suivante) ;
+numéro donné à l'ouverture. Techniques vérifiées et essayées :
+`docs/etude-annotation.md`. S'appuie sur la position du texte (v0.10.0) et
+sur le modèle d'édition (ADR 0009).
+- Session A, noyau, dans le cloud : écrire surlignage, soulignement, texte
+  barré et note (ISO 32000-2, 12.5.6), toujours avec leur apparence ; les
+  retirer.
+- Session B, fenêtre, sur le PC : la barre d'outils se partage en trois
+  onglets, **Pages**, **Lire** et **Annoter** ; ouvrir, annuler, refaire,
+  enregistrer et imprimer restent visibles dans les trois. Martin approuve
+  une maquette avant le code.
+- Session C, fenêtre, sur le PC : sélectionner du texte fait apparaître
+  surligner, souligner, barrer et copier, avec le choix de la couleur ; un
+  clic sur une annotation permet de la retirer.
+- Fin : un fichier annoté, relu par le noyau, s'affiche pareil dans un
+  second moteur que PDFium ; chaque geste s'annule.
+
+### Rampe « dessiner » (2 sessions), juste après la précédente
+- Session A, noyau, dans le cloud : écrire un trait (annotation `Ink`) avec
+  son apparence lissée ; nombre de points borné.
+- Session B, fenêtre, sur le PC : crayon, palette de couleurs, épaisseur,
+  gomme qui retire un trait entier, dans l'onglet Annoter ; souris, doigt et
+  stylet. Retard du trait mesuré avant d'optimiser. Aucune dépendance.
+- Fin : comme la rampe précédente.
 
 ### Rampe « ce que contient le fichier » (2 à 3 sessions), après la version à montrer
 Décidée par Martin le 27 décembre 2026, après comparaison de la norme avec
@@ -523,11 +581,13 @@ le processus de rendu.
 **Bloc B — Interagir avec le document**
 1. Impression : avancée en v0.9.0 (§ 5).
 2. Annotations de balisage : surligner, souligner, barrer, note
-   (ISO 32000-2, 12.5.6).
+   (ISO 32000-2, 12.5.6), puis le dessin à main levée : deux rampes, juste
+   après la v0.11.0 (§ 5).
 3. Remplir un formulaire AcroForm et l'enregistrer.
    - Écrire du texte n'importe où sur une page, pour un formulaire sans
      champs, comme un papier scanné. Avancé en v0.11.0, avec l'image de la
-     signature (§ 5).
+     signature (§ 5). Gras et italique sur ce texte ajouté : au choix de
+     l'utilisateur, dès la v0.11.0.
    - Poser l'image de sa signature manuscrite. Ce n'est pas une signature
      électronique, et l'interface le dit. L'image reste sur la machine.
 4. Protéger par mot de passe (chiffrement AES-256 à l'écriture).
@@ -564,6 +624,13 @@ le processus de rendu.
 
 **Après la 1.0 — normes et catalogue** : rapports de conformité PDF/A et
 PDF/UA, catalogue signé de modules (§ 4).
+
+**Après la 1.0 — gras et italique sur un texte existant**
+*(`docs/etude-annotation.md`)*. Règle fixée par Martin le 2 janvier 2027 :
+ne pas enlaidir le PDF par un changement de police. Les lettres du document
+sont donc gardées, épaissies ou penchées, et la ligne ne bouge pas. Demande
+de savoir réécrire le contenu d'une page ; essai à refaire sur le corpus
+avant le brief.
 
 **Après la 1.0 — macOS** *(`docs/etude-linux-macos.md`)*
 1. La fenêtre (1 session) : plafond de mémoire, processus de rendu arrêté
