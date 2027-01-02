@@ -307,8 +307,7 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session v0.6.1-B, dans le cloud : modules signés par la clé du projet,
   vérifiés sans réseau. Faite le 27 décembre 2026
   (`docs/sessions/v0.6.1-B-rapport.md`), pull request #36, clé publique de
-  Martin comprise. Reste à Martin : signer le module de
-  fusion sur son PC (`docs/reprise-pc.md`, « Ensuite »).
+  Martin comprise. Module de fusion signé par Martin le 28 décembre 2026.
 - Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
   signé invalide sa signature (`docs/sessions/v0.6.1-G.md`). **Faite** le
   27 décembre 2026 (`docs/sessions/v0.6.1-G2-rapport.md`).
@@ -340,13 +339,17 @@ Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
 austère et plus accueillante, qui reste un logiciel de travail. Il a
 approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
 ambiances (la claire par défaut, la sombre au choix), et les fait passer
-avant les calques. Sur le PC, après le tag v0.6.2.
+avant les calques. Sur le PC, après la v0.6.3. Il voit chaque écran et
+l'accepte avant que le suivant commence.
 - Session A : couleurs claires, barre d'outils aux boutons nommés, barre
   de sélection, grille des pages (`docs/sessions/v0.7.0-A.md`).
-- Session B : lecture d'une page, signets et vignettes, écran d'accueil
+- Session B : lecture d'une page, signets et vignettes, zoom en pinçant le
+  pavé tactile (demandé par Martin le 2 janvier 2027), écran d'accueil
   (`docs/sessions/v0.7.0-B.md`).
-- Session C : thème sombre, au choix de l'utilisateur
-  (`docs/sessions/v0.7.0-C.md`).
+- Session C : thème sombre, au choix de l'utilisateur, où seules les couleurs
+  changent ; bouton « Chercher une mise à jour », qui ouvre la page de
+  téléchargement dans le navigateur (demandés par Martin les 1er et
+  2 janvier 2027 ; `docs/sessions/v0.7.0-C.md`).
 - Clôture : `docs/sessions/v0.7.0-cloture.md`.
 - Aucune commande Tauri nouvelle ; aucun état signalé par la couleur
   seule ; seule chose retenue par la fenêtre, le thème choisi.
@@ -390,7 +393,7 @@ versions, d'abord sous le numéro v0.7.1.
 ### v0.8.0 — Rampe « confort de lecture » (2 sessions)
 - Ajustement à la largeur et à la hauteur ; mode plein écran (où vont les
   bandeaux, comment Échap se partage) ; écran « À propos » (version, commit,
-  licence).
+  licence), qui reprend le bouton « Chercher une mise à jour » de la v0.7.0.
 - Documents récents à l'accueil, à cadrer d'abord (`docs/backlog-ui.md`) :
   la liste reste sur la machine, s'efface et se coupe.
 - Numéros de page imprimés (« iv », « 12 ») montrés à côté du rang dans le
