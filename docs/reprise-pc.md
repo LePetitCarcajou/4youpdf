@@ -1,10 +1,10 @@
 # Reprendre sur le PC : ordre de passage et commandes prêtes à coller
 
-Écrit le 10 décembre 2026, mis à jour le 27 décembre 2026 à la clôture du
-palier v0.6.1. Les versions 0.5.1 et 0.6.0 sont publiées : leurs étapes
+Écrit le 10 décembre 2026, mis à jour le 1er janvier 2027 à la clôture du
+palier v0.6.2. Les versions 0.5.1 à 0.6.1 sont publiées : leurs étapes
 sont retirées de cette page.
 
-Le principe : **publier la 0.6.1 avant d'ouvrir quoi que ce soit de
+Le principe : **publier la 0.6.2 avant d'ouvrir quoi que ce soit de
 nouveau**. On ne passe à une étape que quand la précédente est finie et
 que le robot de la CI (le programme qui revérifie tout sur GitHub) est
 vert.
@@ -78,44 +78,45 @@ cargo deny check
 
 Ces quatre commandes doivent finir sans `FAILED` ni `error`.
 
-## Étape 2 — Publier la 0.6.1
+## Étape 2 — Publier la 0.6.2
 
-Quand la pull request de clôture est fusionnée, que la CI de `main` est
-verte et que les vérifications du PC sont remplies
-(`docs/sessions/v0.6.1-cloture-rapport.md`, § 8) :
+Avant de fusionner la pull request de clôture : si la publication ne se fait
+pas le 1er janvier 2027, demander à Claude d'y corriger la date du CHANGELOG.
+
+Quand elle est fusionnée, que la CI de `main` est verte et que le fuzz l'est
+aussi (<https://github.com/LePetitCarcajou/4youpdf/actions/runs/53216808160> ;
+les vérifications du PC sont déjà faites :
+`docs/sessions/v0.6.2-cloture-rapport.md`, § 7) :
 
 ```powershell
 git switch main
 git pull --ff-only origin main
-python tools\check_version.py --tag v0.6.1
+python tools\check_version.py --tag v0.6.2
 ```
 
-La dernière commande doit répondre `0.6.1`. Alors seulement, le tag, qui
+La dernière commande doit répondre `0.6.2`. Alors seulement, le tag, qui
 déclenche la publication :
 
 ```powershell
-git tag -a v0.6.1 -m "v0.6.1: user protection"
-git push origin v0.6.1
+git tag -a v0.6.2 -m "v0.6.2: signed modules and audit follow-ups"
+git push origin v0.6.2
 ```
 
 Vérifier sur la page Releases de GitHub que les fichiers s'appellent
-`4YouPDF_0.6.1_…`, puis mettre en tête de ses notes le paragraphe « À
-faire si… » du CHANGELOG : elles sont écrites par un robot, qui ne le
-reprend pas. Ne fusionner la pull request #36 (signature des
-modules) qu'après.
+`4YouPDF_0.6.2_…`, puis mettre en tête de ses notes le conseil du CHANGELOG
+(« Si vous avez extrait des pages… ») : elles sont écrites par un robot, qui
+ne le reprend pas.
 
 ## Ensuite
 
-- Fusionner la pull request #36, signature des modules (session v0.6.1-B,
-  questions 3 et 4). La clé de signature du projet (question 5) existe
-  depuis le 27 décembre 2026, dans `cles-4youpdf`, le dossier de Martin ; sa
-  moitié publique est dans `crates/fyp-host/src/signature.rs`. Garder ce
-  dossier en double sur une clé USB rangée à part, et le mot de passe dans
-  un gestionnaire de mots de passe : l'un ou l'autre perdu, la clé ne sert
-  plus à rien. Ne jamais mettre `4youpdf.key` dans le dépôt ni l'envoyer à
-  qui que ce soit, à Claude non plus.
-- Signer le module de fusion, une fois cette pull request fusionnée et
-  récupérée sur le PC. `minisign` demande le mot de passe de la clé :
+- Garder la clé de signature du projet (question 5), créée le 27 décembre
+  2026 dans `cles-4youpdf`, le dossier de Martin, en double sur une clé USB
+  rangée à part, et son mot de passe dans un gestionnaire de mots de passe :
+  l'un ou l'autre perdu, la clé ne sert plus à rien. Sa moitié publique est
+  dans `crates/fyp-host/src/signature.rs`. Ne jamais mettre `4youpdf.key`
+  dans le dépôt ni l'envoyer à qui que ce soit, à Claude non plus.
+- Signer le module de fusion. La publication n'en dépend pas : la fenêtre ne
+  lance pas de modules. `minisign` demande le mot de passe de la clé :
 
   ```powershell
   python tools\build_modules.py
@@ -125,9 +126,8 @@ modules) qu'après.
 
   La dernière commande doit dire « signé par le projet ». Chaque nouvelle
   construction du module demande une nouvelle signature.
-- L'autre session du palier v0.6.2 : `copie-partielle-ressources`, dans le
-  cloud (l'avertissement pour un PDF signé est fait). Puis la clôture et le tag
-  v0.6.2.
+- Corriger la lecture des pages et des liens d'un PDF piégé
+  (`docs/feuille-de-route.md`, § 5) : brief à écrire, puis la session.
 - Puis la rampe v0.7.0 (nouveau visuel), sur le PC : `/session v0.7.0-A`,
   puis B, C et la clôture (`docs/sessions/v0.7.0-*.md`). L'ordre des
   versions suivantes est dans `docs/feuille-de-route.md`, § 5.

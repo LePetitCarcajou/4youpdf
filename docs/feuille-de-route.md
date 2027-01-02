@@ -4,10 +4,11 @@
 > session Claude Code. Ce document dit où en est le projet, ce qu'on vise, et
 > quel est le prochain petit pas. Il est mis à jour à la fin de chaque jalon.
 >
-> Dernière mise à jour : 27 décembre 2026, palier v0.6.1 clos (version
-> 0.6.1) ; prochain jalon : le palier v0.6.2, puis la
-> rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre des
-> versions revu le même jour avec Martin (§ 5), puis au bilan du soir :
+> Dernière mise à jour : 1er janvier 2027, palier v0.6.2 clos (version
+> 0.6.2) ; prochain jalon : la lecture des pages et des liens
+> d'un PDF piégé (§ 5),
+> puis la rampe v0.7.0 « nouveau visuel », dont les briefs sont écrits. Ordre
+> des versions revu le 27 décembre 2026 avec Martin (§ 5), puis au bilan du soir :
 > une « version à montrer » avant la 1.0 (§ 4), le texte avancé, deux
 > chantiers repoussés après la 1.0. Ce que
 > garantit chaque promesse du projet, et ce qui lui manque :
@@ -100,7 +101,8 @@ répond en dictant, puis fusionne la pull request en *squash*
 | v0.5.0 | rampe | Outils de pages complets depuis la fenêtre : choisir les pages de chaque fichier fusionné (et `fyp merge --pages`), extraire la sélection vers un nouveau fichier, découper le document ; une extraction refuse d'écrire sur le fichier ouvert |
 | v0.5.1 | palier | Reconstruction d'un fichier hostile en temps linéaire ; PDFium dans un processus de rendu à part et borné (ADR 0008) ; écriture atomique dans la CLI (refus de remplacer sans `--force`) et dans la fenêtre, le dernier fichier enregistré protégé ; propositions WebAssembly inutilisées refusées (`fyp-host` 0.3.0) ; tag égal à la version du workspace exigé par l'outil. Contient aussi la lecture des signets et des liens par le noyau et la CLI (v0.6.0-A et A2), sans effet dans la fenêtre |
 | v0.6.0 | rampe | Navigation dans la fenêtre : panneau des signets (F6), liens internes cliquables, lien web montré dans un bandeau, son site à part, puis ouvert par le navigateur ou la messagerie du système sur un bouton seulement ; la fenêtre ne navigue jamais. Plafonds mémoire contre les fichiers piégés pour signets, liens, fusion et découpage, dans le noyau, la CLI et la fenêtre. La lecture par le noyau et `fyp outline`, `fyp links` étaient sortis en v0.5.1 |
-| **v0.6.1** | palier | Protection de l'utilisateur : un fichier fait de quelques pages ne garde plus ce qui ne tenait qu'aux autres, aux limites près que donne `SECURITY.md` (ressources partagées : v0.6.2) ; liens `mailto:` piégés refusés ; ni téléchargement, ni sélecteurs du navigateur, ni réseau pour la page ; WebView2 ne signale plus ses plantages à Microsoft et ne s'y connecte plus de lui-même ; modules trop complexes refusés avant compilation (`fyp-host` 0.4.0) |
+| v0.6.1 | palier | Protection de l'utilisateur : un fichier fait de quelques pages ne garde plus ce qui ne tenait qu'aux autres, aux limites près que donne `SECURITY.md` (ressources partagées : v0.6.2) ; liens `mailto:` piégés refusés ; ni téléchargement, ni sélecteurs du navigateur, ni réseau pour la page ; WebView2 ne signale plus ses plantages à Microsoft et ne s'y connecte plus de lui-même ; modules trop complexes refusés avant compilation (`fyp-host` 0.4.0) |
+| **v0.6.2** | palier | Modules signés et suites de l'audit : un module que le projet n'a pas signé est refusé, sans réseau (`fyp-host` 0.5.0) ; la fenêtre et `fyp` préviennent qu'enregistrer un PDF signé invalide sa signature ; une page extraite n'emporte plus les images, polices et dessins des autres, aux limites près que donne `SECURITY.md` ; les flux piégés qui figeaient l'ouverture sont bornés |
 
 Note : les binaires de la Release v0.3.4 portent le nom 0.3.3 (version du
 workspace non montée avant le tag) ; ceux de v0.4.0, publiée le
@@ -118,7 +120,7 @@ côtés.
    d'une clé ou d'un module reste à écrire. La compilation est bornée par la
    forme du module, pour les formes connues, depuis `fyp-host` 0.4.0
    (session v0.6.1-A). Acceptable tant qu'aucun module tiers n'est
-   installable depuis un fichier. → signature en v0.6.2, avant le bloc C.
+   installable depuis un fichier. → révocation avant la 1.0.
 2. **Processus de rendu aux droits de l'utilisateur : isolé, pas encore
    sandboxé.** Un défaut de PDFium exploité ne fait plus tomber la fenêtre
    et ne donne la main que sur ce processus, mais celui-ci lit et écrit
@@ -164,8 +166,8 @@ sans les attendre.
 - [ ] Remplir un formulaire et l'enregistrer.
 - [ ] Écrire du texte sur une page et y poser l'image de sa signature
       (ajouté par Martin le 27 décembre 2026).
-- [ ] Être averti avant de modifier un PDF signé électroniquement (prévu en
-      v0.6.2).
+- [x] Être averti avant de modifier un PDF signé électroniquement : fait au
+      palier v0.6.2.
 - [x] Opérations de pages complètes depuis l'interface : fusion par plages,
       extraction, découpage, rotation, réordonnancement, suppression
       (fusion vers un nouveau fichier et duplication d'une page : backlog).
@@ -300,12 +302,12 @@ faire attendre la session E. Sessions du 27 décembre 2026 :
 La lettre D a servi de nom provisoire et n'a pas de session. B et la fin de
 G passent en v0.6.2 ; leurs briefs gardent leur nom.
 
-### v0.6.2 — Palier « modules signés et suites de l'audit » (5 sessions)
+### v0.6.2 — Palier « modules signés et suites de l'audit » : clos
 Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session v0.6.1-B, dans le cloud : modules signés par la clé du projet,
   vérifiés sans réseau. Faite le 27 décembre 2026
   (`docs/sessions/v0.6.1-B-rapport.md`), pull request #36, clé publique de
-  Martin comprise. Reste à Martin, une fois fusionnée : signer le module de
+  Martin comprise. Reste à Martin : signer le module de
   fusion sur son PC (`docs/reprise-pc.md`, « Ensuite »).
 - Session v0.6.1-G, seconde partie, sur le PC : avertir qu'enregistrer un PDF
   signé invalide sa signature (`docs/sessions/v0.6.1-G.md`). **Faite** le
@@ -319,9 +321,19 @@ Ce que la v0.6.1 n'a pas attendu, juste après son tag et avant le visuel.
 - Session `budget-de-decodage`, sur le PC, ajoutée le 1er janvier 2027 : un
   petit fichier fait de dizaines de tels flux non plus. Faite le même jour
   (`docs/sessions/budget-de-decodage-rapport.md`).
-- Fin : grille de `docs/paliers.md`.
+- Clôture : `docs/sessions/v0.6.2-cloture-rapport.md`.
 - Hors palier, dans le cloud aussi : le miroir Codeberg de l'ADR 0001
   (`docs/sessions/miroir-codeberg.md`).
+
+### Juste après la v0.6.2 — la lecture des pages et des liens (1 session)
+Décidé par Martin le 1er janvier 2027 : la 0.6.2 sort d'abord. Un petit PDF
+fabriqué exprès fige la fenêtre à l'ouverture (60 Ko, 16 secondes ; 238 Ko,
+une minute) et occupe `fyp links` bien plus (moins de 3 Ko, deux minutes),
+sans que rien ne sorte du PC. Une même cause : `docs/backlog-technique.md`,
+« `ops::pages` ne compte pas le texte qu'il parcourt ». Brief à écrire ; il
+couvrira l'ouverture, l'extraction et les liens, et autorisera à toucher à
+`fyp-core`. À trancher par Martin : une version v0.6.3 à part (recommandé),
+ou la correction sortie avec la v0.7.0.
 
 ### v0.7.0 — Rampe « nouveau visuel » (3 sessions et la clôture)
 Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
@@ -514,7 +526,9 @@ le processus de rendu.
 5. Enregistrement atomique garanti : acquis au palier v0.5.1.
 
 **Bloc C — Ouvrir aux modules tiers**
-1. Palier obligatoire : borne de compilation et signature des modules.
+1. Borne de compilation (v0.6.1) et signature des modules (v0.6.2) : faites
+   pour l'essentiel. Restent la révocation et la compilation dans un
+   processus à part (§ 4).
 2. Installer un module depuis un fichier, écran des permissions.
 3. `fyp-plugin-api` 1.0 candidat, documentation pour auteurs, gabarit,
    exemple complet.

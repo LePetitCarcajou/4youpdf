@@ -6,7 +6,10 @@ précédent. Les versions antérieures, jusqu'à v0.3.4, n'ont que les notes de
 leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
 à partir des sujets des commits ; les groupes ci-dessous sont les siens.
 
-## [0.6.2] — à paraître
+## [0.6.2] — 1er janvier 2027
+
+Un palier : modules signés et suites de l'audit (`docs/paliers.md`). La
+fenêtre gagne un avertissement pour les PDF signés électroniquement.
 
 ### Sécurité
 
@@ -23,6 +26,55 @@ leur Release GitHub, que `release.yml` produit par git-cliff (`cliff.toml`)
   encore. Les autres limites de la 0.6.1 demeurent : informations du
   fichier, noms de calques, préfixes de numérotation, ce qui est sur une
   page gardée même invisible à l'écran.
+- **core :** deux familles de petits PDF piégés ne figent plus l'ouverture :
+  ceux qui enchaînent les décompressions sur un même flux (moins d'un
+  kilo-octet pouvait occuper le logiciel plus de 25 secondes) et ceux qui
+  rassemblent des dizaines de tels flux (22 Ko, une vingtaine de secondes).
+  Ces fichiers-là s'ouvrent ou sont refusés en une ou deux secondes.
+  Au-delà de la borne, une erreur nomme la limite ; dans un fichier dont la
+  table est abîmée, ce qui dépasse manque sans avertissement. Les 4 529 PDF
+  de notre corpus public donnent le même résultat qu'avant.
+- **Ce qui peut encore bloquer** : un autre petit PDF fabriqué exprès peut
+  toujours figer la fenêtre à l'ouverture, ou occuper la lecture des liens,
+  de quelques secondes à plusieurs minutes, parfois bien plus. C'était déjà
+  le cas avant cette version. Il fait perdre du temps, et il faut parfois
+  fermer 4YouPDF de force ; il n'ouvre aucun accès à vos fichiers ni au
+  réseau. La correction du cas le plus lent est la prochaine étape.
+- **host :** un module que le projet n'a pas signé est refusé, sans réseau
+  pour le vérifier. La signature couvre son code et les permissions qu'il
+  demande. Jusqu'ici, un module qui prenait le nom de celui de fusion était
+  lancé comme lui. Un auteur essaie le sien par `fyp run --allow-unsigned`,
+  qui le rappelle à chaque fois. La fenêtre ne lance pas encore de modules.
+  `fyp-host` passe en 0.5.0 ; `fyp modules --trusted` disparaît, il ne
+  prouvait rien.
+- **deps :** `zbus` 5.19.3 et `zvariant` 5.15.3, pour quatre avis de
+  sécurité. Aucune version publiée de 4YouPDF ne les contient.
+
+### Ajouts
+
+- **app :** un bandeau dit, à l'ouverture, qu'un PDF est signé
+  électroniquement et que l'enregistrer rendra sa signature invalide ; un
+  rappel suit un enregistrement, une extraction ou un découpage, et la
+  fusion annonce un fichier signé. Rien n'est bloqué. **4YouPDF ne vérifie
+  pas la signature** : il dit qu'il y en a une, pas qu'elle est bonne. Un
+  fichier signé puis modifié est encore annoncé signé, de même que certains
+  formulaires d'Adobe que personne n'a signés.
+- **cli :** `fyp info` dit « signé », et chaque commande qui réécrit un PDF
+  signé avertit sur la sortie d'erreur. `fyp modules` affiche l'état de la
+  signature de chaque module.
+
+### Documentation
+
+- `docs/adr/0009-modele-d-edition.md` : comment 4YouPDF modifiera un
+  document sans toucher à l'original, et gardera un jour une signature.
+- `README.md` et `SECURITY.md` disent que le code est écrit et relu par des
+  IA, sans audit indépendant.
+
+### Tests
+
+- `tools/ui_smoke/signed.py` lit les avertissements d'un PDF signé dans la
+  vraie fenêtre ; `tools/release_smoke.ps1` retrouve la fenêtre sur un
+  bureau Windows invisible.
 
 ## [0.6.1] — 27 décembre 2026
 

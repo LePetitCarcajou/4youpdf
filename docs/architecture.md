@@ -807,7 +807,7 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.6.1 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.6.2 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait
@@ -816,7 +816,8 @@ plusieurs fichiers, sans toucher au document affiché, chaque fichier écrit
 en entier ou pas du tout ; PDFium dessine les pages dans un processus à
 part (ADR 0008) ; elle montre les signets dans un panneau et suit les
 liens de la page affichée, un lien web ne s'ouvrant que par le bouton de
-son bandeau (session v0.6.0-B) ; pour Windows, un installeur et une
+son bandeau (session v0.6.0-B) ; elle prévient qu'un PDF est signé, sans
+vérifier sa signature (session v0.6.1-G) ; pour Windows, un installeur et une
 archive portable. Répartition :
 
 - **Côté Rust (`app/src/`)**, la seule partie qui touche au disque et au

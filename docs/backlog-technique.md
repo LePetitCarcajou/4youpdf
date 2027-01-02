@@ -1416,13 +1416,12 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   dépôts, si bien que le relevé du corpus ne se compare plus au précédent.
   Ajouter une option qui prend les commits inscrits dans
   `tests/corpus/SOURCES.md`.
-- [ ] **`tools/release_smoke.ps1` ne trouve pas la fenêtre sur un bureau
+- [x] **`tools/release_smoke.ps1` ne trouve pas la fenêtre sur un bureau
   invisible** (consigné le 27 décembre 2026, clôture du palier v0.6.1,
-  essais sur le PC). Il lit `MainWindowTitle`, revenu vide : Windows y
-  ajoute au processus une fenêtre visible sans titre
-  (`UAC_InputIndicatorOverlayWnd`). Chercher la fenêtre par son titre parmi
-  toutes celles du processus. En attendant, ses deux contrôles de fenêtre
-  échouent à tort sur ce bureau.
+  essais sur le PC ; fermé le 1er janvier 2027, clôture du palier v0.6.2).
+  Il lisait `MainWindowTitle`, revenu vide : Windows y ajoute au processus
+  une fenêtre visible sans titre (`UAC_InputIndicatorOverlayWnd`). Il cherche
+  maintenant la fenêtre par sa classe parmi toutes celles du processus.
 - [ ] **Une copie partielle garde les numéros libres de l'original**
   (consigné le 27 décembre 2026, clôture du palier v0.6.1, essais sur le
   PC). Une page extraite d'un PDF balisé de 274 pages pèse 778 Ko pour
@@ -1454,7 +1453,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   testeur D4 : `fyp links` est touché aussi, et plus court suffit. 50 pages
   qui désignent un même objet compressé de 7 Mio, 8 Ko, l'occupent 7,9 s ;
   200 pages, 11 Ko, plus de 25 s. Le flux n'est décodé qu'une fois, c'est
-  l'objet qui est relu à chaque page.
+  l'objet qui est relu à chaque page. Complété le même jour, clôture du
+  palier v0.6.2, testeur et relecteur : l'ouverture dans la fenêtre est
+  touchée aussi, et fige l'application (build release : 11,6 Ko et
+  1 000 pages, 3,2 s ; 60 Ko et 5 000 pages, 15,6 s ; 238 Ko et
+  20 000 pages, 62 s). `fyp links` relit toutes les pages pour chaque page :
+  2,8 Ko et 200 pages, 125 s, et le temps croît comme le carré du nombre de
+  pages. Tests à ajouter : `docs/sessions/v0.6.2-cloture-tests.md`, D1 et D2.
 - [ ] **Le noyau ne décode pas `LZWDecode`** (consigné le 28 décembre 2026,
   session copie-partielle-ressources). Une page dont le contenu est en LZW
   (ISO 32000-2, 7.4.4) garde toutes ses ressources dans une copie
@@ -1511,3 +1516,14 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `other_fields` jamais consulté, et la relecture après la coupe à 8 Mio non
   comptée. Pour la première, un test à 100 000 champs compressés, signature
   vide et `/SigFlags 1`.
+- [ ] **Ouvrir un document bloque la fenêtre le temps de le lire** (consigné
+  le 1er janvier 2027, clôture du palier v0.6.2, relecteur et testeur).
+  `open_document` (`app/src/main.rs`) est une commande synchrone, alors que la
+  lecture des signets et des liens, la fusion et le découpage passent par
+  `spawn_blocking`. Un fichier long à lire fige toute la fenêtre, sans moyen
+  d'annuler. La passer hors du fil principal, avec un état « ouverture en
+  cours ».
+- [ ] **`tools/release_smoke.ps1` perd son message quand `check_version.py`
+  échoue** (consigné le 1er janvier 2027, clôture du palier v0.6.2, testeur
+  D4). Il sort bien en erreur, mais `.Trim()` échoue sur une sortie vide avant
+  la ligne qui devait l'expliquer. Tester `$LASTEXITCODE` d'abord.

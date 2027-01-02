@@ -11,6 +11,9 @@
 #   - the file version and the product version of the executable are the
 #     version of the workspace (tools/check_version.py), which tauri-build
 #     writes there.
+# The window is looked for among all those of the process, by its class:
+# Windows may add others, and the one PowerShell calls the main window is not
+# always the right one on a desktop that is not shown.
 # No other 4YouPDF may run. Windows only. Exit status 1 when a check fails.
 
 param(
@@ -40,6 +43,49 @@ if (-not (Test-Path $Exe)) {
     Write-Output "no executable at $Exe (run with -Build)"
     exit 1
 }
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class ReleaseSmokeWindows
+{
+    private delegate bool Visit(IntPtr window, IntPtr unused);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(Visit visit, IntPtr unused);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+
+    // The title of the visible window of Tauri that `process` owns on the
+    // desktop of this script, or null when there is none yet.
+    public static string Title(int process)
+    {
+        string found = null;
+        EnumWindows((window, unused) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner != (uint)process || !IsWindowVisible(window)) return true;
+            StringBuilder name = new StringBuilder(256);
+            GetClassName(window, name, name.Capacity);
+            if (name.ToString() != "Tauri Window") return true;
+            StringBuilder title = new StringBuilder(512);
+            GetWindowText(window, title, title.Capacity);
+            found = title.ToString();
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+'@
 
 $results = @()
 function Check([string]$name, [bool]$ok, [string]$detail = "") {
@@ -77,8 +123,9 @@ try {
     while ((Get-Date) -lt $deadline) {
         $process.Refresh()
         if ($process.HasExited) { break }
-        if ($process.MainWindowHandle -ne [IntPtr]::Zero -and $process.MainWindowTitle -ne "") {
-            $title = $process.MainWindowTitle
+        $seen = [ReleaseSmokeWindows]::Title($process.Id)
+        if ($seen) {
+            $title = $seen
             break
         }
         Start-Sleep -Milliseconds 200

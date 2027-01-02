@@ -11,8 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 27 décembre 2026, version 0.6.1 du workspace (clôture du palier
-v0.6.1).
+État au 1er janvier 2027, version 0.6.2 du workspace (clôture du palier
+v0.6.2).
 
 ## 1. Libre et gratuit, pour toujours
 
@@ -164,7 +164,9 @@ fermée qui ne voit que ce que l'hôte lui donne.
   (`docs/plugin-manifest.md`) ; une permission que l'hôte ne sait pas
   encore accorder fait refuser le module plutôt que de le lancer à moitié.
 - Tout document qu'un module renvoie est relu et revérifié par le noyau.
-- Un exemple complet dans le dépôt, `plugins/merge`, lancé par `fyp run`.
+- Un exemple complet dans le dépôt, `plugins/merge`, lancé par `fyp run` ;
+  construit depuis le dépôt, il n'est pas signé et demande
+  `--allow-unsigned`.
 - Sens des dépendances imposé (`docs/diagrams.md`, diagramme 1) : un
   module ne parle à l'hôte que par le contrat.
 
@@ -189,6 +191,10 @@ fermée qui ne voit que ce que l'hôte lui donne.
   malformé géré a sa fixture dans `tests/fixtures/`.
 
 **Manque**
+- Un petit PDF fabriqué exprès peut encore figer la fenêtre à l'ouverture,
+  ou occuper la lecture des liens, de quelques secondes à plusieurs minutes,
+  parfois bien plus (`docs/backlog-technique.md`, « `ops::pages` ne compte
+  pas le texte qu'il parcourt ») : prochaine session après v0.6.2.
 - `fyp-conformance` ne définit encore que des types : rapports PDF/A et
   PDF/UA après la 1.0 (décidé par Martin le 27 décembre 2026).
 - Enregistrer un PDF signé électroniquement rend sa signature invalide. La
