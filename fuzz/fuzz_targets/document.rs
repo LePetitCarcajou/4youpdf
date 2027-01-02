@@ -8,6 +8,8 @@
 //! Ok or Err, never a panic.
 //! Seeded from tests/fixtures and tests/corpus (fuzz/README.md).
 #![no_main]
+use std::time::{Duration, Instant};
+
 use libfuzzer_sys::fuzz_target;
 
 use fyp_core::document::Document;
@@ -28,6 +30,14 @@ const LIMITS: DecodeLimits = DecodeLimits {
 /// tried when the empty user password opens nothing: the owner path of the
 /// security handler.
 const OWNER_PASSWORD: &[u8] = b"owner";
+
+/// Time after which [`read_everything`] asks for nothing more. That loop is
+/// this target's own: the product never decodes every stream of a file, and
+/// bounds together those it does decode, so a file of dozens of streams each
+/// within the limits (`streams-long-to-decode.pdf`) took over a minute here
+/// and under a second in `fyp`. The clock is read between two calls only: one
+/// call that hangs still meets `-timeout`, and so does all the rest of the target.
+const READING_TIME: Duration = Duration::from_secs(5);
 
 fuzz_target!(|data: &[u8]| {
     let doc = match Document::open_with(data, LIMITS, b"") {
@@ -60,9 +70,14 @@ fuzz_target!(|data: &[u8]| {
     }
 });
 
-/// Every object the table lists, each stream decoded.
+/// Every object the table lists, each stream decoded, for as long as
+/// [`READING_TIME`] allows.
 fn read_everything(doc: &Document<'_>) {
+    let start = Instant::now();
     for (num, entry) in doc.xref().entries() {
+        if start.elapsed() >= READING_TIME {
+            return;
+        }
         let gen = match entry {
             XrefEntry::InUse { gen, .. } => gen,
             XrefEntry::InStream { .. } => 0,

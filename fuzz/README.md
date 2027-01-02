@@ -28,6 +28,14 @@ de reconstruction. `tests/corpus` vient de `tools/fetch_corpus.py` ; jamais
 16 Mio, `filters` à 4 Mio, au lieu des 256 Mio du produit : même
 vérification, bombe attrapée plus tôt.
 
+`document` lit tous les objets et décode tous les flux un par un, ce que le
+produit ne fait jamais : il borne ensemble les flux qu'il décode. Cette
+boucle s'arrête donc au bout de 5 secondes par lecture, l'heure n'étant
+regardée qu'entre deux appels : un seul appel qui se bloque dépasse toujours
+`-timeout`. libFuzzer ne contrôle ce délai que toutes les 31 secondes : une
+entrée de 60 à 90 secondes est signalée ou non selon l'instant où elle
+commence.
+
 Sous Windows, cargo-fuzz ne lie une cible qu'avec `--sanitizer address`, et
 la lance si `clang_rt.asan_dynamic-x86_64.dll` (outils MSVC,
 `bin\Hostx64\x64`) est dans le `PATH`.
