@@ -341,7 +341,7 @@ Demandée par Martin le 27 décembre 2026 : une fenêtre plus belle, moins
 austère et plus accueillante, qui reste un logiciel de travail. Il a
 approuvé les maquettes de `docs/maquettes/v0.7.0/`, dans leurs deux
 ambiances (la claire par défaut, la sombre au choix), et les fait passer
-avant les calques. Sur le PC, après le tag v0.6.3.
+avant les calques. Sur le PC, après le tag v0.6.2.
 - Session A : couleurs claires, barre d'outils aux boutons nommés, barre
   de sélection, grille des pages (`docs/sessions/v0.7.0-A.md`).
 - Session B : lecture d'une page, signets et vignettes, écran d'accueil

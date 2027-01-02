@@ -58,8 +58,10 @@ Aucune.
 
 Hors du brief, demandé avec la session : la case « fuzz » de
 `docs/sessions/v0.6.2-cloture-rapport.md` est cochée, le fuzz lancé à la
-clôture étant au vert. Les briefs v0.7.0-A et v0.7.0-cloture partent
-maintenant de la v0.6.3. `Cargo.lock` n'a pas changé. L'API publique gagne
+clôture étant au vert. Le brief v0.7.0-cloture part maintenant de la v0.6.3.
+Le brief v0.7.0-A et la phrase de la feuille de route sur la v0.7.0 sont
+corrigés par la pull request #50, ouverte en même temps ; `docs/reprise-pc.md`,
+qu'elle modifie aussi, est laissé à la clôture de la v0.6.3. `Cargo.lock` n'a pas changé. L'API publique gagne
 `Reading`, `LinkReader` et `ops::pages_within` ; rien n'en est retiré.
 
 ## 4. Découpage en commits
@@ -91,7 +93,7 @@ agents n'ont pas relu.
 | Testeur D1, relecteur B1 : destination nommée géante recopiée à chaque lien | corrigé, `a_named_destination_is_not_copied_for_every_link` et `…_bookmark`, fixture |
 | Relecteur C1 : arbre des noms vide après une limite | corrigé, `a_name_tree_over_the_bound_is_not_taken_for_an_empty_one` |
 | Testeur D2, relecteur C2 : commentaire déplacé | corrigé |
-| Relecteur C3, C4, C5 : feuille de route, architecture, briefs v0.7.0 | corrigés |
+| Relecteur C3, C4, C5 : feuille de route, architecture, briefs v0.7.0 | corrigés, en partie par la pull request #50 (§ 3) |
 | Testeur D3, relecteur C6 : test réduit, case « fuzz » | dits aux § 1 et 3 |
 | Testeur D4 : borne d'une fusion par document | `SECURITY.md` |
 | Relecteur, backlog : lecture tolérante écrite trois fois | backlog |
