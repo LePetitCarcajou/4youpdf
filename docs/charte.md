@@ -11,8 +11,8 @@ est prévu.
 À relire à chaque palier, avec la grille de sortie (`docs/paliers.md`) :
 une ligne « en place » qui ne l'est plus est une documentation fausse.
 
-État au 1er janvier 2027, version 0.6.2 du workspace (clôture du palier
-v0.6.2).
+État au 2 janvier 2027, version 0.6.3 du workspace (clôture du palier
+v0.6.3).
 
 ## 1. Libre et gratuit, pour toujours
 

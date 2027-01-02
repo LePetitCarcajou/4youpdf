@@ -1548,3 +1548,13 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   `app/src/links.rs` et dans `navigation.rs`, `read` dans `ops/partial.rs`.
   En faire des méthodes de `Reading`. Au passage, renommer le `Reading` privé
   de `ops/partial/resources.rs`, homonyme du type public.
+- [ ] **Un découpage garde le document verrouillé jusqu'à sa fin** (consigné
+  le 1er janvier 2027, clôture du palier v0.6.3, relecteur ; confirmé dans
+  la fenêtre par le testeur : figée 22 s, le temps d'un découpage en 400
+  parties). `split_document` (`app/src/main.rs`) tient `state.session()`
+  pendant toute l'opération. `open_document`, synchrone, attend ce verrou sur
+  le fil de la fenêtre et la fige ; `render_page` l'attend aussi, donc aucune
+  nouvelle vignette ne devrait se dessiner (lu, non essayé). `save_document` tient le même verrou, sans
+  `spawn_blocking`. Travailler sur une copie de l'état, comme la rotation et
+  la fusion. Lié à « Ouvrir un document bloque la fenêtre le temps de le
+  lire ».

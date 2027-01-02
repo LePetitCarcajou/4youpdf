@@ -804,6 +804,9 @@ round-trips complets, 44 refus, 13 échecs, aucune panique, et un délai
 dépassé, `isartor-6-1-12-t01-fail-a.pdf` (10 000 pages), dont les liens
 lus page par page coûtaient le carré du nombre de pages ; `LinkReader` les
 lit en moins d'une seconde depuis la session lecture-des-pages (v0.6.3).
+Relevé du 1er janvier 2027 (clôture du palier v0.6.3) : 4472 round-trips
+complets (4394 sans reconstruction, 78 après), 44 refus, 13 échecs, aucune
+panique ni délai.
 
 | Limite | Fichiers | Nature |
 |---|---:|---|
@@ -829,7 +832,7 @@ et testée par trois binaires autonomes (esbuild, tsgo, QuickJS-ng)
 récupérés par `tools/fetch_ui_tools.py` : aucun Node.js requis. Voir
 `app/README.md` pour construire et lancer.
 
-État à la version 0.6.2 : une fenêtre qui ouvre un PDF, montre ses pages en
+État à la version 0.6.3 : une fenêtre qui ouvre un PDF, montre ses pages en
 vignettes ou une par une en grand, permet de les réordonner, de les faire
 pivoter, de les supprimer et d'y ajouter les pages choisies d'autres
 fichiers, avec annuler et refaire, et enregistre le résultat ; elle extrait

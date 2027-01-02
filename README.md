@@ -90,7 +90,7 @@ signed.
 
 ## State
 
-Version 0.6.2. What exists:
+Version 0.6.3. What exists:
 
 - **Core** (`fyp-core`, `fyp-crypto`): reading of cross-reference tables
   (classic, in streams, hybrid, `/Prev` chain), of object streams and of the
