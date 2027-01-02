@@ -7,23 +7,37 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- The drawings of the buttons, each used by its id (`<use>`). -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.5 15V5a1 1 0 0 1 1-1h4l2 2.2h7a1 1 0 0 1 1 1V15a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-merge" viewBox="0 0 20 20"><rect x="2.5" y="3" width="5.5" height="7" rx="1"/><rect x="12" y="3" width="5.5" height="7" rx="1"/><path d="M5.2 10v2a1.5 1.5 0 0 0 1.5 1.5h6.6a1.5 1.5 0 0 0 1.5-1.5v-2"/><path d="M10 13.5V17"/></symbol>
+    <symbol id="i-split" viewBox="0 0 20 20"><path d="M4 7V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v3"/><path d="M4 13v3a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-3"/><path d="M1.5 10h3M8.5 10h3M15.5 10h3"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 20 20"><path d="M5.5 3h9v14L10 13.5 5.5 17z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 20 20"><path d="M6.5 4 3 7.5 6.5 11"/><path d="M3 7.5h9a4.5 4.5 0 0 1 0 9H9"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 20 20"><path d="M13.5 4 17 7.5 13.5 11"/><path d="M17 7.5H8a4.5 4.5 0 0 0 0 9h3"/></symbol>
+    <symbol id="i-save" viewBox="0 0 20 20"><path d="M3 4a1 1 0 0 1 1-1h9.5L17 6.5V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M6.5 3v4h6V3"/><path d="M6 17v-5.5h8V17"/></symbol>
+    <symbol id="i-turn-left" viewBox="0 0 20 20"><path d="M16 13A6 6 0 0 0 4 13"/><path d="M1.5 10.5 4 13l2.5-2.5"/></symbol>
+    <symbol id="i-turn-right" viewBox="0 0 20 20"><path d="M4 13A6 6 0 0 1 16 13"/><path d="M13.5 10.5 16 13l2.5-2.5"/></symbol>
+    <symbol id="i-extract" viewBox="0 0 20 20"><path d="M8.5 17H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h8.5a1 1 0 0 1 1 1v5"/><path d="m10.5 11 6 6"/><path d="M16.5 12.5V17H12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 20 20"><path d="M3.5 5.5h13"/><path d="M8 5.5V3.3h4v2.2"/><path d="m5 5.5.8 11.2h8.4L15 5.5"/><path d="M8.5 8.5v5M11.5 8.5v5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 20 20"><path d="M5 10.5 8.5 14 15 6.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 20 20"><rect x="4" y="9" width="12" height="8" rx="1.5"/><path d="M6.8 9V6.2a3.2 3.2 0 0 1 6.4 0V9"/></symbol>
+    <symbol id="i-place" viewBox="0 0 20 20"><path d="M10 2.5V12"/><path d="M6.5 8.5 10 12l3.5-3.5"/><path d="M3.5 12.5v4h13v-4"/></symbol>
+  </svg>
+
   <header class="toolbar" role="toolbar" aria-label="Actions">
-    <button id="open" type="button" title="Ouvrir un PDF (Ctrl+O)">Ouvrir…</button>
-    <button id="merge" type="button" title="Fusionner des pages d'autres PDF à la suite du document (Ctrl+M)" disabled>Fusionner…</button>
-    <button id="split" type="button" title="Découper le document en plusieurs fichiers (Ctrl+D)" disabled>Découper…</button>
-    <button id="outline-toggle" type="button" aria-pressed="false" aria-controls="outline" title="Afficher ou masquer les signets du document (F6)" hidden>Signets</button>
-    <span class="doc-name" id="doc-name" aria-live="polite">Aucun document</span>
+    <span class="brand"><img src="icon.png" alt="" width="36" height="36" draggable="false"><span class="brand-name">4YouPDF</span></span>
+    <span class="rule"></span>
+    <button id="open" type="button" title="Ouvrir un PDF (Ctrl+O)"><svg class="ico" aria-hidden="true"><use href="#i-folder"/></svg><span class="name">Ouvrir</span></button>
+    <button id="merge" type="button" title="Fusionner des pages d'autres PDF à la suite du document (Ctrl+M)" disabled><svg class="ico" aria-hidden="true"><use href="#i-merge"/></svg><span class="name">Fusionner</span></button>
+    <button id="split" type="button" title="Découper le document en plusieurs fichiers (Ctrl+D)" disabled><svg class="ico" aria-hidden="true"><use href="#i-split"/></svg><span class="name">Découper</span></button>
+    <button id="outline-toggle" type="button" aria-pressed="false" aria-controls="outline" title="Afficher ou masquer les signets du document (F6)" hidden><svg class="ico" aria-hidden="true"><use href="#i-bookmark"/></svg><span class="name">Signets</span></button>
+    <span class="doc-name" id="doc-name" aria-live="polite"><span id="doc-name-text" class="doc-name-text">Aucun document</span></span>
     <span class="spacer"></span>
-    <button id="undo" type="button" title="Annuler (Ctrl+Z)" disabled>Annuler</button>
-    <button id="redo" type="button" title="Refaire (Ctrl+Y)" disabled>Refaire</button>
-    <button id="rotate-left" type="button" class="icon" title="Faire pivoter à gauche les pages sélectionnées (Maj+R)" aria-label="Faire pivoter à gauche les pages sélectionnées" disabled>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 13A6 6 0 0 0 4 13"/><path d="M1.5 10.5 4 13l2.5-2.5"/></svg>
-    </button>
-    <button id="rotate-right" type="button" class="icon" title="Faire pivoter à droite les pages sélectionnées (R)" aria-label="Faire pivoter à droite les pages sélectionnées" disabled>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13A6 6 0 0 1 16 13"/><path d="M13.5 10.5 16 13l2.5-2.5"/></svg>
-    </button>
-    <button id="delete" type="button" title="Supprimer les pages sélectionnées (Suppr)" disabled>Supprimer</button>
-    <button id="save" type="button" class="primary" title="Enregistrer sous… (Ctrl+S)" disabled>Enregistrer sous…</button>
+    <button id="undo" type="button" class="foldable" title="Annuler (Ctrl+Z)" disabled><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg><span class="name">Annuler</span></button>
+    <button id="redo" type="button" class="foldable" title="Refaire (Ctrl+Y)" disabled><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg><span class="name">Refaire</span></button>
+    <span class="rule"></span>
+    <button id="save" type="button" class="primary" title="Enregistrer sous… (Ctrl+S)" disabled><svg class="ico" aria-hidden="true"><use href="#i-save"/></svg><span class="name">Enregistrer sous…</span></button>
   </header>
 
   <section id="notices" class="notices" aria-live="polite"></section>
@@ -39,12 +53,24 @@
   </nav>
 
   <div id="workspace" class="workspace">
+    <!-- Always there above the grid: shown only with a selection, it would
+         move the grid between the two clicks of a double-click. -->
+    <section id="selection-bar" class="selection-bar" role="group" aria-label="Pages sélectionnées" hidden>
+      <span class="tick" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span>
+      <span id="selection-count" class="selection-count">Aucune page sélectionnée</span>
+      <span id="selection-pages" class="selection-pages"></span>
+      <button id="rotate-left" type="button" title="Faire pivoter à gauche les pages sélectionnées (Maj+R)" disabled><svg class="ico" aria-hidden="true"><use href="#i-turn-left"/></svg><span class="name">Pivoter à gauche</span></button>
+      <button id="rotate-right" type="button" title="Faire pivoter à droite les pages sélectionnées (R)" disabled><svg class="ico" aria-hidden="true"><use href="#i-turn-right"/></svg><span class="name">Pivoter à droite</span></button>
+      <button id="extract" type="button" title="Écrire les pages sélectionnées dans un nouveau fichier, sans toucher au document (Ctrl+E)" disabled><svg class="ico" aria-hidden="true"><use href="#i-extract"/></svg><span class="name">Extraire…</span></button>
+      <button id="delete" type="button" class="strong" title="Supprimer les pages sélectionnées (Suppr)" disabled><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span class="name">Supprimer</span></button>
+    </section>
     <main id="grid-root" class="grid-root">
       <div id="empty" class="empty">
         <p>Glissez un PDF ici, ou <button id="open-empty" type="button" class="link">choisissez un fichier</button>.</p>
         <p class="hint">Réorganisez les pages en les faisant glisser ; faites-les pivoter avec R et Maj+R ; supprimez-les avec le bouton de chaque vignette, la touche Suppr ou le clic droit. Double-cliquez sur une page pour la voir en grand.</p>
       </div>
       <div id="grid" class="grid" role="list" aria-label="Pages" hidden></div>
+      <p class="grid-hint"><svg class="ico" aria-hidden="true"><use href="#i-place"/></svg>Glissez une page pour la déplacer. Double-cliquez pour la lire en grand.</p>
       <div id="drop-marker" class="drop-marker" hidden></div>
     </main>
 
@@ -65,10 +91,10 @@
         <span id="viewer-hint" class="viewer-hint">← → ou molette : page précédente ou suivante · Ctrl+molette : zoom · un numéro puis Entrée : aller à la page · F4 : vignettes · F6 : signets · R, Maj+R : pivoter · Échap : retour à la grille</span>
         <span class="spacer"></span>
         <button id="viewer-rotate-left" type="button" class="icon" title="Faire pivoter la page à gauche (Maj+R)" aria-label="Faire pivoter la page à gauche">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16 13A6 6 0 0 0 4 13"/><path d="M1.5 10.5 4 13l2.5-2.5"/></svg>
+          <svg class="ico" aria-hidden="true"><use href="#i-turn-left"/></svg>
         </button>
         <button id="viewer-rotate-right" type="button" class="icon" title="Faire pivoter la page à droite (R)" aria-label="Faire pivoter la page à droite">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 13A6 6 0 0 1 16 13"/><path d="M13.5 10.5 16 13l2.5-2.5"/></svg>
+          <svg class="ico" aria-hidden="true"><use href="#i-turn-right"/></svg>
         </button>
         <button id="viewer-panel" type="button" aria-pressed="true" title="Afficher ou masquer les vignettes (F4)">Vignettes</button>
         <button id="viewer-close" type="button" title="Revenir à la grille (Échap)">Grille</button>
@@ -83,9 +109,9 @@
   </div>
 
   <footer class="status" id="status" aria-live="polite">
-    <span id="status-text">Prêt.</span>
-    <span class="spacer"></span>
-    <span id="renderer-status" class="muted"></span>
+    <span id="status-text" class="status-text">Prêt.</span>
+    <span id="renderer-status" class="renderer-status"></span>
+    <span class="private"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg>Vos fichiers restent sur cet ordinateur</span>
   </footer>
 
   <div id="context-menu" class="context-menu" role="menu" hidden>
@@ -95,6 +121,9 @@
     <button type="button" role="menuitem" data-action="extract" title="Écrire les pages sélectionnées dans un nouveau fichier, sans toucher au document (Ctrl+E)">Extraire la sélection…</button>
     <button type="button" role="menuitem" data-action="merge-here" class="apart" title="Fusionner des pages d'autres PDF devant la page sélectionnée">Fusionner ici…</button>
   </div>
+
+  <!-- The mark of a selected page, copied into each tile (main.ts). -->
+  <template id="tile-tick"><span class="tick" aria-hidden="true"><svg class="ico"><use href="#i-check"/></svg></span></template>
 
   <div id="drop-overlay" class="drop-overlay" hidden>Déposer pour ouvrir</div>
 

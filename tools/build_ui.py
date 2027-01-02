@@ -5,6 +5,7 @@ app/ui/src/*.ts, app/ui/tests/*.ts  --tsgo (type check)--> nothing
 app/ui/tests/*.test.ts  --esbuild (bundle)--> QuickJS (run, no DOM)
 app/ui/src/main.ts --esbuild (bundle)--> app/dist/main.js
 app/ui/index.html, app/ui/styles.css  --copy-->  app/dist/
+app/icons/128x128.png  --copy-->  app/dist/icon.png
 
 Needs the binaries fetched by tools/fetch_ui_tools.py. Pass --check to
 type-check and test only, --no-check to skip both. Tauri embeds app/dist/
@@ -95,6 +96,9 @@ def main():
     )
     for name in ("index.html", "styles.css"):
         shutil.copyfile(os.path.join(UI, name), os.path.join(DIST, name))
+    # The icon of the application in the toolbar: icon.png, already reduced to
+    # what a 36-pixel image needs on a screen at 300 %.
+    shutil.copyfile(os.path.join(APP, "icons", "128x128.png"), os.path.join(DIST, "icon.png"))
     print(f"-> {DIST}")
 
 

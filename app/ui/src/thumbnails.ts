@@ -173,6 +173,18 @@ export class ThumbnailLoader {
   }
 }
 
+/// The height a tile reserves for its page, for a width of 100: that of
+/// `.tile::before` in styles.css.
+export const TILE_ROOM = 115;
+
+/// The width of the frame of a page in its tile, in hundredths, for a page
+/// `ratio` times as high as it is wide: a sheet of A4 in portrait (ISO 216,
+/// √2) fills the height reserved, a page in landscape the width. A page
+/// longer than A4 is as wide as one, and makes its tile taller.
+export function frameWidth(ratio: number): number {
+  return Math.min(100, TILE_ROOM / Math.min(ratio, Math.SQRT2));
+}
+
 /// What the status bar says of the renderer.
 export function rendererLabel(status: RendererStatus): string {
   return status.available ? "Aperçus : PDFium" : `Aperçus indisponibles — ${status.detail}`;

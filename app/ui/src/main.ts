@@ -66,9 +66,10 @@ import {
   type NoticeKind,
   type Written,
 } from "./notices.js";
+import { describeSelection } from "./selection.js";
 import { browserShortcut, stopsHere } from "./shortcuts.js";
 import { cutPoints, describeParts, parseEvery, splitAt, splitDone, splitEvery } from "./split.js";
-import { ThumbnailLoader, rendererLabel, thumbnailSlots } from "./thumbnails.js";
+import { ThumbnailLoader, frameWidth, rendererLabel, thumbnailSlots } from "./thumbnails.js";
 import { PageViewer, pageRatio } from "./viewer.js";
 
 const THUMB_WIDTH = 160;
@@ -87,11 +88,17 @@ const ui = {
   merge: element<HTMLButtonElement>("merge"),
   split: element<HTMLButtonElement>("split"),
   docName: element<HTMLSpanElement>("doc-name"),
+  docNameText: element<HTMLSpanElement>("doc-name-text"),
   undo: element<HTMLButtonElement>("undo"),
   redo: element<HTMLButtonElement>("redo"),
   rotateLeft: element<HTMLButtonElement>("rotate-left"),
   rotateRight: element<HTMLButtonElement>("rotate-right"),
+  extract: element<HTMLButtonElement>("extract"),
   delete: element<HTMLButtonElement>("delete"),
+  selectionBar: element<HTMLElement>("selection-bar"),
+  selectionCount: element<HTMLSpanElement>("selection-count"),
+  selectionPages: element<HTMLSpanElement>("selection-pages"),
+  tileTick: element<HTMLTemplateElement>("tile-tick"),
   save: element<HTMLButtonElement>("save"),
   notices: element<HTMLElement>("notices"),
   workspace: element<HTMLElement>("workspace"),
@@ -573,6 +580,8 @@ function notice(kind: NoticeKind, text: string): void {
 
 function setStatus(text: string): void {
   ui.statusText.textContent = text;
+  // Cut short in a narrow window.
+  ui.statusText.title = text;
 }
 
 function formatSize(bytes: number): string {
@@ -618,7 +627,8 @@ function loaded(info: DocumentInfo): void {
   state.bookmarks = [];
   renderOutline();
   void loadOutline(info);
-  ui.docName.textContent = info.name;
+  ui.docNameText.textContent = info.name;
+  ui.docName.title = info.name;
   void setWindowTitle(`${info.name} — 4YouPDF`);
   ui.empty.hidden = true;
   ui.grid.hidden = false;
@@ -728,6 +738,7 @@ function renderGrid(): void {
     const frame = document.createElement("div");
     frame.className = "page";
     frame.style.aspectRatio = `1 / ${ratio}`;
+    frame.style.width = `${frameWidth(ratio)}%`;
     const placeholder = document.createElement("span");
     placeholder.className = "placeholder";
     placeholder.textContent = state.rendererAvailable ? "…" : "aperçu indisponible";
@@ -753,7 +764,7 @@ function renderGrid(): void {
       deletePositions([position]);
     });
 
-    tile.append(frame, label, remove);
+    tile.append(frame, label, ui.tileTick.content.cloneNode(true), remove);
     tiles.push(tile);
   });
   ui.grid.replaceChildren(...tiles);
@@ -769,9 +780,9 @@ function renderGrid(): void {
 /// the file, or a merge, whose pages have no number in the file.
 function pageLabel(history: PageHistory, page: number, position: number): string {
   if (!history.ofFile(page)) {
-    return `${position + 1} (ajoutée)`;
+    return `Page ${position + 1} (ajoutée)`;
   }
-  return page === position ? `${position + 1}` : `${position + 1} (était ${page + 1})`;
+  return page === position ? `Page ${position + 1}` : `Page ${position + 1} (était ${page + 1})`;
 }
 
 function refreshButtons(): void {
@@ -788,6 +799,8 @@ function refreshButtons(): void {
   ui.delete.disabled = !(selected && !history.busy);
   ui.rotateLeft.disabled = !selected;
   ui.rotateRight.disabled = !selected;
+  ui.extract.disabled = !canExtract({ hasDocument: hasDoc, viewerOpen: viewer.isOpen, selected: state.selection.size });
+  refreshSelectionBar();
   // A merge waits its turn among the rotations (history.ts).
   ui.merge.disabled = !editable;
   ui.split.disabled = !editable;
@@ -800,6 +813,18 @@ function refreshButtons(): void {
   const unsaved = hasDoc && history.unsaved;
   ui.docName.classList.toggle("modified", unsaved);
   reportUnsaved(unsaved);
+}
+
+/// The bar above the grid: how many pages are selected, and which. There
+/// whenever the grid edits the document, with or without a selection, and at
+/// one height, so that a click never moves the grid under the next one.
+function refreshSelectionBar(): void {
+  const { count, pages } = describeSelection(state.selection);
+  ui.selectionBar.hidden = state.history === null || viewer.isOpen;
+  ui.selectionBar.classList.toggle("some", state.selection.size > 0);
+  ui.selectionCount.textContent = count;
+  ui.selectionPages.textContent = pages;
+  ui.selectionPages.title = pages;
 }
 
 /// What the Rust side was last told about unsaved changes.
@@ -928,6 +953,8 @@ function resetViewer(): void {
 function layOut(open: boolean): void {
   ui.workspace.classList.toggle("with-panel", open && state.panel);
   ui.gridRoot.inert = open && !state.panel;
+  // Here too: the grid has its final height before a tile is scrolled to.
+  ui.selectionBar.hidden = open || state.history === null;
   ui.viewerPanel.setAttribute("aria-pressed", String(state.panel));
 }
 
@@ -1512,8 +1539,8 @@ function remindSignature(info: DocumentInfo, written: Written): void {
   }
 }
 
-/// Write the selected pages to a new file (Ctrl+E, the context menu of a
-/// tile). Unavailable without a selection, which is not an error: there is
+/// Write the selected pages to a new file (Ctrl+E, the bar above the grid,
+/// the context menu of a tile). Unavailable without a selection, which is not an error: there is
 /// simply nothing to extract. Never over the file open: the Rust side
 /// refuses it, and the notice says so.
 async function extractSelection(): Promise<void> {
@@ -1764,14 +1791,14 @@ function showDropMarker(target: number): void {
       return;
     }
     rect = tile.getBoundingClientRect();
-    left = rect.left - 10;
+    left = rect.left - 13;
   } else {
     const last = tiles[tiles.length - 1];
     if (last === undefined) {
       return;
     }
     rect = last.getBoundingClientRect();
-    left = rect.right + 6;
+    left = rect.right + 9;
   }
   marker.hidden = false;
   marker.style.left = `${left - rootRect.left + ui.gridRoot.scrollLeft}px`;
@@ -1934,6 +1961,20 @@ document.addEventListener("pointerdown", (event) => {
 // Keyboard
 // ---------------------------------------------------------------------------
 
+// Whether the mouse or the keyboard was used last: the ring around a tile is
+// for the keyboard (styles.css).
+window.addEventListener("pointerdown", () => document.body.classList.add("pointing"), true);
+window.addEventListener(
+  "keydown",
+  (event) => {
+    // Ctrl or Shift held during a click is still the mouse.
+    if (!["Control", "Shift", "Alt", "Meta"].includes(event.key)) {
+      document.body.classList.remove("pointing");
+    }
+  },
+  true,
+);
+
 // The shortcuts of the browser, such as F5, which would reload the page of
 // the interface and lose the open document with its history (shortcuts.ts):
 // their default is prevented first, on the way down to the target, and they
@@ -2070,6 +2111,7 @@ ui.undo.addEventListener("click", () => void undo());
 ui.redo.addEventListener("click", () => void redo());
 ui.rotateLeft.addEventListener("click", () => turnSelection(-90));
 ui.rotateRight.addEventListener("click", () => turnSelection(90));
+ui.extract.addEventListener("click", () => void extractSelection());
 ui.delete.addEventListener("click", () => deletePositions([...state.selection]));
 ui.save.addEventListener("click", () => void save());
 ui.viewerPanel.addEventListener("click", togglePanel);

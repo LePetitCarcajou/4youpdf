@@ -939,12 +939,10 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   relecteur) : même trou pour `.additional_browser_args(BROWSER_ARGUMENTS)`,
   que seuls clippy (constante inutilisée) et `navigation.py` verraient
   disparaître.
-- [ ] **Les scripts de `tools/ui_smoke/` prennent le clavier** (consigné le
-  27 décembre 2026, session v0.6.1-C, Martin). Chaque lancement ouvre la
-  vraie fenêtre au premier plan et gêne qui travaille sur le PC. Lancés sur
-  un bureau Windows à part (`CreateDesktopW`, puis `CreateProcessW` avec
-  `lpDesktop`), ils passent de même sans rien montrer (`navigation.py`,
-  49/49) : porter ce lancement dans `merge_pages.launch`.
+- [x] **Les scripts de `tools/ui_smoke/` prennent le clavier** (consigné le
+  27 décembre 2026, session v0.6.1-C, Martin ; fermé le 2 janvier 2027,
+  session v0.7.0-A). Tous lancent l'application par
+  `tools/ui_smoke/hidden_desktop.py`, sur un bureau Windows jamais affiché.
 - [ ] **L'ouverture d'une adresse sans interpréteur tient à une fonction
   de `open`** (consigné le 24 décembre 2026, session v0.6.0-B, testeur).
   `tauri-plugin-opener` 2.5.3 active `shellexecute-on-windows` d'`open` :
@@ -966,8 +964,15 @@ diffère, et la date de sa réduction quand une session en a soldé une part.
   tombe parfois sur `Execution context was destroyed` pendant le
   chargement ; l'exception survient hors du `try/finally` des scripts de
   `tools/ui_smoke/`, l'application garde le port 9333 et le lancement
-  suivant échoue. Remède : réessayer l'évaluation et arrêter le processus
-  en cas d'échec.
+  suivant échoue. Depuis la session v0.7.0-A (2 janvier 2027), le processus
+  est arrêté en cas d'échec, la fenêtre étant désormais invisible. Reste à
+  réessayer l'évaluation.
+- [ ] **Le contrôle « aucune fenêtre visible » des scripts de
+  `tools/ui_smoke/` est partiel** (consigné le 2 janvier 2027, session
+  v0.7.0-A, relecteur). `hidden_desktop.visible_windows` ne regarde que le
+  processus principal, une fois, au lancement par `merge_pages.launch` : ni
+  les processus de WebView2, ni les lancements de `crash_reports.py` et
+  d'`own_traffic.py`.
 - [ ] **La cible de fuzz `navigation` ne vérifie pas que `Target::Uri` est
   de l'ASCII visible** (consigné le 10 décembre 2026, session v0.6.0-A2,
   relecteur). `fuzz/fuzz_targets/navigation.rs` jette les résultats de

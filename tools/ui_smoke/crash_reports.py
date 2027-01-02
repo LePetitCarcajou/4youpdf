@@ -40,13 +40,13 @@ import os
 import re
 import shutil
 import struct
-import subprocess
 import sys
 import time
 import urllib.request
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hidden_desktop  # noqa: E402
 import merge_pages as base  # noqa: E402
 from connections import Watch  # noqa: E402
 
@@ -115,7 +115,7 @@ def main():
     env["PATH"] = os.path.join(os.environ["SYSTEMROOT"], "System32")
     env["WEBVIEW2_USER_DATA_FOLDER"] = PROFILE
     env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={base.PORT}"
-    proc = subprocess.Popen([base.EXE, pdf], env=env, cwd=W)
+    proc = hidden_desktop.start([base.EXE, pdf], env=env, cwd=W)
     watch = Watch(proc.pid)
     try:
         page = base.Page()
