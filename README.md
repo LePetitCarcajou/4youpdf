@@ -90,7 +90,7 @@ signed.
 
 ## State
 
-Version 0.6.1. What exists:
+Version 0.6.2. What exists:
 
 - **Core** (`fyp-core`, `fyp-crypto`): reading of cross-reference tables
   (classic, in streams, hybrid, `/Prev` chain), of object streams and of the
@@ -125,7 +125,9 @@ Version 0.6.1. What exists:
   file open or the file just saved. A side panel shows the bookmarks;
   the links of the page shown can be clicked, and a web link opens in the
   system browser or mail client only from the button of the banner that first shows its
-  site and full address; the window itself never navigates away. The pages are drawn by PDFium
+  site and full address; the window itself never navigates away. A banner says when a document
+  carries an electronic signature, which saving would invalidate; 4YouPDF
+  does not check that signature. The pages are drawn by PDFium
   (ADR 0005, in French), in a separate, bounded process: a crash on a
   hostile file does not close the window (ADR 0008, in French).
 - **Windows packaging**: an NSIS installer and a portable archive, unsigned,
