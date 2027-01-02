@@ -451,6 +451,19 @@ besoin : les étapes 1 à 4 de l'ADR sont finies avant la v0.11.0.
 signature manuscrite (bloc B, point 3, § 6). Avec elle, la **version à
 montrer** du § 4 est atteinte.
 Elle s'appuie sur le modèle d'édition (ci-dessus, ADR 0009).
+- **La signature est enregistrée pour resservir, sur la machine et sans
+  compte** (Martin, 2 janvier 2027). On la dessine ou on choisit une image
+  une fois, puis on la pose d'un clic. C'est une image, pas une signature
+  électronique, et l'interface le dit.
+- Elle reste dans le dossier de données de 4YouPDF, jamais envoyée ni
+  accessible à un module. Rien n'est retenu sans l'accord de l'utilisateur,
+  qui peut l'effacer à tout moment.
+- Proposé, à trancher dans le brief : la chiffrer avec la session Windows
+  (DPAPI, portée de l'utilisateur), pour qu'une copie du fichier ne serve
+  pas ailleurs. Cela ne protège pas d'un programme lancé dans cette même
+  session. Le projet interdisant `unsafe`, il faut une dépendance, à
+  autoriser dans le brief : `windows-dpapi` ou `keyring`, non essayées. Si
+  la signature ne se déchiffre plus, l'interface propose de la refaire.
 
 Un palier suit chacune de ces rampes si la dette le demande, et au plus
 tard la v0.11.0.
